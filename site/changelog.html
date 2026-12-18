@@ -32,12 +32,12 @@
     <section class="hero">
       <span class="eyebrow">Changelog</span>
       <h1>更新记录</h1>
-      <p class="lead">记录项目的版本状态与主要变更。首个正式发行版发布后，这里会同步版本号、发布日期与变更摘要。</p>
+      <p class="lead">记录项目的版本状态与主要变更。每次发布都会在这里同步版本号、发布日期与变更摘要。</p>
     </section>
 
     <section class="tight">
       <div class="notice warn">
-        <p><strong>版本状态：<code>v0.1.0</code>（开发中）。</strong>项目处于早期开发阶段，尚未发布稳定版本与正式安装包。首个发行版发布后，会在本页登记版本变更，并在 <a href="download.html">下载页</a> 同步安装方式。</p>
+        <p><strong>版本状态：<code>v0.1.0</code>（预览版）。</strong>已发布 Windows x64 安装包（NSIS / MSI），可在 <a href="download.html">下载页</a> 获取。稳定版尚未发布，功能与 API 仍可能调整。</p>
       </div>
     </section>
 
@@ -46,9 +46,14 @@
       <p class="section-desc">以下是项目开源以来的主要变更。</p>
       <ul class="timeline">
         <li>
-          <div class="when">2026-12-18 · 当前状态</div>
-          <h3>v0.1.0（开发中）</h3>
-          <p>仓库包含应用源码、测试与基准、工程配置，以及站点页面与项目文档。可本地构建与运行，尚未发布安装包；功能与 API 仍在迭代。</p>
+          <div class="when">2026-12-18 · 版本发布</div>
+          <h3>v0.1.0（预览版）</h3>
+          <p>首个可安装版本，提供 Windows x64 NSIS 与 MSI 安装包；产品站点同步上线。可在 <a href="download.html">下载页</a> 获取安装包，变更摘要见 <a href="https://github.com/xiaolongren1998/markdown-studio/releases/tag/v0.1.0" target="_blank" rel="noopener">Release 说明</a>。</p>
+        </li>
+        <li>
+          <div class="when">2026-12-18 · <code>4c7df12</code></div>
+          <h3>站点自动部署</h3>
+          <p><code>ci: deploy site/ to GitHub Pages via Actions</code>：新增工作流，把 <code>site/</code> 发布到 GitHub Pages。</p>
         </li>
         <li>
           <div class="when">2026-12-18 · <code>c6e49d1</code></div>
@@ -78,7 +83,7 @@
 
 <footer class="site-footer">
   <div class="wrap footer-inner">
-    <span>Markdown Studio · v0.1.0（开发中）</span>
+    <span>Markdown Studio · v0.1.0（预览版）</span>
     <a href="https://github.com/xiaolongren1998/markdown-studio" target="_blank" rel="noopener">GitHub 仓库</a>
     <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
     <span class="footer-spacer">本地优先的 Markdown 桌面编辑器</span>
