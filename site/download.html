@@ -16,6 +16,7 @@
     <nav class="nav" aria-label="主导航">
       <a href="index.html" data-page="home">介绍</a>
       <a href="features.html" data-page="features">功能</a>
+      <a href="guide.html" data-page="guide">使用指南</a>
       <a href="download.html" data-page="download">下载</a>
       <a href="changelog.html" data-page="changelog">更新记录</a>
     </nav>
@@ -36,7 +37,7 @@
 
     <section class="tight">
       <div class="notice warn">
-        <p><strong>暂无正式发行版。</strong>本页目前不提供任何安装包下载链接，也不会指向第三方托管文件。请勿从非官方渠道获取所谓「Markdown Studio 安装包」。首个发行版发布后，会在本页与仓库的 Releases 中同步说明，并在 <a href="changelog.html">更新记录</a> 登记版本变更。</p>
+        <p><strong>暂无正式发行版。</strong>目前可以通过源码本地运行与自行打包体验，请勿从非官方渠道获取安装包。首个发行版发布后，会在仓库 Releases 与本页同步说明，并在 <a href="changelog.html">更新记录</a> 登记版本变更。</p>
       </div>
     </section>
 
@@ -58,7 +59,7 @@
 
     <section>
       <h2>从源码运行</h2>
-      <p class="section-desc">以下命令均来自仓库 <code>package.json</code> 与 <code>README.md</code>，在仓库根目录执行。</p>
+      <p class="section-desc">以下命令在仓库根目录执行。</p>
       <ol class="steps">
         <li>
           <h3>获取源码</h3>
@@ -93,7 +94,7 @@ cd src-tauri &amp;&amp; cargo check</code></pre>
 pnpm tauri:build:msi
 pnpm tauri:build:windows   # nsis + msi</code></pre>
       <div class="notice">
-        <p>打包目标由脚本显式指定为 <code>x86_64-pc-windows-msvc</code>，产物路径由 Tauri 按默认规则生成，本页不预设具体文件名与版本号。</p>
+        <p>打包目标由脚本指定为 <code>x86_64-pc-windows-msvc</code>，产物路径由 Tauri 按默认规则生成。</p>
       </div>
     </section>
 

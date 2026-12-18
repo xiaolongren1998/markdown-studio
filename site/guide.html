@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Markdown Studio 安装与使用指南：环境准备、从源码运行、日常操作与常见问题。">
+<title>安装与使用 · Markdown Studio</title>
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var m=localStorage.getItem('md-studio-theme')||'system';document.documentElement.setAttribute('data-theme',m==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):m)}catch(e){}</script>
+</head>
+<body data-page="guide">
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">M↓</span><span class="brand-text">Markdown Studio</span></a>
+    <nav class="nav" aria-label="主导航">
+      <a href="index.html" data-page="home">介绍</a>
+      <a href="features.html" data-page="features">功能</a>
+      <a href="guide.html" data-page="guide">使用指南</a>
+      <a href="download.html" data-page="download">下载</a>
+      <a href="changelog.html" data-page="changelog">更新记录</a>
+    </nav>
+    <div class="header-actions">
+      <button id="theme-toggle" class="icon-btn" type="button" title="切换主题">◐</button>
+      <a class="ext-link" href="https://github.com/xiaolongren1998/markdown-studio" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="narrow">
+    <section class="hero">
+      <span class="eyebrow">Getting Started</span>
+      <h1>安装与使用</h1>
+      <p class="lead">从环境准备到日常编辑，一份够用的上手说明。目前版本仍在开发中，需要从源码运行。</p>
+      <div class="btn-row">
+        <a class="btn primary" href="#start">开始使用 →</a>
+        <a class="btn" href="download.html">下载与打包</a>
+        <a class="btn" href="features.html">功能总览</a>
+      </div>
+    </section>
+
+    <section class="tight">
+      <div class="notice warn">
+        <p><strong>还未发布安装包。</strong>正式发行版上线前，请按下方步骤从源码运行；环境要求与打包命令另见 <a href="download.html">下载页</a>。</p>
+      </div>
+    </section>
+
+    <section id="start">
+      <h2>1. 准备环境</h2>
+      <p class="section-desc">桌面层基于 Tauri 2，前端用 pnpm 管理依赖。</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>项目</th><th>要求</th></tr></thead>
+          <tbody>
+            <tr><td>Node.js</td><td>建议 18+（仓库使用 <code>"type": "module"</code> 与 Vite 8）</td></tr>
+            <tr><td>包管理</td><td>pnpm（仓库提供 <code>pnpm-lock.yaml</code>，支持 <code>--frozen-lockfile</code>）</td></tr>
+            <tr><td>Rust</td><td>Rust 工具链与 Cargo（仓库提供 <code>src-tauri/Cargo.lock</code>）</td></tr>
+            <tr><td>系统依赖</td><td>Windows 上需 WebView2 与 MSVC 构建工具（Tauri 2 要求）</td></tr>
+            <tr><td>操作系统</td><td>当前打包脚本面向 Windows（<code>x86_64-pc-windows-msvc</code>，NSIS / MSI）</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. 从源码运行</h2>
+      <p class="section-desc">以下命令在仓库根目录执行。</p>
+      <ol class="steps">
+        <li>
+          <h3>获取源码</h3>
+          <pre><code>git clone https://github.com/xiaolongren1998/markdown-studio.git
+cd markdown-studio</code></pre>
+        </li>
+        <li>
+          <h3>安装依赖</h3>
+          <p>使用锁文件精确安装，避免依赖漂移。</p>
+          <pre><code>pnpm install --frozen-lockfile</code></pre>
+        </li>
+        <li>
+          <h3>启动桌面应用</h3>
+          <p><code>pnpm dev</code> 只启动前端开发服务器；桌面应用请用 <code>pnpm tauri dev</code>。</p>
+          <pre><code>pnpm tauri dev</code></pre>
+        </li>
+        <li>
+          <h3>可选：验证构建与测试</h3>
+          <pre><code>pnpm build
+pnpm test
+cd src-tauri &amp;&amp; cargo check</code></pre>
+        </li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>3. 日常操作</h2>
+      <p class="section-desc">菜单栏分为「文件 / 编辑 / 视图 / 帮助」，常用操作在工具栏与快捷键里也有入口。</p>
+      <div class="grid c2">
+        <div class="card">
+          <div class="card-icon">01</div>
+          <h3>打开工作区与文档</h3>
+          <p class="card-note">「文件 → 打开工作目录...」把本地目录设为工作区，左侧文件树列出 Markdown 文件；「文件 → 打开文件...」或 <kbd>Ctrl+O</kbd> 打开单个文档，<kbd>Ctrl+N</kbd> 新建。文件栏用 <kbd>Ctrl+Shift+B</kbd> 显示 / 隐藏。</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">02</div>
+          <h3>切换编辑模式</h3>
+          <p class="card-note">工具栏提供可视化、源码、双栏三种模式；<kbd>Ctrl+/</kbd> 在可视化与源码间切换。双栏是左侧源码 + 右侧只读预览，支持双向滚动同步与标题锚点对齐。</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">03</div>
+          <h3>插入图片</h3>
+          <p class="card-note">用工具栏的插入图片按钮（或菜单「插入图片...」）选择本地图片，也可粘贴、拖入或把远程图片下载到本地。图片统一归入 <code>assets/</code> 并写入相对路径；「另存为」会自动复制关联的图片资源。</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">04</div>
+          <h3>查找与替换</h3>
+          <p class="card-note"><kbd>Ctrl+F</kbd> 查找、<kbd>Ctrl+H</kbd> 替换，<kbd>Ctrl+G</kbd> / <kbd>Ctrl+Shift+G</kbd> 跳转下一个 / 上一个。工作区全文检索的结果会打开文档并定位到对应行。</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">05</div>
+          <h3>导出 HTML / PDF</h3>
+          <p class="card-note">「文件 → 导出 (HTML / PDF)...」打开导出对话框：HTML 可选浅色 / 深色 / 暖纸主题，PDF 可选 A4 / Letter、12 / 18 / 25 mm 页边距与页眉；两者都可选择是否展示 Front Matter 元数据摘要。</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">06</div>
+          <h3>主题与布局</h3>
+          <p class="card-note">浅色 / 深色 / 跟随系统三档主题；侧栏与大纲宽度可拖拽调整，<kbd>Ctrl+Shift+O</kbd> 切换大纲，<kbd>Ctrl+Shift+F</kbd> 进入专注模式，工具栏另有打字机模式（光标居中）。「帮助 → 快捷键与关于」可查看完整快捷键。</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. 保存与数据安全</h2>
+      <p class="section-desc">默认开启自动保存（延迟 1500 ms），无需手动干预；写入路径由 Rust 后端负责。</p>
+      <div class="grid c2">
+        <div class="card">
+          <h3>不会静默覆盖</h3>
+          <p class="card-note">保存时校验 <code>mtime</code>，磁盘版本被其他程序改过就拒绝写入；后台每 3 秒轮询已打开文件的元数据变化，可重新加载或保留当前内容。</p>
+        </div>
+        <div class="card">
+          <h3>崩溃可恢复</h3>
+          <p class="card-note">每 2 秒为未保存的标签写入恢复快照，关闭窗口时等快照落盘再退出；下次启动询问是否恢复，恢复内容作为独立的未保存文档，不会覆盖原文件。窗口状态与上次打开的标签也会记住。</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>5. 快捷键速查</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>快捷键</th><th>功能</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>Ctrl+N</kbd> / <kbd>Ctrl+O</kbd> / <kbd>Ctrl+S</kbd></td><td>新建 / 打开 / 保存</td></tr>
+            <tr><td><kbd>Ctrl+Shift+S</kbd></td><td>另存为</td></tr>
+            <tr><td><kbd>Ctrl+B</kbd> / <kbd>Ctrl+I</kbd> / <kbd>Ctrl+K</kbd></td><td>加粗 / 斜体 / 插入链接（编辑器内）</td></tr>
+            <tr><td><kbd>Ctrl+F</kbd> / <kbd>Ctrl+H</kbd></td><td>查找 / 替换</td></tr>
+            <tr><td><kbd>Ctrl+G</kbd> / <kbd>Ctrl+Shift+G</kbd></td><td>查找下一个 / 上一个</td></tr>
+            <tr><td><kbd>Ctrl+/</kbd></td><td>切换可视化 / 源码模式</td></tr>
+            <tr><td><kbd>Ctrl+Shift+F</kbd></td><td>专注模式</td></tr>
+            <tr><td><kbd>Ctrl+Shift+B</kbd> / <kbd>Ctrl+Shift+O</kbd></td><td>显示 / 隐藏文件栏 / 文档大纲</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>6. 常见问题</h2>
+      <div class="grid c2">
+        <div class="card">
+          <h3>有现成安装包吗？</h3>
+          <p class="card-note">暂时没有。当前版本需要从源码运行，也可以自行打包 Windows 安装包，命令见 <a href="download.html">下载页</a>。</p>
+        </div>
+        <div class="card">
+          <h3>文档会上传到云端吗？</h3>
+          <p class="card-note">不会。应用不依赖云端账号或在线服务，文档、图片资源与设置都保存在本地磁盘；只有主动下载远程图片时才会发起网络请求。</p>
+        </div>
+        <div class="card">
+          <h3>有些语法在可视化模式下看不到？</h3>
+          <p class="card-note">Front Matter、原生 HTML 等语法目前以源码保留为主，可视化模式下暂无专用可编辑节点。可切到源码模式编辑，详见 <a href="features.html">功能展示</a>。</p>
+        </div>
+        <div class="card">
+          <h3>启动或构建失败？</h3>
+          <p class="card-note">先确认 WebView2、MSVC 构建工具与 Rust 工具链已安装，并用 <code>pnpm install --frozen-lockfile</code> 安装依赖；<code>pnpm build</code>、<code>pnpm test</code>、<code>cargo check</code> 可分别定位前端与 Rust 侧问题。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="tight">
+      <div class="notice">
+        <p>完整命令与项目结构见仓库 <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/README.md" target="_blank" rel="noopener">README</a>；参与开发请先看 <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">贡献指南</a>。</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <span>Markdown Studio · v0.1.0（开发中）</span>
+    <a href="https://github.com/xiaolongren1998/markdown-studio" target="_blank" rel="noopener">GitHub 仓库</a>
+    <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
+    <span class="footer-spacer">本地优先的 Markdown 桌面编辑器</span>
+  </div>
+</footer>
+
+<script src="assets/app.js"></script>
+</body>
+</html>

@@ -7,7 +7,7 @@ Markdown Studio 把「直接写源码」和「像写文档一样所见即所得�
 ## 开发状态
 
 - 当前版本 `0.1.0`，处于**早期开发阶段**，尚未发布稳定版本与正式安装包。
-- 本仓库是公开源码快照，只包含应用源码与必要的工程配置；内部产品文档、研发过程记录不在本仓库中。
+- 仓库包含应用源码、测试与必要的工程配置，可直接本地构建与参与开发。
 - 面板文案与交互以中文为主，当前打包脚本面向 Windows（`x86_64-pc-windows-msvc`，NSIS / MSI），桌面层使用 Tauri 2。
 
 ## 功能
@@ -112,9 +112,15 @@ benchmarks/              编辑器流水线与搜索性能基准
 public/                  静态资源
 ```
 
-## 当前边界
+## 已知限制
 
-Markdown 兼容性由 `tests/fixtures/` 与测试套件覆盖，但「被 Remark 解析」不等于「在可视化模式下有专用可编辑节点」；Front Matter、原生 HTML 等语法目前以源码保留为主，不能据此认定已支持结构化编辑。项目仍在迭代，功能与 API 均可能变化。
+Markdown 兼容性由 `tests/fixtures/` 与测试套件覆盖；Front Matter、原生 HTML 等语法目前以源码保留为主，可视化模式下暂无专用可编辑节点。项目仍在迭代，功能与 API 可能调整。
+
+## 文档
+
+- [安装与使用指南](site/guide.html)：环境准备、日常操作与常见问题
+- [功能展示](site/features.html)、[下载与运行](site/download.html)、[更新记录](site/changelog.html)
+- [贡献指南](CONTRIBUTING.md)、[安全政策](SECURITY.md)、[变更日志](CHANGELOG.md)
 
 ## 许可证
 
