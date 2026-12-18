@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Markdown Studio 功能展示：编辑模式、Markdown 渲染、工作区、图片资源、导出与数据安全。">
+<title>功能展示 · Markdown Studio</title>
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var m=localStorage.getItem('md-studio-theme')||'system';document.documentElement.setAttribute('data-theme',m==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):m)}catch(e){}</script>
+</head>
+<body data-page="features">
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">M↓</span><span class="brand-text">Markdown Studio</span></a>
+    <nav class="nav" aria-label="主导航">
+      <a href="index.html" data-page="home">介绍</a>
+      <a href="features.html" data-page="features">功能</a>
+      <a href="download.html" data-page="download">下载</a>
+      <a href="changelog.html" data-page="changelog">更新记录</a>
+    </nav>
+    <div class="header-actions">
+      <button id="theme-toggle" class="icon-btn" type="button" title="切换主题">◐</button>
+      <a class="ext-link" href="https://github.com/xiaolongren1998/markdown-studio" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <section class="hero">
+      <span class="eyebrow">Features</span>
+      <h1>功能展示</h1>
+      <p class="lead">按类别筛选，点击卡片展开实现细节。以下描述均来自当前公开源码，未列出的能力即为尚未提供。</p>
+    </section>
+
+    <section class="tight">
+      <div class="chips" role="group" aria-label="功能分类筛选">
+        <button class="chip active" type="button" data-filter="all" aria-pressed="true">全部</button>
+        <button class="chip" type="button" data-filter="editing" aria-pressed="false">编辑</button>
+        <button class="chip" type="button" data-filter="render" aria-pressed="false">Markdown 渲染</button>
+        <button class="chip" type="button" data-filter="workspace" aria-pressed="false">工作区</button>
+        <button class="chip" type="button" data-filter="image" aria-pressed="false">图片资源</button>
+        <button class="chip" type="button" data-filter="export" aria-pressed="false">导出</button>
+        <button class="chip" type="button" data-filter="safety" aria-pressed="false">数据安全</button>
+        <button class="chip" type="button" data-filter="ui" aria-pressed="false">界面</button>
+      </div>
+
+      <div class="grid c2" id="feature-grid">
+
+        <article class="feature-card" data-group="editing" role="button" tabindex="0" aria-expanded="false">
+          <h3>三种编辑模式 <span class="caret">›</span></h3>
+          <p class="summary">可视化（WYSIWYG）、Markdown 源码、双栏分屏。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>可视化模式基于 Milkdown Crepe 7（ProseMirror），源码模式基于 CodeMirror 6。</li>
+              <li>双栏分屏为左侧源码 + 右侧只读预览，预览内容延迟调度同步。</li>
+              <li>切换模式前由 Remark 适配器校验源码语法，保留原始源码不做隐式规范化。</li>
+              <li>分屏支持双向滚动同步与按标题锚点对齐。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="editing" role="button" tabindex="0" aria-expanded="false">
+          <h3>查找与替换 <span class="caret">›</span></h3>
+          <p class="summary">大小写敏感、匹配计数、逐个 / 全部替换。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>源码模式基于文本区间匹配，可视化模式基于编辑器自身的文本匹配接口。</li>
+              <li>支持上一个 / 下一个跳转（<code>Ctrl+G</code> / <code>Ctrl+Shift+G</code>），切换标签页时重置命中位置。</li>
+              <li>从工作区检索结果跳转时，会定位到对应行并选中匹配项。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="editing" role="button" tabindex="0" aria-expanded="false">
+          <h3>标签页与辅助模式 <span class="caret">›</span></h3>
+          <p class="summary">多文档标签、专注模式、打字机模式。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>多文档标签切换，关闭含未保存修改的标签时二次确认。</li>
+              <li>专注模式隐藏菜单栏、工具栏、侧栏、大纲与状态栏；打字机模式保持光标居中。</li>
+              <li>最近打开记录与上次会话的文件标签可恢复。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="render" role="button" tabindex="0" aria-expanded="false">
+          <h3>Markdown 语法覆盖 <span class="caret">›</span></h3>
+          <p class="summary">GFM、Front Matter、代码块、原生 HTML 与混合语法。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>基于 unified / remark / rehype 流水线，支持 GFM 表格、任务列表、删除线、YAML Front Matter。</li>
+              <li>兼容性由 <code>tests/fixtures/</code> 与 Vitest 测试覆盖，包含边界用例（转义、空白、Unicode、未知语法、空文档）。</li>
+              <li>内置一份覆盖常见语法的验证样本（菜单「文件 → 加载验证样本」）。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="render" role="button" tabindex="0" aria-expanded="false">
+          <h3>公式与图表 <span class="caret">›</span></h3>
+          <p class="summary">KaTeX 数学公式与 Mermaid 图表预览。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>行内与块级数学公式由 KaTeX 渲染（<code>remark-math</code> / <code>rehype-katex</code>）。</li>
+              <li>Mermaid 围栏代码块可在独立预览弹窗中查看，主题跟随当前界面主题。</li>
+              <li>渲染链路包含 <code>rehype-raw</code> 与 <code>rehype-sanitize</code>。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="render" role="button" tabindex="0" aria-expanded="false">
+          <h3>大纲与文档统计 <span class="caret">›</span></h3>
+          <p class="summary">标题树跳转，状态栏行数 / 字符数 / 词数。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>大纲由 Markdown 解析结果生成，点击标题滚动到对应位置。</li>
+              <li>派生统计使用低优先级渲染计算，避免在击键路径上做全文解析。</li>
+              <li>专注模式或大纲收起时跳过相应的解析工作。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="workspace" role="button" tabindex="0" aria-expanded="false">
+          <h3>工作区文件管理 <span class="caret">›</span></h3>
+          <p class="summary">目录文件树、新建 / 重命名 / 删除文件与文件夹。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>打开本地目录作为工作区，由 Rust 后端递归列出文件树。</li>
+              <li>删除目录时会关闭其下所有已打开文档，并对未保存修改给出数量提示。</li>
+              <li>切换工作目录时按相对路径重映射已打开文档，无法映射的标签保留内容并阻止覆盖。</li>
+              <li>文件元数据变化由前端每 3 秒轮询，工作区文件树可手动刷新。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="workspace" role="button" tabindex="0" aria-expanded="false">
+          <h3>工作区全文检索 <span class="caret">›</span></h3>
+          <p class="summary">按内容搜索工作区文档并跳转到对应行。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>检索在 Rust 侧完成，返回文件路径与行号。</li>
+              <li>选中结果会打开文档、同步查找条件并定位到该行的匹配位置。</li>
+              <li>文件树另有文件名过滤与内容搜索两种视图。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="image" role="button" tabindex="0" aria-expanded="false">
+          <h3>图片导入 <span class="caret">›</span></h3>
+          <p class="summary">插入、粘贴、拖入与远程图片本地化。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>插入本地图片、剪贴板粘贴图片、拖入图片文件，以及下载远程图片到本地。</li>
+              <li>统一归入 <code>assets/</code> 并写入相对路径；本地图片通过 Tauri <code>assetProtocol</code> 加载。</li>
+              <li>「另存为」时自动复制文档关联的图片资源。</li>
+              <li>远程图片下载失败时保留原始远程链接并给出提示。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="image" role="button" tabindex="0" aria-expanded="false">
+          <h3>图片资产事务 <span class="caret">›</span></h3>
+          <p class="summary">资产扫描、引用审计、重命名预检与事务恢复。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>扫描工作区图片资产并审计 Markdown 引用，生成重命名计划。</li>
+              <li>重命名前预检、执行事务、检查与恢复未完成事务，避免留下半改状态。</li>
+              <li>重命名或删除资产后同步重写引用了它的 Markdown 文档。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="export" role="button" tabindex="0" aria-expanded="false">
+          <h3>HTML 导出 <span class="caret">›</span></h3>
+          <p class="summary">独立网页文件，可选主题与 Front Matter 摘要。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>生成可独立打开的 HTML 文件，可选浅色 / 深色 / 暖纸三套主题。</li>
+              <li>可选是否展示 Front Matter 元数据摘要，默认展示。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="export" role="button" tabindex="0" aria-expanded="false">
+          <h3>PDF 导出 <span class="caret">›</span></h3>
+          <p class="summary">通过系统打印导出，可选纸张与版式。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>走打印导出流程，可选 A4 / Letter 纸张与 12 / 18 / 25 mm 页边距。</li>
+              <li>可选是否显示页眉（文档标题与日期）及 Front Matter 摘要。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="safety" role="button" tabindex="0" aria-expanded="false">
+          <h3>原子写入与防覆盖 <span class="caret">›</span></h3>
+          <p class="summary">临时文件 + 安全替换，保存时校验磁盘版本。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>先写同目录唯一临时文件并 <code>sync_all</code>，再用 <code>MoveFileExW</code>（Windows）/ <code>rename</code> 替换目标。</li>
+              <li>带 <code>expected_mtime</code> 写入，磁盘版本不一致时拒绝并清理临时文件。</li>
+              <li>后台轮询检测外部修改，给出「重新加载」或「保留当前内容」两种处置。</li>
+              <li>该路径由 Rust 单元测试覆盖（替换成功、拒绝过期保存、失败不残留临时文件）。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="safety" role="button" tabindex="0" aria-expanded="false">
+          <h3>自动保存与崩溃恢复 <span class="caret">›</span></h3>
+          <p class="summary">防抖自动保存、周期快照、退出保护与会话恢复。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>可配置延迟的防抖自动保存，仅对已落盘且未发生外部修改的脏标签生效。</li>
+              <li>每 2 秒为脏标签写入恢复快照；关闭窗口时拦截退出请求，等待快照全部落盘后再销毁窗口。</li>
+              <li>下次启动询问是否恢复，恢复内容作为独立的未保存文档，不会静默覆盖原文件。</li>
+              <li>窗口尺寸、位置、最大化状态与上次打开的文件标签一并持久化。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="ui" role="button" tabindex="0" aria-expanded="false">
+          <h3>主题与布局 <span class="caret">›</span></h3>
+          <p class="summary">三档主题、可拖拽面板、完整窗口状态记忆。</p>
+          <div class="feature-detail">
+            <ul>
+              <li>浅色 / 深色 / 跟随系统三档主题，跟随系统时监听系统配色变化。</li>
+              <li>侧栏与大纲宽度可拖拽调整，均可显示 / 隐藏。</li>
+              <li>菜单栏、工具栏、状态栏与快捷键对话框构成完整桌面界面。</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature-card" data-group="ui" role="button" tabindex="0" aria-expanded="false">
+          <h3>快捷键 <span class="caret">›</span></h3>
+          <p class="summary">常用操作均有键盘入口。</p>
+          <div class="feature-detail">
+            <ul>
+              <li><kbd>Ctrl+N</kbd> / <kbd>Ctrl+O</kbd> / <kbd>Ctrl+S</kbd> / <kbd>Ctrl+Shift+S</kbd>：新建、打开、保存、另存为。</li>
+              <li><kbd>Ctrl+F</kbd> / <kbd>Ctrl+H</kbd>：查找与替换；<kbd>Ctrl+G</kbd> / <kbd>Ctrl+Shift+G</kbd>：下一个 / 上一个。</li>
+              <li><kbd>Ctrl+/</kbd>：切换源码与可视化；<kbd>Ctrl+Shift+F</kbd>：专注模式。</li>
+              <li><kbd>Ctrl+Shift+B</kbd> / <kbd>Ctrl+Shift+O</kbd>：文件栏 / 文档大纲。</li>
+            </ul>
+          </div>
+        </article>
+
+      </div>
+    </section>
+
+    <section class="tight">
+      <div class="notice warn">
+        <p><strong>当前边界：</strong>「被 Remark 解析」不等于「在可视化模式下有专用可编辑节点」。Front Matter、原生 HTML 等语法目前以<strong>源码保留</strong>为主，不能据此认定已支持结构化编辑；Markdown 兼容性由 fixtures 与测试套件覆盖，未验证的语法保持未验证状态。项目仍在迭代，功能与 API 均可能变化。</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <span>Markdown Studio · v0.1.0（开发中）</span>
+    <a href="https://github.com/xiaolongren1998/markdown-studio" target="_blank" rel="noopener">GitHub 仓库</a>
+    <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
+    <span class="footer-spacer">本地优先的 Markdown 桌面编辑器</span>
+  </div>
+</footer>
+
+<script src="assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Markdown Studio 更新记录：公开仓库变更与版本状态。">
+<title>更新记录 · Markdown Studio</title>
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var m=localStorage.getItem('md-studio-theme')||'system';document.documentElement.setAttribute('data-theme',m==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):m)}catch(e){}</script>
+</head>
+<body data-page="changelog">
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">M↓</span><span class="brand-text">Markdown Studio</span></a>
+    <nav class="nav" aria-label="主导航">
+      <a href="index.html" data-page="home">介绍</a>
+      <a href="features.html" data-page="features">功能</a>
+      <a href="download.html" data-page="download">下载</a>
+      <a href="changelog.html" data-page="changelog">更新记录</a>
+    </nav>
+    <div class="header-actions">
+      <button id="theme-toggle" class="icon-btn" type="button" title="切换主题">◐</button>
+      <a class="ext-link" href="https://github.com/xiaolongren1998/markdown-studio" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="narrow">
+    <section class="hero">
+      <span class="eyebrow">Changelog</span>
+      <h1>更新记录</h1>
+      <p class="lead">记录公开仓库的公开变更与版本状态。当前尚无正式发行版，因此这里不是产品版本发布日志。</p>
+    </section>
+
+    <section class="tight">
+      <div class="notice warn">
+        <p><strong>版本状态：<code>v0.1.0</code>（开发中）。</strong>项目处于早期开发阶段，尚未发布稳定版本与正式安装包。首个发行版发布后，本页将登记版本号、发布日期与变更摘要，并在 <a href="download.html">下载页</a> 同步安装方式。</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>仓库变更</h2>
+      <p class="section-desc">公开仓库采用<strong>源码快照迁移</strong>建立，拥有独立 Git 历史，不包含私有开发仓库的提交记录。以下为公开仓库目前的全部提交。</p>
+      <ul class="timeline">
+        <li>
+          <div class="when">2026-12-18 · 当前状态</div>
+          <h3>v0.1.0（开发中）</h3>
+          <p>源码快照包含应用源码、测试与基准、必要工程配置，以及 README、LICENSE、.gitignore。当前可本地构建与运行，但未发布安装包。功能与 API 仍在迭代，部分 Markdown 语法在可视化模式下仅做源码保留。</p>
+        </li>
+        <li>
+          <div class="when">2026-12-18 · <code>71575c2</code></div>
+          <h3>完善 README</h3>
+          <p><code>docs: expand README with feature overview and development guide</code>：补齐功能总览、快捷键、技术栈、开发命令、项目结构与当前边界说明。</p>
+        </li>
+        <li>
+          <div class="when">2026-12-18 · <code>b98b1d1</code></div>
+          <h3>公开仓库初始化</h3>
+          <p><code>chore: initialize Markdown Studio open-source repository</code>：以独立 root commit 建立 <code>main</code> 分支，纳入 139 个公开文件（应用源码 138 + Apache-2.0 LICENSE）。已通过前端构建、Vitest 测试、<code>cargo check</code> 与 Gitleaks 扫描。</p>
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>关于本页</h2>
+      <div class="notice">
+        <p>本页只依据公开仓库可查证的提交与版本状态编写，不引用内部研发记录，也不预列尚未发生的版本变更。后续将按阶段补充安装与使用文档、贡献指南、安全政策等公开工程文件。</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <span>Markdown Studio · v0.1.0（开发中）</span>
+    <a href="https://github.com/xiaolongren1998/markdown-studio" target="_blank" rel="noopener">GitHub 仓库</a>
+    <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
+    <span class="footer-spacer">本地优先的 Markdown 桌面编辑器</span>
+  </div>
+</footer>
+
+<script src="assets/app.js"></script>
+</body>
+</html>

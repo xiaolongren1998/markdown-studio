@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Markdown Studio 下载与从源码运行说明：当前尚未发布正式安装包。">
+<title>下载与运行 · Markdown Studio</title>
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var m=localStorage.getItem('md-studio-theme')||'system';document.documentElement.setAttribute('data-theme',m==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):m)}catch(e){}</script>
+</head>
+<body data-page="download">
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">M↓</span><span class="brand-text">Markdown Studio</span></a>
+    <nav class="nav" aria-label="主导航">
+      <a href="index.html" data-page="home">介绍</a>
+      <a href="features.html" data-page="features">功能</a>
+      <a href="download.html" data-page="download">下载</a>
+      <a href="changelog.html" data-page="changelog">更新记录</a>
+    </nav>
+    <div class="header-actions">
+      <button id="theme-toggle" class="icon-btn" type="button" title="切换主题">◐</button>
+      <a class="ext-link" href="https://github.com/xiaolongren1998/markdown-studio" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="narrow">
+    <section class="hero">
+      <span class="eyebrow">Download &amp; Build</span>
+      <h1>下载与运行</h1>
+      <p class="lead">当前版本仍在早期开发阶段，正式安装包尚未发布。在此之前，可以通过源码本地运行与自行打包体验。</p>
+    </section>
+
+    <section class="tight">
+      <div class="notice warn">
+        <p><strong>暂无正式发行版。</strong>本页目前不提供任何安装包下载链接，也不会指向第三方托管文件。请勿从非官方渠道获取所谓「Markdown Studio 安装包」。首个发行版发布后，会在本页与仓库的 Releases 中同步说明，并在 <a href="changelog.html">更新记录</a> 登记版本变更。</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>环境要求</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>项目</th><th>要求</th></tr></thead>
+          <tbody>
+            <tr><td>操作系统</td><td>当前打包脚本面向 Windows（<code>x86_64-pc-windows-msvc</code>）；桌面层基于 Tauri 2</td></tr>
+            <tr><td>Node.js</td><td>建议 18+（仓库使用 <code>"type": "module"</code> 与 Vite 8）</td></tr>
+            <tr><td>包管理</td><td>pnpm（仓库提供 <code>pnpm-lock.yaml</code>，支持 <code>--frozen-lockfile</code>）</td></tr>
+            <tr><td>Rust</td><td>Rust 工具链与 Cargo（仓库提供 <code>src-tauri/Cargo.lock</code>）</td></tr>
+            <tr><td>系统依赖</td><td>Windows 上需 WebView2 与 MSVC 构建工具（Tauri 2 要求）</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>从源码运行</h2>
+      <p class="section-desc">以下命令均来自仓库 <code>package.json</code> 与 <code>README.md</code>，在仓库根目录执行。</p>
+      <ol class="steps">
+        <li>
+          <h3>获取源码</h3>
+          <p>克隆公开仓库后进入根目录。</p>
+          <pre><code>git clone https://github.com/xiaolongren1998/markdown-studio.git
+cd markdown-studio</code></pre>
+        </li>
+        <li>
+          <h3>安装依赖</h3>
+          <p>使用锁文件精确安装，避免依赖漂移。</p>
+          <pre><code>pnpm install --frozen-lockfile</code></pre>
+        </li>
+        <li>
+          <h3>启动桌面应用</h3>
+          <p><code>pnpm dev</code> 只启动前端开发服务器；桌面应用请用 <code>pnpm tauri dev</code>。</p>
+          <pre><code>pnpm tauri dev</code></pre>
+        </li>
+        <li>
+          <h3>可选：验证构建与测试</h3>
+          <p>前端构建、测试与 Rust 检查可分别执行。</p>
+          <pre><code>pnpm build
+pnpm test
+cd src-tauri &amp;&amp; cargo check</code></pre>
+        </li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>自行打包（Windows）</h2>
+      <p class="section-desc">仓库已提供 NSIS 与 MSI 两种打包脚本，产物由本地构建生成。</p>
+      <pre><code>pnpm tauri:build:nsis
+pnpm tauri:build:msi
+pnpm tauri:build:windows   # nsis + msi</code></pre>
+      <div class="notice">
+        <p>打包目标由脚本显式指定为 <code>x86_64-pc-windows-msvc</code>，产物路径由 Tauri 按默认规则生成，本页不预设具体文件名与版本号。</p>
+      </div>
+    </section>
+
+    <section class="tight">
+      <div class="notice">
+        <p><strong>本地优先：</strong>应用不依赖云端账号或在线服务，文档、图片资源与设置均存于本地磁盘。完整命令说明见仓库 <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/README.md" target="_blank" rel="noopener">README</a>。</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <span>Markdown Studio · v0.1.0（开发中）</span>
+    <a href="https://github.com/xiaolongren1998/markdown-studio" target="_blank" rel="noopener">GitHub 仓库</a>
+    <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
+    <span class="footer-spacer">本地优先的 Markdown 桌面编辑器</span>
+  </div>
+</footer>
+
+<script src="assets/app.js"></script>
+</body>
+</html>
