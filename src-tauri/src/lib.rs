@@ -1,0 +1,296 @@
+mod fs_commands;
+mod image_commands;
+mod recovery_commands;
+mod settings;
+mod workspace_image_assets;
+
+use fs_commands::{
+    create_directory, create_markdown_file, delete_entry, get_file_metadata, get_file_mtime,
+    list_workspace_tree, rename_entry, search_workspace_content,
+};
+use image_commands::{
+    copy_document_assets_for_save_as, copy_image_to_assets, download_remote_image_to_assets,
+    save_image_bytes,
+};
+use recovery_commands::{
+    append_app_log, delete_recovery_snapshot, list_recovery_snapshots, save_recovery_snapshot,
+};
+use settings::{load_settings, load_settings_from_disk, save_settings};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::UNIX_EPOCH;
+use tauri::{Manager, PhysicalPosition, PhysicalSize, Position, Size};
+use workspace_image_assets::{
+    delete_workspace_image_asset, execute_workspace_image_rename,
+    inspect_workspace_image_rename_transactions, preflight_workspace_image_rename,
+    recover_workspace_image_rename_transactions, rename_workspace_image_asset,
+    scan_workspace_image_assets, snapshot_workspace_markdown_documents,
+};
+
+static TEMP_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+fn file_modified_millis(path: &Path) -> Result<u64, String> {
+    let metadata = fs::metadata(path).map_err(|error| error.to_string())?;
+    let modified = metadata.modified().map_err(|error| error.to_string())?;
+    let duration = modified
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| error.to_string())?;
+    Ok(duration.as_millis() as u64)
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn replace_file(temp_path: &Path, target_path: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+
+    #[link(name = "Kernel32")]
+    unsafe extern "system" {
+        fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+    }
+
+    let existing: Vec<u16> = temp_path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let target: Vec<u16> = target_path
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
+    // MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
+    let result = unsafe { MoveFileExW(existing.as_ptr(), target.as_ptr(), 0x1 | 0x8) };
+    if result == 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn replace_file(temp_path: &Path, target_path: &Path) -> Result<(), String> {
+    fs::rename(temp_path, target_path).map_err(|error| error.to_string())
+}
+#[tauri::command]
+fn read_markdown_file(path: String) -> Result<String, String> {
+    let file_path = Path::new(&path);
+    if !file_path.exists() {
+        return Err(format!("文件不存在: {}", path));
+    }
+    fs::read_to_string(file_path).map_err(|e| format!("读取文件失败: {}", e))
+}
+
+#[tauri::command]
+fn write_markdown_file(
+    path: String,
+    content: String,
+    expected_mtime: Option<u64>,
+) -> Result<(), String> {
+    let file_path = Path::new(&path);
+    if let Some(parent) = file_path.parent() {
+        if !parent.exists() {
+            fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {}", e))?;
+        }
+    }
+
+    let file_name = file_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("document.md");
+
+    // Create a unique sibling temp file so concurrent saves never share a staging path.
+    let (temp_path, mut temp_file) = loop {
+        let sequence = TEMP_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let candidate = file_path.with_file_name(format!(
+            ".{}.{}.{}.ms.tmp",
+            file_name,
+            std::process::id(),
+            sequence
+        ));
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => break (candidate, file),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("创建临时文件失败: {}", error)),
+        }
+    };
+
+    let write_result = (|| -> Result<(), String> {
+        temp_file
+            .write_all(content.as_bytes())
+            .map_err(|e| format!("写入临时文件失败: {}", e))?;
+        temp_file
+            .sync_all()
+            .map_err(|e| format!("刷新磁盘缓存失败: {}", e))?;
+        drop(temp_file);
+
+        // Reject stale saves so another application’s newer version is never silently overwritten.
+        if let Some(expected) = expected_mtime {
+            let current = file_modified_millis(file_path)
+                .map_err(|_| format!("文件已在外部修改或已被删除，已阻止覆盖: {}", path))?;
+            if current != expected {
+                return Err(format!("文件已在外部修改，已阻止覆盖: {}", path));
+            }
+        }
+
+        replace_file(&temp_path, file_path).map_err(|e| format!("安全替换目标文件失败: {}", e))?;
+        Ok(())
+    })();
+
+    if write_result.is_err() {
+        let _ = fs::remove_file(&temp_path);
+    }
+    write_result
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let saved = load_settings_from_disk(app.handle());
+            if let Some(window) = app.get_webview_window("main") {
+                let width = saved.window.width.clamp(640, 3840);
+                let height = saved.window.height.clamp(480, 2160);
+                let _ = window.set_size(Size::Physical(PhysicalSize { width, height }));
+
+                if let (Some(x), Some(y)) = (saved.window.x, saved.window.y) {
+                    if x > -2000 && y > -2000 && x < 4000 && y < 3000 {
+                        let _ = window.set_position(Position::Physical(PhysicalPosition { x, y }));
+                    }
+                }
+                if saved.window.maximized {
+                    let _ = window.maximize();
+                }
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            read_markdown_file,
+            write_markdown_file,
+            load_settings,
+            save_settings,
+            list_workspace_tree,
+            search_workspace_content,
+            create_markdown_file,
+            create_directory,
+            rename_entry,
+            delete_entry,
+            get_file_mtime,
+            get_file_metadata,
+            save_image_bytes,
+            copy_image_to_assets,
+            copy_document_assets_for_save_as,
+            download_remote_image_to_assets,
+            scan_workspace_image_assets,
+            snapshot_workspace_markdown_documents,
+            preflight_workspace_image_rename,
+            execute_workspace_image_rename,
+            inspect_workspace_image_rename_transactions,
+            recover_workspace_image_rename_transactions,
+            delete_workspace_image_asset,
+            rename_workspace_image_asset,
+            save_recovery_snapshot,
+            list_recovery_snapshots,
+            delete_recovery_snapshot,
+            append_app_log
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod file_write_tests {
+    use super::write_markdown_file;
+    use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEST_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+    fn test_path(name: &str) -> std::path::PathBuf {
+        let sequence = TEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let test_dir = std::env::temp_dir().join(format!(
+            "markdown-studio-write-test-{}-{}",
+            std::process::id(),
+            sequence
+        ));
+        fs::create_dir_all(&test_dir).unwrap();
+        test_dir.join(name)
+    }
+
+    #[test]
+    fn replaces_an_existing_markdown_file() {
+        let path = test_path("replace.md");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "old content").unwrap();
+
+        write_markdown_file(
+            path.to_string_lossy().to_string(),
+            "new content".to_string(),
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new content");
+        let parent = path.parent().unwrap();
+        assert!(
+            !fs::read_dir(parent)
+                .unwrap()
+                .filter_map(Result::ok)
+                .any(|entry| entry.file_name().to_string_lossy().ends_with(".ms.tmp"))
+        );
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn rejects_a_stale_save_and_preserves_the_external_version() {
+        use std::thread;
+        use std::time::Duration;
+
+        let path = test_path("stale-save.md");
+        fs::write(&path, "original").unwrap();
+        let expected_mtime = super::file_modified_millis(&path).unwrap();
+
+        thread::sleep(Duration::from_millis(5));
+        fs::write(&path, "external edit").unwrap();
+
+        let result = write_markdown_file(
+            path.to_string_lossy().to_string(),
+            "local edit".to_string(),
+            Some(expected_mtime),
+        );
+
+        assert!(result.unwrap_err().contains("文件已在外部修改"));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "external edit");
+        let parent = path.parent().unwrap();
+        assert!(
+            !fs::read_dir(parent)
+                .unwrap()
+                .filter_map(Result::ok)
+                .any(|entry| entry.file_name().to_string_lossy().ends_with(".ms.tmp"))
+        );
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn failed_replacement_preserves_the_existing_directory() {
+        let path = test_path("target-directory");
+        fs::create_dir_all(&path).unwrap();
+
+        let result = write_markdown_file(
+            path.to_string_lossy().to_string(),
+            "content".to_string(),
+            None,
+        );
+
+        assert!(result.is_err());
+        assert!(path.is_dir());
+        assert!(
+            fs::read_dir(path.parent().unwrap())
+                .unwrap()
+                .filter_map(Result::ok)
+                .all(|entry| !entry.file_name().to_string_lossy().ends_with(".ms.tmp"))
+        );
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+}

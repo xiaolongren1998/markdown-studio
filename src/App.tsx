@@ -1,0 +1,1795 @@
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { isImeComposition } from './utils/keyboard';
+import { createSplitPreviewSyncScheduler } from './features/editor/splitPreviewSync';
+import { createBidirectionalScrollSync } from './features/editor/bidirectionalScrollSync';
+import { areFindResultsCurrent } from './features/search/findResultState';
+import { getActiveMatchIndexForTabChange } from './features/search/tabSearchState';
+import { findMatchIndexOnLine } from './features/search/workspaceSearchNavigation';
+import { isFileMonitorSnapshotCurrent, shouldFlagExternalModification } from './features/file-monitor/fileMonitor';
+import { convertFileSrc } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { WysiwygEditor, type EditorHandle } from './features/editor/WysiwygEditor';
+import { SourceEditor } from './features/source-editor/SourceEditor';
+import { MenuBar } from './components/menu-bar/MenuBar';
+import { Toolbar } from './components/toolbar/Toolbar';
+import { TabBar } from './components/tabs/TabBar';
+import { FindReplaceBar } from './components/search/FindReplaceBar';
+import { SidebarPanel } from './components/sidebar/SidebarPanel';
+import { OutlinePanel } from './components/outline/OutlinePanel';
+import { StatusBar } from './components/status-bar/StatusBar';
+import { ResizeHandle } from './components/layout/ResizeHandle';
+import { ShortcutsDialog } from './components/dialogs/ShortcutsDialog';
+import { ExportDialog } from './components/dialogs/ExportDialog';
+import { MermaidPreviewModal } from './components/preview/MermaidPreviewModal';
+import { markdownAdapter } from './core/markdown/adapter';
+import { analyzeMarkdown, type OutlineItem } from './core/markdown/outline';
+import { createFindMatchCounter, findMatches, replaceAllMatchesFromRanges, replaceSingleMatch } from './core/markdown/search';
+import { fileService, type FileMetadata, type FileTreeNode, type WorkspaceContentMatch } from './services/file-service/fileService';
+import { imageService, type WorkspaceMarkdownUpdate } from './services/image-service/imageService';
+import { resolveLocalImagePath } from './services/image-service/imagePath';
+import { exportService } from './services/export-service/exportService';
+import { recoveryService } from './services/recovery-service/recoveryService';
+import { useDocumentStore } from './stores/documentStore';
+import { flushSettingsSave, resolveSystemTheme, useSettingsStore } from './stores/settingsStore';
+import type { EditorMode } from './core/document/types';
+import type { ThemeMode } from './types/settings';
+import './themes/tokens.css';
+import './App.css';
+
+const PHASE0_SAMPLE_MARKDOWN = `---
+title: Phase 0 技术验证样本
+author: Markdown Studio
+---
+
+# Markdown Studio — 验证样本
+
+这是一段包含**粗体**、*斜体*、~~删除线~~、\`行内代码\` 以及 [链接](https://example.com) 的中文混合 English 测试段落。
+
+## 列表与任务
+
+- 无序列表 1
+  - 嵌套列表 A
+- [x] 已完成任务
+- [ ] 待办任务
+
+## 表格
+
+| 模块 | 状态 | 说明 |
+|---|---|---|
+| Milkdown Crepe | 已验证 | WYSIWYG 编辑 |
+| CodeMirror 6 | 已验证 | 源码编辑 |
+
+## 代码块
+
+\`\`\`typescript
+export function greet(name: string): string {
+  return \`Hello, \${name}\`;
+}
+\`\`\`
+
+## 数学公式与图表
+
+行内公式：$E = mc^2$
+
+$$
+\\int_{-\\infty}^{\\infty} e^{-x^2} dx = \\sqrt{\\pi}
+$$
+
+\`\`\`mermaid
+flowchart LR
+  WYSIWYG --> Adapter --> Source
+\`\`\`
+`;
+
+function joinPath(dir: string, name: string): string {
+  const sep = dir.includes('\\') ? '\\' : '/';
+  return `${dir.replace(/[\\/]+$/, '')}${sep}${name}`;
+}
+
+function parentDirOf(filePath: string): string {
+  const idx = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
+  return idx > 0 ? filePath.slice(0, idx) : '';
+}
+
+function isSameOrDescendantPath(candidatePath: string, rootPath: string): boolean {
+  const candidate = candidatePath.replace(/[\\/]+$/, '').toLowerCase();
+  const root = rootPath.replace(/[\\/]+$/, '').toLowerCase();
+  return candidate === root || candidate.startsWith(`${root}/`) || candidate.startsWith(`${root}\\`);
+}
+
+function relativePathWithinRoot(filePath: string, rootPath: string): string | null {
+  const normalizedFile = filePath.replace(/\\/g, '/');
+  const normalizedRoot = rootPath.replace(/[\\/]+$/, '').replace(/\\/g, '/');
+  const fileLower = normalizedFile.toLowerCase();
+  const rootLower = normalizedRoot.toLowerCase();
+  if (fileLower === rootLower) return '';
+  if (!fileLower.startsWith(`${rootLower}/`)) return null;
+  return normalizedFile.slice(normalizedRoot.length + 1);
+}
+
+function joinWorkspacePath(rootPath: string, relativePath: string): string {
+  const separator = rootPath.includes('\\') ? '\\' : '/';
+  return `${rootPath.replace(/[\\/]+$/, '')}${separator}${relativePath.replace(/[\\/]/g, separator)}`;
+}
+
+function isExternalModificationError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes('文件已在外部修改') || message.includes('已被删除，已阻止覆盖');
+}
+
+export default function App() {
+  const {
+    tabs,
+    activeTabId,
+    warnings,
+    lastError,
+    createNewTab,
+    createRecoveredTab,
+    openOrActivateFile,
+    switchTab,
+    closeTab,
+    setActiveMode,
+    setActiveContent,
+    markActiveDirty,
+    markTabDirty,
+    updateTabContent,
+    markTabSaved,
+    setTabExternalModified,
+    reloadTabContent,
+    updatePathAfterRename,
+    rebasePathsAfterWorkspaceMove,
+    setWarnings,
+    setLastError,
+  } = useDocumentStore();
+
+  const activeTab = useMemo(
+    () => tabs.find((t) => t.id === activeTabId) ?? tabs[0],
+    [tabs, activeTabId],
+  );
+
+  // Editor components only need a fresh initial document when the active
+  // document, its external version, or editing mode changes. While typing,
+  // the editor owns its live state and should not receive a changing init prop.
+  const editorInitialValue = useMemo(
+    () => activeTab.content,
+    [activeTab.id, activeTab.editorVersion, activeTab.mode],
+  );
+
+  const {
+    hydrated,
+    theme,
+    resolvedTheme,
+    showSidebar,
+    showOutline,
+    sidebarWidth,
+    outlineWidth,
+    lastWorkspace,
+    recentFiles,
+    openFiles,
+    activeFilePath,
+    autoSave,
+    autoSaveDelay,
+    hydrate,
+    setTheme,
+    setResolvedTheme,
+    toggleSidebar,
+    toggleOutline,
+    resizeSidebarBy,
+    resizeOutlineBy,
+    setLastWorkspace,
+    addRecentFile,
+    clearRecentFiles,
+    setOpenFiles,
+    updateWindowState,
+  } = useSettingsStore();
+
+  const [workspaceTree, setWorkspaceTree] = useState<FileTreeNode[]>([]);
+  const [liveMarkdown, setLiveMarkdown] = useState<string>(activeTab.content);
+  const [splitPreviewMarkdown, setSplitPreviewMarkdown] = useState<string>(activeTab.content);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
+  const [exportOpen, setExportOpen] = useState<boolean>(false);
+  const [mermaidOpen, setMermaidOpen] = useState<boolean>(false);
+  const [focusMode, setFocusMode] = useState<boolean>(false);
+  const [typewriterMode, setTypewriterMode] = useState<boolean>(false);
+  const [findOpen, setFindOpen] = useState<boolean>(false);
+  const [findQuery, setFindQuery] = useState<string>('');
+  const [replaceText, setReplaceText] = useState<string>('');
+  const [caseSensitive, setCaseSensitive] = useState<boolean>(false);
+  const [activeMatchIdx, setActiveMatchIdx] = useState<number>(0);
+  const [editorReadyRevision, setEditorReadyRevision] = useState(0);
+  const [pendingWorkspaceNavigation, setPendingWorkspaceNavigation] = useState<{
+    tabId: string;
+    query: string;
+    lineNumber: number;
+    readyRevision: number;
+    requiresReadySignal: boolean;
+  } | null>(null);
+
+  const previousFindTabIdRef = useRef(activeTab.id);
+  const editorRef = useRef<EditorHandle | null>(null);
+  const splitPreviewEditorRef = useRef<EditorHandle | null>(null);
+  const splitScrollSyncRef = useRef<ReturnType<typeof createBidirectionalScrollSync> | null>(null);
+  if (!splitScrollSyncRef.current) {
+    splitScrollSyncRef.current = createBidirectionalScrollSync(
+      (progress) => editorRef.current?.scrollToProgress?.(progress),
+      (progress) => splitPreviewEditorRef.current?.scrollToProgress?.(progress),
+    );
+  }
+  const splitPreviewSyncRef = useRef<ReturnType<typeof createSplitPreviewSyncScheduler> | null>(null);
+  if (!splitPreviewSyncRef.current) {
+    splitPreviewSyncRef.current = createSplitPreviewSyncScheduler((markdown) => {
+      setSplitPreviewMarkdown(markdown);
+    });
+  }
+  const recoveryInitializedRef = useRef(false);
+  const sessionRestoreStartedRef = useRef(false);
+  const [startupRecoveryComplete, setStartupRecoveryComplete] = useState(false);
+  const [sessionRestoreComplete, setSessionRestoreComplete] = useState(false);
+
+  useEffect(() => {
+    void hydrate();
+  }, [hydrate]);
+
+  // Offer recovery snapshots once after settings hydration. Restored content is opened
+  // as a separate unsaved document so it can never overwrite its original file silently.
+  useEffect(() => {
+    if (!hydrated || recoveryInitializedRef.current) return;
+    recoveryInitializedRef.current = true;
+    if (!recoveryService.isAvailable()) {
+      setStartupRecoveryComplete(true);
+      return;
+    }
+
+    void (async () => {
+      try {
+        await recoveryService.log('info', 'startup recovery check started');
+        const snapshots = await recoveryService.list();
+        await recoveryService.log('info', `startup recovery check found ${snapshots.length} snapshot(s)`);
+        for (const snapshot of snapshots) {
+          await recoveryService.log('info', `recovery prompt shown; id=${snapshot.id}; name=${snapshot.fileName}; chars=${snapshot.content.length}`);
+          const shouldRestore = window.confirm(
+            `发现未正常关闭时保存的恢复内容：「${snapshot.fileName}」。\n更新时间：${new Date(snapshot.updatedAt).toLocaleString()}\n是否恢复？`,
+          );
+          await recoveryService.log('info', `recovery prompt answer; id=${snapshot.id}; restore=${shouldRestore}`);
+          if (shouldRestore) {
+            const restoredTabId = createRecoveredTab(snapshot.content, snapshot.fileName);
+            await recoveryService.save({
+              ...snapshot,
+              id: restoredTabId,
+              filePath: null,
+              updatedAt: Date.now(),
+            });
+            await recoveryService.log('info', `snapshot migrated; oldId=${snapshot.id}; newId=${restoredTabId}`);
+          }
+          await recoveryService.remove(snapshot.id);
+        }
+      } catch (error) {
+        await recoveryService.log('error', `startup recovery flow failed: ${error instanceof Error ? error.message : String(error)}`);
+        setLastError(error instanceof Error ? error.message : '读取恢复快照失败');
+      } finally {
+        setStartupRecoveryComplete(true);
+      }
+    })();
+  }, [hydrated, createRecoveredTab, setLastError]);
+
+  // Persist every dirty tab on a fixed cadence, even while the user keeps typing.
+  useEffect(() => {
+    if (!hydrated || !recoveryService.isAvailable()) return;
+    const timer = window.setInterval(() => {
+      const dirtyTabs = useDocumentStore.getState().tabs.filter((tab) => tab.dirty);
+      for (const tab of dirtyTabs) {
+        void recoveryService.save({
+          id: tab.id,
+          filePath: tab.filePath,
+          fileName: tab.fileName,
+          content: tab.content,
+          updatedAt: Date.now(),
+        }).then(() => {
+          void recoveryService.log('info', `periodic snapshot saved; id=${tab.id}; chars=${tab.content.length}`);
+        }).catch((error) => {
+          void recoveryService.log('error', `periodic snapshot failed; id=${tab.id}; error=${error instanceof Error ? error.message : String(error)}`);
+          setLastError(error instanceof Error ? error.message : '保存恢复快照失败');
+        });
+      }
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [hydrated, setLastError]);
+
+  // A periodic snapshot can still be in flight when the user closes the window.
+  // Intercept the native close request and wait for every dirty tab to reach disk
+  // before destroying the WebView, otherwise the final snapshot may be lost.
+  useEffect(() => {
+    if (!hydrated || !recoveryService.isAvailable()) return;
+
+    const appWindow = getCurrentWindow();
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    let closing = false;
+
+    void appWindow.onCloseRequested((event) => {
+      event.preventDefault();
+      if (closing) return;
+      closing = true;
+
+      void (async () => {
+        const store = useDocumentStore.getState();
+        const latestEditorContent = editorRef.current?.getMarkdown();
+        const activeTab = store.tabs.find((tab) => tab.id === store.activeTabId);
+        if (
+          latestEditorContent !== undefined &&
+          activeTab &&
+          latestEditorContent !== activeTab.content
+        ) {
+          store.updateTabContent(store.activeTabId, latestEditorContent);
+        }
+
+        const dirtyTabs = useDocumentStore.getState().tabs.filter((tab) => tab.dirty);
+        await recoveryService.log('info', `close requested; totalTabs=${useDocumentStore.getState().tabs.length}; dirtyTabs=${dirtyTabs.length}; ids=${dirtyTabs.map((tab) => tab.id).join(',') || '(none)'}`);
+        await Promise.all(
+          dirtyTabs.map(async (tab) => {
+            await recoveryService.log('info', `close snapshot save started; id=${tab.id}; name=${tab.fileName}; chars=${tab.content.length}`);
+            await recoveryService.save({
+              id: tab.id,
+              filePath: tab.filePath,
+              fileName: tab.fileName,
+              content: tab.content,
+              updatedAt: Date.now(),
+            });
+            await recoveryService.log('info', `close snapshot save succeeded; id=${tab.id}`);
+          }),
+        );
+
+        if (sessionRestoreComplete) {
+          const latestStore = useDocumentStore.getState();
+          const openPaths = latestStore.tabs.flatMap((tab) => tab.filePath ? [tab.filePath] : []);
+          const activePath = latestStore.tabs.find((tab) => tab.id === latestStore.activeTabId)?.filePath ?? null;
+          useSettingsStore.getState().setOpenFiles(openPaths, activePath);
+        }
+        await flushSettingsSave();
+
+        await recoveryService.log('info', 'all close snapshots and document session saved; destroying window');
+        await appWindow.destroy();
+      })().catch(async (error) => {
+        closing = false;
+        const message = error instanceof Error ? error.message : String(error);
+        await recoveryService.log('error', `close protection failed: ${message}`);
+        setLastError(message);
+        window.alert(`恢复快照未能安全写入，程序暂未退出。请检查磁盘空间或权限后重试。\\n\\n${message}`);
+      });
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    }).catch((error) => {
+      void recoveryService.log('error', `register close protection failed: ${error instanceof Error ? error.message : String(error)}`);
+      setLastError(error instanceof Error ? error.message : '注册退出保护失败');
+    });
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [hydrated, sessionRestoreComplete, setLastError]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', resolvedTheme);
+  }, [resolvedTheme]);
+
+  useEffect(() => {
+    if (theme !== 'system') return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => setResolvedTheme(resolveSystemTheme('system'));
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, [theme, setResolvedTheme]);
+
+  const refreshWorkspaceTree = useCallback(
+    async (rootPath?: string) => {
+      const target = rootPath ?? lastWorkspace;
+      if (!target || !fileService.isDesktop()) {
+        setWorkspaceTree([]);
+        return;
+      }
+      try {
+        const tree = await fileService.listWorkspaceTree(target);
+        setWorkspaceTree(tree);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : '读取工作目录失败';
+        setWorkspaceTree([]);
+        setLastError(`工作目录无法访问（可能已被移动或重命名）：${message}。请点击文件管理器顶部的目录名称，重新选择该目录。`);
+      }
+    },
+    [lastWorkspace, setLastError],
+  );
+
+  useEffect(() => {
+    if (hydrated && lastWorkspace) {
+      void refreshWorkspaceTree(lastWorkspace);
+    }
+  }, [hydrated, lastWorkspace, refreshWorkspaceTree]);
+
+  useEffect(() => {
+    splitScrollSyncRef.current?.cancel();
+  }, [activeTab.id, activeTab.editorVersion, activeTab.mode]);
+
+  // Keep the preview sync controller free of pending work on unmount.
+  useEffect(() => () => splitScrollSyncRef.current?.cancel(), []);
+
+  useEffect(() => {
+    // A delayed update belongs to the document and mode that scheduled it.
+    // Cancel it before resetting the preview for the next editor instance.
+    splitPreviewSyncRef.current?.cancel();
+    setLiveMarkdown(activeTab.content);
+    setSplitPreviewMarkdown(activeTab.content);
+
+    return () => {
+      splitPreviewSyncRef.current?.cancel();
+    };
+  }, [activeTab.id, activeTab.editorVersion, activeTab.mode]);
+
+  useEffect(() => {
+    if (!fileService.isDesktop()) return;
+    const appWindow = getCurrentWindow();
+    let unlistenResize: (() => void) | undefined;
+    let unlistenMove: (() => void) | undefined;
+
+    const syncWindowState = async () => {
+      try {
+        const [size, pos, maximized] = await Promise.all([
+          appWindow.outerSize(),
+          appWindow.outerPosition(),
+          appWindow.isMaximized(),
+        ]);
+        updateWindowState({
+          width: size.width,
+          height: size.height,
+          x: pos.x,
+          y: pos.y,
+          maximized,
+        });
+      } catch {
+        // Ignore transient window state query errors
+      }
+    };
+
+    void appWindow.onResized(() => void syncWindowState()).then((fn) => {
+      unlistenResize = fn;
+    });
+    void appWindow.onMoved(() => void syncWindowState()).then((fn) => {
+      unlistenMove = fn;
+    });
+
+    return () => {
+      unlistenResize?.();
+      unlistenMove?.();
+    };
+  }, [updateWindowState]);
+
+  useEffect(() => {
+    const onBeforeUnload = () => {
+      flushSettingsSave();
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, []);
+
+  // Poll open tabs without overlapping scans. A delayed stat response must not
+  // flag a tab that has since been saved, reloaded, renamed, closed, or rebased.
+  useEffect(() => {
+    if (!fileService.isDesktop()) return;
+
+    let pollInFlight = false;
+    let disposed = false;
+
+    const pollOpenTabs = async () => {
+      if (pollInFlight || disposed) return;
+      pollInFlight = true;
+
+      try {
+        const snapshots = useDocumentStore.getState().tabs.map((tab) => ({
+          id: tab.id,
+          filePath: tab.filePath,
+          lastKnownMtime: tab.lastKnownMtime,
+          lastKnownSize: tab.lastKnownSize,
+          externalModified: tab.externalModified,
+        }));
+
+        for (const snapshot of snapshots) {
+          if (disposed) return;
+          if (!snapshot.filePath || snapshot.lastKnownMtime === null || snapshot.lastKnownSize === null || snapshot.externalModified) {
+            continue;
+          }
+
+          const beforeStat = useDocumentStore.getState().tabs.find((tab) => tab.id === snapshot.id);
+          if (!isFileMonitorSnapshotCurrent(snapshot, beforeStat)) continue;
+
+          let diskMetadata: FileMetadata | null;
+          try {
+            diskMetadata = await fileService.getFileMetadataStrict(snapshot.filePath);
+          } catch {
+            // Permission and transient metadata errors are not proof of deletion.
+            // Leave the tab unchanged and retry on the next polling cycle.
+            continue;
+          }
+
+          if (disposed) return;
+
+          const latestTab = useDocumentStore.getState().tabs.find((tab) => tab.id === snapshot.id);
+          if (shouldFlagExternalModification(snapshot, latestTab, diskMetadata)) {
+            setTabExternalModified(snapshot.id, true);
+          }
+        }
+      } finally {
+        pollInFlight = false;
+      }
+    };
+
+    const timer = window.setInterval(() => {
+      void pollOpenTabs();
+    }, 3000);
+
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+    };
+  }, [setTabExternalModified]);
+
+  // Keep full-document metadata work out of the urgent keystroke render path.
+  // React can render these derived views at lower priority while the editor stays responsive.
+  const deferredMarkdown = useDeferredValue(liveMarkdown);
+  const deferredFindQuery = useDeferredValue(findQuery);
+  const sourceFindMatchCounter = useMemo(() => createFindMatchCounter(deferredMarkdown), [deferredMarkdown]);
+  // Skip expensive derived metadata when its corresponding UI is hidden.
+  // Focus mode hides both the outline and status bar; a collapsed outline also
+  // does not need a freshly parsed heading list until it becomes visible again.
+  const markdownAnalysis = useMemo(
+    () => (focusMode ? null : analyzeMarkdown(deferredMarkdown, showOutline)),
+    [deferredMarkdown, showOutline, focusMode],
+  );
+  const outlineItems = markdownAnalysis?.outline ?? [];
+  const docStats = markdownAnalysis?.stats ?? null;
+  const findResultsAreCurrent = areFindResultsCurrent(
+    activeTab.mode,
+    liveMarkdown,
+    activeTab.content,
+    deferredMarkdown,
+    deferredFindQuery,
+    findQuery,
+  );
+  const findResultCount = useMemo(() => {
+    if (!findOpen || !findQuery) return 0;
+    if (activeTab.mode === 'wysiwyg') {
+      return editorRef.current?.findTextMatches?.(findQuery, caseSensitive).length ?? 0;
+    }
+    if (deferredFindQuery !== findQuery || deferredMarkdown !== liveMarkdown) return 0;
+    return sourceFindMatchCounter(deferredFindQuery, caseSensitive);
+  }, [
+    activeTab.mode,
+    liveMarkdown,
+    deferredMarkdown,
+    findOpen,
+    findQuery,
+    deferredFindQuery,
+    sourceFindMatchCounter,
+    caseSensitive,
+    editorReadyRevision,
+  ]);
+  useEffect(() => {
+    const nextIndex = getActiveMatchIndexForTabChange(
+      previousFindTabIdRef.current,
+      activeTab.id,
+      activeMatchIdx,
+    );
+    previousFindTabIdRef.current = activeTab.id;
+    if (nextIndex !== activeMatchIdx) {
+      setActiveMatchIdx(nextIndex);
+    }
+  }, [activeTab.id, activeMatchIdx]);
+
+  useEffect(() => {
+    if (activeTab.mode !== 'wysiwyg') return;
+    editorRef.current?.setSearchHighlights?.(
+      findOpen ? findQuery : '',
+      caseSensitive,
+      activeMatchIdx,
+    );
+  }, [
+    activeTab.mode,
+    activeMatchIdx,
+    caseSensitive,
+    findOpen,
+    findQuery,
+    findResultCount,
+    liveMarkdown,
+    editorReadyRevision,
+  ]);
+
+  useEffect(() => {
+    if (findResultCount === 0) {
+      setActiveMatchIdx(0);
+    } else if (activeMatchIdx >= findResultCount) {
+      setActiveMatchIdx(0);
+    }
+  }, [activeMatchIdx, findResultCount]);
+
+  useEffect(() => {
+    const pending = pendingWorkspaceNavigation;
+    if (!pending) return;
+    if (pending.tabId !== activeTab.id) {
+      setPendingWorkspaceNavigation(null);
+      return;
+    }
+    if (!findOpen || findQuery !== pending.query) {
+      setPendingWorkspaceNavigation(null);
+      return;
+    }
+    if (caseSensitive) return;
+    if (pending.requiresReadySignal && editorReadyRevision <= pending.readyRevision) return;
+
+    const editor = editorRef.current;
+    if (!editor) return;
+    const markdown = editor.getMarkdown();
+    const matchIndex = findMatchIndexOnLine(markdown, pending.query, pending.lineNumber, false);
+    if (matchIndex === null) {
+      setPendingWorkspaceNavigation(null);
+      return;
+    }
+
+    if (activeTab.mode === 'wysiwyg') {
+      const visibleMatches = editor.findTextMatches?.(pending.query, false) ?? [];
+      // The Crepe instance becomes searchable only after its ready callback.
+      if (visibleMatches.length === 0) {
+        setPendingWorkspaceNavigation(null);
+        return;
+      }
+      if (matchIndex >= visibleMatches.length) {
+        setPendingWorkspaceNavigation(null);
+        return;
+      }
+      const selected = editor.selectTextMatch?.(pending.query, false, matchIndex) ?? false;
+      if (!selected) return;
+    } else {
+      const matches = findMatches(markdown, pending.query, false);
+      const match = matches[matchIndex];
+      if (!match) {
+        setPendingWorkspaceNavigation(null);
+        return;
+      }
+      editor.selectRange?.(match.from, match.to);
+    }
+
+    setActiveMatchIdx(matchIndex);
+    setPendingWorkspaceNavigation(null);
+  }, [
+    activeTab.id,
+    activeTab.mode,
+    caseSensitive,
+    editorReadyRevision,
+    findOpen,
+    findQuery,
+    findResultCount,
+    liveMarkdown,
+    pendingWorkspaceNavigation,
+  ]);
+
+  const openFileByPath = useCallback(
+    async (targetPath: string): Promise<boolean> => {
+      try {
+        setLastError(null);
+        const result = await fileService.readMarkdownFileWithMeta(targetPath);
+        const validation = markdownAdapter.validate(result.content);
+        setWarnings(validation.warnings);
+        openOrActivateFile(result.filePath, result.content, result.mtime);
+        addRecentFile(result.filePath);
+        return true;
+      } catch (error) {
+        setLastError(error instanceof Error ? error.message : '打开文件失败');
+        return false;
+      }
+    },
+    [addRecentFile, openOrActivateFile, setLastError, setWarnings],
+  );
+
+  // Restore the previous file-backed tab session only after crash recovery has
+  // completed. Unsaved documents remain the responsibility of recovery snapshots.
+  useEffect(() => {
+    if (!hydrated || !startupRecoveryComplete || sessionRestoreStartedRef.current) return;
+    sessionRestoreStartedRef.current = true;
+
+    if (!fileService.isDesktop()) {
+      setSessionRestoreComplete(true);
+      return;
+    }
+
+    const previousActiveTabId = useDocumentStore.getState().activeTabId;
+    const paths = openFiles.filter((path, index) =>
+      path && openFiles.findIndex((candidate) => candidate.toLowerCase() === path.toLowerCase()) === index,
+    );
+
+    void (async () => {
+      const unavailable: string[] = [];
+      for (const path of paths) {
+        const opened = await openFileByPath(path);
+        if (!opened) unavailable.push(path);
+      }
+
+      const state = useDocumentStore.getState();
+      const activeTab = activeFilePath
+        ? state.tabs.find((tab) => tab.filePath?.toLowerCase() === activeFilePath.toLowerCase())
+        : state.tabs.find((tab) => tab.id === previousActiveTabId);
+      if (activeTab) {
+        state.switchTab(activeTab.id);
+      }
+
+      if (unavailable.length > 0) {
+        setLastError(
+          `有 ${unavailable.length} 个上次打开的文档无法恢复，可能已移动或删除。它们仍保留在“最近打开”记录中。`,
+        );
+      }
+      setSessionRestoreComplete(true);
+    })().catch((error) => {
+      setLastError(error instanceof Error ? error.message : '恢复上次打开的文档失败');
+      setSessionRestoreComplete(true);
+    });
+  }, [
+    activeFilePath,
+    hydrated,
+    openFileByPath,
+    openFiles,
+    setLastError,
+    startupRecoveryComplete,
+  ]);
+
+  // Persist only file-backed tabs; unsaved content is stored by the recovery service.
+  useEffect(() => {
+    if (!hydrated || !sessionRestoreComplete || !fileService.isDesktop()) return;
+    const paths = tabs.flatMap((tab) => tab.filePath ? [tab.filePath] : []);
+    const activePath = tabs.find((tab) => tab.id === activeTabId)?.filePath ?? null;
+    setOpenFiles(paths, activePath);
+  }, [activeTabId, hydrated, sessionRestoreComplete, setOpenFiles, tabs]);
+
+  const handleSearchWorkspaceContent = useCallback(
+    (query: string) => fileService.searchWorkspaceContent(lastWorkspace, query, false),
+    [lastWorkspace],
+  );
+
+  const handleSelectWorkspaceSearchResult = useCallback(
+    async (result: WorkspaceContentMatch, query: string) => {
+      const previousState = useDocumentStore.getState();
+      const previousTabId = previousState.activeTabId;
+      const previousTab = previousState.tabs.find((tab) => tab.id === previousTabId);
+      const previousEditorVersion = previousTab?.editorVersion;
+      const opened = await openFileByPath(result.filePath);
+      if (!opened) return;
+      const targetState = useDocumentStore.getState();
+      const targetTabId = targetState.activeTabId;
+      const targetTab = targetState.tabs.find((tab) => tab.id === targetTabId);
+      setCaseSensitive(false);
+      setFindQuery(query);
+      setFindOpen(true);
+      setActiveMatchIdx(0);
+      setPendingWorkspaceNavigation({
+        tabId: targetTabId,
+        query,
+        lineNumber: result.lineNumber,
+        readyRevision: editorReadyRevision,
+        requiresReadySignal:
+          targetTabId !== previousTabId || targetTab?.editorVersion !== previousEditorVersion,
+      });
+    },
+    [editorReadyRevision, openFileByPath],
+  );
+
+  const handleNew = useCallback(() => {
+    const currentContent = editorRef.current?.getMarkdown();
+    if (currentContent !== undefined) {
+      switchTab(activeTab.id, currentContent);
+    }
+    setWarnings([]);
+    createNewTab('');
+  }, [activeTab.id, createNewTab, setWarnings, switchTab]);
+
+  const handleLoadSample = useCallback(() => {
+    const validation = markdownAdapter.validate(PHASE0_SAMPLE_MARKDOWN);
+    setWarnings(validation.warnings);
+    setActiveContent(PHASE0_SAMPLE_MARKDOWN);
+    markActiveDirty(true);
+  }, [markActiveDirty, setActiveContent, setWarnings]);
+
+  const handleOpen = useCallback(async () => {
+    try {
+      setLastError(null);
+      const result = await fileService.openMarkdownFile();
+      if (!result) return;
+      const validation = markdownAdapter.validate(result.content);
+      setWarnings(validation.warnings);
+      openOrActivateFile(result.filePath, result.content, result.mtime);
+      addRecentFile(result.filePath);
+    } catch (error) {
+      setLastError(error instanceof Error ? error.message : '打开文件失败');
+    }
+  }, [addRecentFile, openOrActivateFile, setLastError, setWarnings]);
+
+  const handleOpenWorkspace = useCallback(async () => {
+    try {
+      setLastError(null);
+      const dir = await fileService.openWorkspaceFolder();
+      if (!dir) return;
+
+      const previousRoot = lastWorkspace;
+      if (previousRoot && previousRoot.toLowerCase() !== dir.toLowerCase()) {
+        const currentTabs = useDocumentStore.getState().tabs;
+        const candidates = currentTabs.flatMap((tab) => {
+          const relativePath = tab.filePath ? relativePathWithinRoot(tab.filePath, previousRoot) : null;
+          return relativePath === null ? [] : [{ tab, relativePath }];
+        });
+        const mappings: Array<{ tabId: string; filePath: string; mtime: number | null }> = [];
+        for (const item of candidates) {
+          const nextPath = joinWorkspacePath(dir, item.relativePath);
+          const mtime = await fileService.getFileMtime(nextPath);
+          if (mtime !== null) mappings.push({ tabId: item.tab.id, filePath: nextPath, mtime });
+        }
+        rebasePathsAfterWorkspaceMove(mappings);
+        const mappedTabIds = new Set(mappings.map((mapping) => mapping.tabId));
+        const unresolvedTabs = candidates.filter((item) => !mappedTabIds.has(item.tab.id));
+        unresolvedTabs.forEach((item) => setTabExternalModified(item.tab.id, true));
+        if (unresolvedTabs.length > 0) {
+          setLastError(`工作目录已切换；${unresolvedTabs.length} 个已打开文档在新目录中未找到，已保留原标签和内容并阻止覆盖。请检查文件是否移动或改名。`);
+        }
+      }
+
+      setLastWorkspace(dir);
+      await refreshWorkspaceTree(dir);
+    } catch (error) {
+      setLastError(error instanceof Error ? error.message : '打开工作目录失败');
+    }
+  }, [lastWorkspace, rebasePathsAfterWorkspaceMove, refreshWorkspaceTree, setLastError, setLastWorkspace, setTabExternalModified]);
+
+  const handleSave = useCallback(async () => {
+    const snapshot = useDocumentStore.getState().tabs.find((tab) => tab.id === activeTab.id);
+    if (!snapshot) return;
+    const tabId = snapshot.id;
+    const savedRevision = snapshot.revision;
+    const currentContent = editorRef.current?.getMarkdown() ?? snapshot.content;
+    const targetPath = snapshot.filePath;
+    const defaultName = snapshot.fileName;
+
+    try {
+      setLastError(null);
+      if (targetPath) {
+        if (snapshot.lastKnownMtime === null) {
+          setTabExternalModified(tabId, true);
+          throw new Error('无法确认磁盘文件的当前版本，已阻止覆盖。请先重新加载文件，或使用“另存为”保存当前内容。');
+        }
+        const mtime = await fileService.saveMarkdownFile(targetPath, currentContent, snapshot.lastKnownMtime);
+        markTabSaved(tabId, targetPath, currentContent, savedRevision, mtime);
+        const savedTab = useDocumentStore.getState().tabs.find((tab) => tab.id === tabId);
+        if (savedTab && !savedTab.dirty && savedTab.revision === savedRevision) {
+          await recoveryService.remove(tabId);
+        }
+        addRecentFile(targetPath);
+      } else {
+        const saved = await fileService.saveMarkdownFileAs(
+          currentContent,
+          defaultName,
+          async (targetPath) => {
+            await imageService.copyDocumentAssetsForSaveAs(snapshot.filePath, lastWorkspace, targetPath);
+          },
+        );
+        if (saved) {
+          markTabSaved(tabId, saved.filePath, currentContent, savedRevision, saved.mtime);
+          const savedTab = useDocumentStore.getState().tabs.find((tab) => tab.id === tabId);
+          if (savedTab && !savedTab.dirty && savedTab.revision === savedRevision) {
+            await recoveryService.remove(tabId);
+          }
+          addRecentFile(saved.filePath);
+          if (lastWorkspace) void refreshWorkspaceTree(lastWorkspace);
+        }
+      }
+    } catch (error) {
+      if (isExternalModificationError(error)) setTabExternalModified(tabId, true);
+      setLastError(error instanceof Error ? error.message : String(error) || '保存文件失败');
+    }
+  }, [activeTab.id, addRecentFile, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, setTabExternalModified]);
+
+  const handleSaveAs = useCallback(async () => {
+    const snapshot = useDocumentStore.getState().tabs.find((tab) => tab.id === activeTab.id);
+    if (!snapshot) return;
+    const tabId = snapshot.id;
+    const savedRevision = snapshot.revision;
+    const currentContent = editorRef.current?.getMarkdown() ?? snapshot.content;
+
+    try {
+      setLastError(null);
+      const saved = await fileService.saveMarkdownFileAs(
+        currentContent,
+        snapshot.fileName,
+        async (targetPath) => {
+          await imageService.copyDocumentAssetsForSaveAs(snapshot.filePath, lastWorkspace, targetPath);
+        },
+      );
+      if (saved) {
+        markTabSaved(tabId, saved.filePath, currentContent, savedRevision, saved.mtime);
+        const savedTab = useDocumentStore.getState().tabs.find((tab) => tab.id === tabId);
+        if (savedTab && !savedTab.dirty && savedTab.revision === savedRevision) {
+          await recoveryService.remove(tabId);
+        }
+        addRecentFile(saved.filePath);
+        if (lastWorkspace) void refreshWorkspaceTree(lastWorkspace);
+      }
+    } catch (error) {
+      setLastError(error instanceof Error ? error.message : '另存为失败');
+    }
+  }, [activeTab.id, addRecentFile, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError]);
+
+  // Debounced document auto-save. Unsaved documents and externally modified files are skipped.
+  useEffect(() => {
+    if (!hydrated || !autoSave || !fileService.isDesktop()) return;
+
+    const timers: number[] = [];
+    for (const tab of tabs) {
+      if (!tab.dirty || !tab.filePath || tab.externalModified || tab.lastKnownMtime === null) continue;
+
+      const { id, filePath, content, revision, lastKnownMtime } = tab;
+      const timer = window.setTimeout(async () => {
+        const latest = useDocumentStore.getState().tabs.find((item) => item.id === id);
+        if (
+          !latest ||
+          !latest.dirty ||
+          latest.revision !== revision ||
+          latest.filePath !== filePath ||
+          latest.externalModified
+        ) {
+          return;
+        }
+
+        try {
+          // Check the disk version immediately before writing to avoid silently replacing
+          // a file changed by another application since it was opened or last saved.
+          const diskMtime = await fileService.getFileMtime(filePath);
+          if (
+            lastKnownMtime !== null &&
+            (diskMtime === null || diskMtime > lastKnownMtime)
+          ) {
+            setTabExternalModified(id, true);
+            return;
+          }
+
+          const mtime = await fileService.saveMarkdownFile(filePath, content, lastKnownMtime);
+          markTabSaved(id, filePath, content, revision, mtime);
+          const savedTab = useDocumentStore.getState().tabs.find((item) => item.id === id);
+          if (savedTab && !savedTab.dirty && savedTab.revision === revision) {
+            await recoveryService.remove(id);
+          }
+        } catch (error) {
+          if (isExternalModificationError(error)) setTabExternalModified(id, true);
+          setLastError(error instanceof Error ? error.message : String(error) || '自动保存失败');
+        }
+      }, Math.max(500, autoSaveDelay));
+
+      timers.push(timer);
+    }
+
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [
+    tabs,
+    hydrated,
+    autoSave,
+    autoSaveDelay,
+    markTabSaved,
+    setLastError,
+    setTabExternalModified,
+  ]);
+
+  const handleSelectTab = useCallback(
+    (targetTabId: string) => {
+      if (targetTabId === activeTabId) return;
+      const currentContent = editorRef.current?.getMarkdown();
+      switchTab(targetTabId, currentContent);
+    },
+    [activeTabId, switchTab],
+  );
+
+  const handleCloseTab = useCallback(
+    (targetTabId: string) => {
+      const target = tabs.find((t) => t.id === targetTabId);
+      if (target?.dirty && !window.confirm(`「${target.fileName}」有未保存修改，确定关闭吗？`)) {
+        return;
+      }
+      if (target) void recoveryService.remove(targetTabId).catch(() => undefined);
+      closeTab(targetTabId);
+    },
+    [closeTab, tabs],
+  );
+
+  const handleCreateFile = useCallback(
+    async (parentDir: string) => {
+      const rawName = window.prompt('请输入新文件名（例如 notes.md）：', 'untitled.md');
+      if (!rawName?.trim()) return;
+      const fileName = rawName.trim().endsWith('.md') ? rawName.trim() : `${rawName.trim()}.md`;
+      const targetPath = joinPath(parentDir, fileName);
+      try {
+        await fileService.createMarkdownFile(targetPath);
+        await refreshWorkspaceTree();
+        await openFileByPath(targetPath);
+      } catch (error) {
+        setLastError(error instanceof Error ? error.message : '创建文件失败');
+      }
+    },
+    [openFileByPath, refreshWorkspaceTree, setLastError],
+  );
+
+  const handleCreateFolder = useCallback(
+    async (parentDir: string) => {
+      const rawName = window.prompt('请输入新文件夹名称：');
+      if (!rawName?.trim()) return;
+      const targetPath = joinPath(parentDir, rawName.trim());
+      try {
+        await fileService.createDirectory(targetPath);
+        await refreshWorkspaceTree();
+      } catch (error) {
+        setLastError(error instanceof Error ? error.message : '创建文件夹失败');
+      }
+    },
+    [refreshWorkspaceTree, setLastError],
+  );
+
+  const handleRenameEntry = useCallback(
+    async (node: FileTreeNode) => {
+      const nextName = window.prompt('请输入新名称：', node.name);
+      if (!nextName?.trim() || nextName.trim() === node.name) return;
+      const newPath = joinPath(parentDirOf(node.path), nextName.trim());
+      try {
+        await fileService.renameEntry(node.path, newPath);
+        updatePathAfterRename(node.path, newPath, node.isDir);
+        await refreshWorkspaceTree();
+      } catch (error) {
+        setLastError(error instanceof Error ? error.message : '重命名失败');
+      }
+    },
+    [refreshWorkspaceTree, setLastError, updatePathAfterRename],
+  );
+
+  const handleDeleteEntry = useCallback(
+    async (node: FileTreeNode) => {
+      const affectedTabs = tabs.filter(
+        (tab) => tab.filePath !== null && isSameOrDescendantPath(tab.filePath, node.path),
+      );
+      const dirtyCount = affectedTabs.filter((tab) => tab.dirty).length;
+      const detail = affectedTabs.length
+        ? `\n\n将同时关闭 ${affectedTabs.length} 个已打开的文档，其中 ${dirtyCount} 个存在未保存修改。`
+        : '';
+      const confirmed = window.confirm(
+        `确定要删除${node.isDir ? '文件夹' : '文件'}「${node.name}」吗？此操作不可撤销。${detail}`,
+      );
+      if (!confirmed) return;
+      try {
+        await fileService.deleteEntry(node.path);
+
+        // A directory deletion affects every open document below that directory.
+        const cleanupResults = await Promise.allSettled(
+          affectedTabs.map((tab) => recoveryService.remove(tab.id)),
+        );
+        affectedTabs.forEach((tab) => closeTab(tab.id));
+
+        const cleanupFailed = cleanupResults.some((result) => result.status === 'rejected');
+        if (cleanupFailed) {
+          setLastError('文件已删除并关闭相关标签页，但部分恢复快照未能清理；请重启后检查恢复提示。');
+        }
+        await refreshWorkspaceTree();
+      } catch (error) {
+        setLastError(error instanceof Error ? error.message : '删除失败');
+      }
+    },
+    [closeTab, refreshWorkspaceTree, setLastError, tabs],
+  );
+
+  const handleReloadExternal = useCallback(async () => {
+    if (!activeTab.filePath) return;
+    try {
+      const result = await fileService.readMarkdownFileWithMeta(activeTab.filePath);
+      reloadTabContent(activeTab.id, result.content, result.mtime);
+    } catch (error) {
+      setLastError(error instanceof Error ? error.message : '重新加载失败');
+    }
+  }, [activeTab.filePath, activeTab.id, reloadTabContent, setLastError]);
+
+  const handleIgnoreExternal = useCallback(async () => {
+    if (!activeTab.filePath) return;
+    const latestMtime = await fileService.getFileMtime(activeTab.filePath);
+    useDocumentStore.setState((state) => ({
+      tabs: state.tabs.map((tab) =>
+        tab.id === activeTab.id
+          ? {
+              ...tab,
+              externalModified: false,
+              lastKnownMtime: latestMtime ?? tab.lastKnownMtime,
+            }
+          : tab,
+      ),
+    }));
+  }, [activeTab.filePath, activeTab.id]);
+
+  const handleSwitchMode = useCallback(
+    async (targetMode: EditorMode) => {
+      if (targetMode === activeTab.mode) return;
+      try {
+        setLastError(null);
+        const currentContent = editorRef.current?.getMarkdown() ?? activeTab.content;
+        // The Remark adapter validates source syntax; Crepe owns the actual
+        // Markdown <-> ProseMirror conversion when the WYSIWYG instance mounts.
+        // Keep the original source unchanged here to avoid accidental normalization.
+        const validation = markdownAdapter.validate(currentContent);
+
+        setWarnings(validation.warnings);
+        setActiveMode(targetMode, currentContent);
+      } catch (error) {
+        setLastError(error instanceof Error ? error.message : '模式切换失败');
+      }
+    },
+    [activeTab.content, activeTab.mode, setActiveMode, setLastError, setWarnings],
+  );
+
+  const handleEditorChange = useCallback(
+    (nextMarkdown?: string) => {
+      const latest = nextMarkdown ?? editorRef.current?.getMarkdown();
+      if (latest !== undefined) {
+        updateTabContent(activeTab.id, latest);
+        setLiveMarkdown(latest);
+        if (activeTab.mode === 'split') {
+          splitPreviewSyncRef.current?.schedule(latest);
+        }
+      }
+    },
+    [activeTab.id, activeTab.mode, updateTabContent],
+  );
+
+  const handleEditorReady = useCallback(() => {
+    setEditorReadyRevision((revision) => revision + 1);
+  }, []);
+
+  const handleSourceScrollProgress = useCallback((progress: number, anchor?: { index: number; progress: number } | null) => {
+    if (anchor && splitPreviewEditorRef.current?.scrollToHeadingAnchor?.(anchor)) return;
+    splitScrollSyncRef.current?.sourceScrolled(progress);
+  }, []);
+
+  const handlePreviewScrollProgress = useCallback((progress: number, anchor?: { index: number; progress: number } | null) => {
+    if (anchor && editorRef.current?.scrollToHeadingAnchor?.(anchor)) return;
+    splitScrollSyncRef.current?.previewScrolled(progress);
+  }, []);
+
+  const handleSelectHeading = useCallback((item: OutlineItem) => {
+    editorRef.current?.scrollToHeading?.(item.line, item.text);
+  }, []);
+
+  const handleCycleTheme = useCallback(() => {
+    const order: ThemeMode[] = ['system', 'light', 'dark'];
+    const next = order[(order.indexOf(theme) + 1) % order.length];
+    setTheme(next);
+  }, [setTheme, theme]);
+
+  const handleInsertImage = useCallback(async () => {
+    try {
+      setLastError(null);
+      const result = await imageService.pickAndImportImage(activeTab.filePath, lastWorkspace);
+      if (!result) return;
+      if (activeTab.mode === 'wysiwyg') {
+        editorRef.current?.insertImage?.(result.markdownPath, 'image');
+      } else {
+        editorRef.current?.insertText?.(`![image](${result.markdownPath})`);
+      }
+      markActiveDirty(true);
+    } catch (error) {
+      setLastError(error instanceof Error ? error.message : '插入图片失败');
+    }
+  }, [activeTab.filePath, activeTab.mode, lastWorkspace, markActiveDirty, setLastError]);
+
+  const handleUploadWysiwygImage = useCallback(
+    async (file: File): Promise<string> => {
+      try {
+        setLastError(null);
+        const saved = await imageService.saveClipboardImage(
+          file,
+          activeTab.filePath,
+          lastWorkspace,
+        );
+        markTabDirty(activeTab.id, true);
+        return saved.markdownPath;
+      } catch (error) {
+        setLastError(error instanceof Error ? error.message : '保存图片失败');
+        return URL.createObjectURL(file);
+      }
+    },
+    [activeTab.filePath, activeTab.id, lastWorkspace, markTabDirty, setLastError],
+  );
+
+  const handleImportRemoteImage = useCallback(
+    async (url: string): Promise<string> => {
+      try {
+        setLastError(null);
+        const saved = await imageService.downloadRemoteImage(
+          url,
+          activeTab.filePath,
+          lastWorkspace,
+        );
+        markTabDirty(activeTab.id, true);
+        return saved.markdownPath;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        setLastError(`下载网页图片失败，已保留原始远程链接：${message}`);
+        throw error;
+      }
+    },
+    [activeTab.filePath, activeTab.id, lastWorkspace, markTabDirty, setLastError],
+  );
+
+  const proxyImageUrl = useCallback(
+    (url: string): string => {
+      if (!url || !fileService.isDesktop()) return url;
+
+      const baseDir = activeTab.filePath
+        ? parentDirOf(activeTab.filePath)
+        : lastWorkspace;
+      const absPath = resolveLocalImagePath(url, baseDir);
+      return absPath ? convertFileSrc(absPath) : url;
+    },
+    [activeTab.filePath, lastWorkspace],
+  );
+
+  const handleWorkspacePaste = useCallback(
+    async (event: React.ClipboardEvent<HTMLElement>) => {
+      // WYSIWYG mode handles image paste via Crepe ImageBlock.onUpload
+      if (activeTab.mode === 'wysiwyg') return;
+      const items = event.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (!file) continue;
+          event.preventDefault();
+          try {
+            setLastError(null);
+            const saved = await imageService.saveClipboardImage(
+              file,
+              activeTab.filePath,
+              lastWorkspace,
+            );
+            editorRef.current?.insertText?.(`![image](${saved.markdownPath})`);
+            markActiveDirty(true);
+          } catch (error) {
+            setLastError(error instanceof Error ? error.message : '粘贴图片失败');
+          }
+          break;
+        }
+      }
+    },
+    [activeTab.filePath, activeTab.mode, lastWorkspace, markActiveDirty, setLastError],
+  );
+
+  useEffect(() => {
+    if (!fileService.isDesktop()) return;
+    let unlistenDrop: (() => void) | undefined;
+    const appWindow = getCurrentWindow();
+
+    void appWindow
+      .onDragDropEvent(async (event) => {
+        if (event.payload.type !== 'drop') return;
+        for (const droppedPath of event.payload.paths) {
+          const lower = droppedPath.toLowerCase();
+          if (/\.(md|markdown|mdown|txt)$/.test(lower)) {
+            await openFileByPath(droppedPath);
+          } else if (/\.(png|jpg|jpeg|gif|webp|svg)$/.test(lower)) {
+            try {
+              const currentTab = useDocumentStore
+                .getState()
+                .tabs.find((t) => t.id === useDocumentStore.getState().activeTabId);
+              const saved = await imageService.importImageFromPath(
+                droppedPath,
+                currentTab?.filePath ?? null,
+                useSettingsStore.getState().lastWorkspace,
+              );
+              if (currentTab?.mode === 'wysiwyg') {
+                editorRef.current?.insertImage?.(saved.markdownPath, 'image');
+              } else {
+                editorRef.current?.insertText?.(`![image](${saved.markdownPath})`);
+              }
+              markActiveDirty(true);
+            } catch (error) {
+              setLastError(error instanceof Error ? error.message : '拖入图片失败');
+            }
+          }
+        }
+      })
+      .then((fn) => {
+        unlistenDrop = fn;
+      });
+
+    return () => {
+      unlistenDrop?.();
+    };
+  }, [markActiveDirty, openFileByPath, setLastError]);
+
+  const handleFindQueryChange = useCallback((value: string) => {
+    setFindQuery(value);
+    setActiveMatchIdx(0);
+  }, []);
+
+  const handleCloseFind = useCallback(() => {
+    setFindOpen(false);
+    window.requestAnimationFrame(() => editorRef.current?.focus?.());
+  }, []);
+
+  const handleToggleCaseSensitive = useCallback(() => {
+    setCaseSensitive((current) => !current);
+    setActiveMatchIdx(0);
+  }, []);
+
+  const jumpToMatch = useCallback(
+    (index: number) => {
+      const currentMarkdown = editorRef.current?.getMarkdown() ?? liveMarkdown;
+      const currentMatches = activeTab.mode === 'wysiwyg'
+        ? editorRef.current?.findTextMatches?.(findQuery, caseSensitive) ?? []
+        : findMatches(currentMarkdown, findQuery, caseSensitive);
+      if (currentMatches.length === 0) return;
+      const wrapped = ((index % currentMatches.length) + currentMatches.length) % currentMatches.length;
+      setActiveMatchIdx(wrapped);
+      if (activeTab.mode === 'wysiwyg') {
+        editorRef.current?.selectTextMatch?.(findQuery, caseSensitive, wrapped);
+      } else {
+        const match = currentMatches[wrapped];
+        editorRef.current?.selectRange?.(match.from, match.to);
+      }
+    },
+    [activeTab.mode, caseSensitive, findQuery, liveMarkdown],
+  );
+
+  const handleReplaceOne = useCallback(() => {
+    if (activeTab.mode === 'wysiwyg') {
+      const replaced = editorRef.current?.replaceTextMatch?.(
+        findQuery,
+        replaceText,
+        caseSensitive,
+        activeMatchIdx,
+      );
+      if (replaced) {
+        markActiveDirty(true);
+        const nextMatches = editorRef.current?.findTextMatches?.(findQuery, caseSensitive) ?? [];
+        setActiveMatchIdx(nextMatches.length > 0 ? Math.min(activeMatchIdx, nextMatches.length - 1) : 0);
+      }
+      return;
+    }
+
+    const current = editorRef.current?.getMarkdown() ?? liveMarkdown;
+    const currentMatches = findMatches(current, findQuery, caseSensitive);
+    if (currentMatches.length === 0) return;
+    const match = currentMatches[activeMatchIdx] ?? currentMatches[0];
+    const nextText = replaceSingleMatch(current, match, replaceText);
+    const nextMatches = findMatches(nextText, findQuery, caseSensitive);
+    const nextIndex = nextMatches.length > 0 ? Math.min(activeMatchIdx, nextMatches.length - 1) : 0;
+    const replaced = editorRef.current?.replaceRange?.(
+      match.from,
+      match.to,
+      replaceText,
+      nextMatches[nextIndex],
+    );
+    if (replaced) {
+      markActiveDirty(true);
+      setActiveMatchIdx(nextIndex);
+    }
+  }, [activeTab.mode, activeMatchIdx, caseSensitive, findQuery, liveMarkdown, markActiveDirty, replaceText]);
+
+  const handleReplaceAll = useCallback(() => {
+    if (activeTab.mode === 'wysiwyg') {
+      const count = editorRef.current?.replaceAllTextMatches?.(
+        findQuery,
+        replaceText,
+        caseSensitive,
+      ) ?? 0;
+      if (count > 0) {
+        markActiveDirty(true);
+        setActiveMatchIdx(0);
+      }
+      return;
+    }
+
+    const current = editorRef.current?.getMarkdown() ?? liveMarkdown;
+    const currentMatches = findMatches(current, findQuery, caseSensitive);
+    const { nextText, count } = replaceAllMatchesFromRanges(current, currentMatches, replaceText);
+    if (count > 0) {
+      const nextMatch = findMatches(nextText, findQuery, caseSensitive)[0];
+      const replaced = editorRef.current?.replaceRanges?.(currentMatches, replaceText, nextMatch);
+      if (replaced) {
+        setActiveMatchIdx(0);
+        markActiveDirty(true);
+      }
+    }
+  }, [activeTab.mode, caseSensitive, findQuery, liveMarkdown, markActiveDirty, replaceText]);
+
+  const handleEditorUndo = useCallback(() => {
+    editorRef.current?.undo?.();
+  }, []);
+
+  const handleEditorRedo = useCallback(() => {
+    editorRef.current?.redo?.();
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isImeComposition(event)) return;
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod) return;
+      const key = event.key.toLowerCase();
+
+      if (key === 'g' && findOpen) {
+        event.preventDefault();
+        jumpToMatch(activeMatchIdx + (event.shiftKey ? -1 : 1));
+        return;
+      }
+
+      if (key === 'z' || key === 'y') {
+        if (event.defaultPrevented) return;
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        if (!target?.closest('input, textarea, select')) {
+          event.preventDefault();
+          if (key === 'y' || event.shiftKey) handleEditorRedo();
+          else handleEditorUndo();
+        }
+        return;
+      }
+
+      if (key === 's' && event.shiftKey) {
+        event.preventDefault();
+        void handleSaveAs();
+      } else if (key === 's') {
+        event.preventDefault();
+        void handleSave();
+      } else if (key === 'o' && event.shiftKey) {
+        event.preventDefault();
+        toggleOutline();
+      } else if (key === 'o') {
+        event.preventDefault();
+        void handleOpen();
+      } else if (key === 'n') {
+        event.preventDefault();
+        handleNew();
+      } else if (key === 'w') {
+        event.preventDefault();
+        handleCloseTab(activeTab.id);
+      } else if (key === 'f' && event.shiftKey) {
+        event.preventDefault();
+        setFocusMode((v) => !v);
+      } else if (key === 'f' || key === 'h') {
+        event.preventDefault();
+        setFindOpen(true);
+      } else if (key === 'b' && event.shiftKey) {
+        event.preventDefault();
+        toggleSidebar();
+      } else if (event.key === '/') {
+        event.preventDefault();
+        void handleSwitchMode(activeTab.mode === 'wysiwyg' ? 'source' : 'wysiwyg');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeTab.id,
+    activeTab.mode,
+    activeMatchIdx,
+    findOpen,
+    jumpToMatch,
+    handleCloseTab,
+    handleEditorRedo,
+    handleEditorUndo,
+    handleNew,
+    handleOpen,
+    handleSave,
+    handleSaveAs,
+    handleSwitchMode,
+    toggleOutline,
+    toggleSidebar,
+  ]);
+
+  return (
+    <div className={`app-shell ${focusMode ? 'focus-mode' : ''}`}>
+      {focusMode && (
+        <button
+          type="button"
+          className="focus-exit-btn"
+          onClick={() => setFocusMode(false)}
+          title="退出专注模式 (Ctrl+Shift+F)"
+        >
+          退出专注模式
+        </button>
+      )}
+
+      {!focusMode && (
+        <>
+          <MenuBar
+            mode={activeTab.mode}
+            theme={theme}
+            showSidebar={showSidebar}
+            showOutline={showOutline}
+            focusMode={focusMode}
+            typewriterMode={typewriterMode}
+            recentFiles={recentFiles}
+            onNew={handleNew}
+            onOpen={() => void handleOpen()}
+            onOpenWorkspace={() => void handleOpenWorkspace()}
+            onOpenRecentFile={(p) => void openFileByPath(p)}
+            onClearRecentFiles={clearRecentFiles}
+            onSave={() => void handleSave()}
+            onUndo={handleEditorUndo}
+            onRedo={handleEditorRedo}
+            onSaveAs={() => void handleSaveAs()}
+            onExport={() => setExportOpen(true)}
+            onCloseTab={() => handleCloseTab(activeTab.id)}
+            onLoadSample={handleLoadSample}
+            onOpenFind={() => setFindOpen(true)}
+            onInsertImage={() => void handleInsertImage()}
+            onOpenMermaidPreview={() => setMermaidOpen(true)}
+            onSwitchMode={(m) => void handleSwitchMode(m)}
+            onToggleSidebar={toggleSidebar}
+            onToggleOutline={toggleOutline}
+            onToggleFocusMode={() => setFocusMode((v) => !v)}
+            onToggleTypewriterMode={() => setTypewriterMode((v) => !v)}
+            onSetTheme={setTheme}
+            onShowShortcuts={() => setShortcutsOpen(true)}
+          />
+
+          <Toolbar
+            mode={activeTab.mode}
+            theme={theme}
+            showSidebar={showSidebar}
+            showOutline={showOutline}
+            focusMode={focusMode}
+            typewriterMode={typewriterMode}
+            dirty={activeTab.dirty}
+            onNew={handleNew}
+            onOpen={() => void handleOpen()}
+            onSave={() => void handleSave()}
+            onOpenFind={() => setFindOpen(true)}
+            onInsertImage={() => void handleInsertImage()}
+            onOpenExport={() => setExportOpen(true)}
+            onOpenMermaidPreview={() => setMermaidOpen(true)}
+            onSwitchMode={(m) => void handleSwitchMode(m)}
+            onToggleSidebar={toggleSidebar}
+            onToggleOutline={toggleOutline}
+            onToggleFocusMode={() => setFocusMode((v) => !v)}
+            onToggleTypewriterMode={() => setTypewriterMode((v) => !v)}
+            onCycleTheme={handleCycleTheme}
+          />
+        </>
+      )}
+
+      {activeTab.externalModified && (
+        <div className="notice warning external-banner">
+          <span>
+            {activeTab.dirty
+              ? '检测到文件已在外部被修改，且当前有未保存改动（不会自动覆盖）：'
+              : '检测到文件已在外部被修改：'}
+          </span>
+          <div className="external-banner-actions">
+            <button type="button" className="secondary-btn" onClick={() => void handleReloadExternal()}>
+              {activeTab.dirty ? '重新加载（放弃本地修改）' : '重新加载'}
+            </button>
+            <button type="button" className="secondary-btn" onClick={() => void handleIgnoreExternal()}>
+              保留当前内容
+            </button>
+          </div>
+        </div>
+      )}
+
+      {(lastError || warnings.length > 0) && (
+        <div className={lastError ? 'notice error' : 'notice warning'}>
+          {lastError ? (
+            <span>错误：{lastError}</span>
+          ) : (
+            <span>提示：{warnings.join(' | ')}</span>
+          )}
+        </div>
+      )}
+
+      <div className="workbench">
+        {!focusMode && showSidebar && (
+          <>
+            <SidebarPanel
+              width={sidebarWidth}
+              workspacePath={lastWorkspace}
+              tree={workspaceTree}
+              activeFilePath={activeTab.filePath}
+              activeMarkdown={activeTab.content}
+              openDocuments={tabs
+                .filter((tab) => tab.filePath && isSameOrDescendantPath(tab.filePath, lastWorkspace))
+                .map((tab) => ({
+                  path: tab.filePath as string,
+                  dirty: tab.dirty,
+                  externalModified: tab.externalModified,
+                }))}
+              onWorkspaceDocumentsUpdated={async (updates: WorkspaceMarkdownUpdate[]) => {
+                for (const update of updates) {
+                  const openedTabs = useDocumentStore.getState().tabs.filter(
+                    (tab) => tab.filePath?.toLowerCase() === update.path.toLowerCase(),
+                  );
+                  if (openedTabs.length === 0) continue;
+                  let mtime: number | null = null;
+                  try {
+                    mtime = await fileService.getFileMtime(update.path);
+                  } catch {
+                    // Keep the rewritten content visible, but flag the tab if its new disk version cannot be verified.
+                  }
+                  for (const tab of openedTabs) {
+                    reloadTabContent(tab.id, update.updatedContent, mtime);
+                    if (mtime === null) setTabExternalModified(tab.id, true);
+                    await recoveryService.remove(tab.id);
+                  }
+                }
+              }}
+              onOpenWorkspace={() => void handleOpenWorkspace()}
+              onRefreshWorkspace={() => void refreshWorkspaceTree()}
+              onSelectFile={(p) => void openFileByPath(p)}
+              onSelectSearchResult={(result, query) => void handleSelectWorkspaceSearchResult(result, query)}
+              onSearchWorkspaceContent={handleSearchWorkspaceContent}
+              onCreateFile={(dir) => void handleCreateFile(dir)}
+              onCreateFolder={(dir) => void handleCreateFolder(dir)}
+              onRenameEntry={(node) => void handleRenameEntry(node)}
+              onDeleteEntry={(node) => void handleDeleteEntry(node)}
+              onClose={toggleSidebar}
+            />
+            <ResizeHandle direction="left" onResize={resizeSidebarBy} />
+          </>
+        )}
+
+        <div className="editor-column">
+          {!focusMode && (
+            <TabBar
+              tabs={tabs}
+              activeTabId={activeTabId}
+              onSelectTab={handleSelectTab}
+              onCloseTab={handleCloseTab}
+              onNewTab={handleNew}
+            />
+          )}
+
+          <FindReplaceBar
+            open={findOpen}
+            query={findQuery}
+            replacement={replaceText}
+            caseSensitive={caseSensitive}
+            matchCount={findResultsAreCurrent ? findResultCount : 0}
+            activeMatchIndex={activeMatchIdx}
+            onQueryChange={handleFindQueryChange}
+            onReplacementChange={setReplaceText}
+            onToggleCaseSensitive={handleToggleCaseSensitive}
+            onNext={() => jumpToMatch(activeMatchIdx + 1)}
+            onPrev={() => jumpToMatch(activeMatchIdx - 1)}
+            onReplaceOne={handleReplaceOne}
+            onReplaceAll={handleReplaceAll}
+            onClose={handleCloseFind}
+          />
+
+          <main
+            className={`editor-workspace ${typewriterMode ? 'typewriter-mode' : ''}`}
+            onPaste={(e) => void handleWorkspacePaste(e)}
+          >
+            {activeTab.mode === 'wysiwyg' && (
+              <WysiwygEditor
+                key={`w-${activeTab.id}`}
+                ref={editorRef}
+                initialValue={editorInitialValue}
+                docVersion={activeTab.editorVersion}
+                onReady={handleEditorReady}
+                typewriterMode={typewriterMode}
+                onUploadImage={handleUploadWysiwygImage}
+                onImportRemoteImage={handleImportRemoteImage}
+                proxyImageUrl={proxyImageUrl}
+                onChange={handleEditorChange}
+              />
+            )}
+            {activeTab.mode === 'source' && (
+              <SourceEditor
+                key={`s-${activeTab.id}`}
+                ref={editorRef}
+                initialValue={editorInitialValue}
+                docVersion={activeTab.editorVersion}
+                theme={resolvedTheme}
+                typewriterMode={typewriterMode}
+                findActive={findOpen}
+                onReady={handleEditorReady}
+                onChange={handleEditorChange}
+              />
+            )}
+            {activeTab.mode === 'split' && (
+              <div className="split-pane">
+                <div className="split-pane-left">
+                  <SourceEditor
+                    key={`sp-${activeTab.id}`}
+                    ref={editorRef}
+                    initialValue={editorInitialValue}
+                    docVersion={activeTab.editorVersion}
+                    theme={resolvedTheme}
+                    typewriterMode={typewriterMode}
+                    findActive={findOpen}
+                    onReady={handleEditorReady}
+                    onChange={handleEditorChange}
+                    onScrollProgress={handleSourceScrollProgress}
+                  />
+                </div>
+                <div className="split-pane-right">
+                  <WysiwygEditor
+                    ref={splitPreviewEditorRef}
+                    initialValue={splitPreviewMarkdown}
+                    docVersion={activeTab.editorVersion}
+                    proxyImageUrl={proxyImageUrl}
+                    onScrollProgress={handlePreviewScrollProgress}
+                    readOnly
+                  />
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
+
+        {!focusMode && showOutline && (
+          <>
+            <ResizeHandle direction="right" onResize={resizeOutlineBy} />
+            <OutlinePanel
+              width={outlineWidth}
+              items={outlineItems}
+              onSelectHeading={handleSelectHeading}
+              onClose={toggleOutline}
+            />
+          </>
+        )}
+      </div>
+
+      {!focusMode && (
+        <StatusBar
+          filePath={activeTab.filePath}
+          fileName={activeTab.fileName}
+          dirty={activeTab.dirty}
+          mode={activeTab.mode}
+          theme={theme}
+          revision={activeTab.revision}
+          stats={docStats ?? { lines: 0, characters: 0, words: 0 }}
+        />
+      )}
+
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      <ExportDialog
+        open={exportOpen}
+        defaultTitle={activeTab.fileName.replace(/\.(md|markdown|mdown|txt)$/i, '')}
+        onExportHtml={async (opts) => {
+          try {
+            const current = editorRef.current?.getMarkdown() ?? activeTab.content;
+            await exportService.exportHtml(current, activeTab.fileName, opts);
+          } catch (error) {
+            setLastError(error instanceof Error ? error.message : '导出 HTML 失败');
+          }
+        }}
+        onExportPdf={async (opts) => {
+          try {
+            const current = editorRef.current?.getMarkdown() ?? activeTab.content;
+            await exportService.exportPdfViaPrint(current, {
+              title: opts.title,
+              theme: 'light',
+              includeFrontMatter: opts.includeFrontMatter,
+              pageSize: opts.pageSize,
+              marginMm: opts.marginMm,
+              showPageHeader: opts.showPageHeader,
+            });
+          } catch (error) {
+            setLastError(error instanceof Error ? error.message : '导出 PDF 失败');
+          }
+        }}
+        onClose={() => setExportOpen(false)}
+      />
+
+      <MermaidPreviewModal
+        open={mermaidOpen}
+        markdown={editorRef.current?.getMarkdown() ?? liveMarkdown}
+        theme={resolvedTheme}
+        onClose={() => setMermaidOpen(false)}
+      />
+    </div>
+  );
+}

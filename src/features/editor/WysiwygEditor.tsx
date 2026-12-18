@@ -1,0 +1,610 @@
+import { forwardRef, memo, useEffect, useImperativeHandle, useRef } from 'react';
+import { Crepe } from '@milkdown/crepe';
+import { editorViewCtx, parserCtx } from '@milkdown/kit/core';
+import { Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state';
+import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
+import type { Node as ProseMirrorNode } from '@milkdown/kit/prose/model';
+import { redo, undo } from '@milkdown/kit/prose/history';
+import { uploadConfig } from '@milkdown/kit/plugin/upload';
+import { trailingConfig } from '@milkdown/kit/plugin/trailing';
+import { $prose } from '@milkdown/kit/utils';
+import { extractRemoteImageSources, replaceHtmlImageSources } from './remoteImagePaste';
+import { getScrollProgress, setScrollProgress } from './bidirectionalScrollSync';
+import { getHeadingScrollAnchor, getScrollTopForHeadingAnchor, type HeadingScrollAnchor } from './headingScrollSync';
+import { collectWysiwygMatches } from './wysiwygSearch';
+import { getProseMirrorDocumentDiff } from './proseMirrorDocumentDiff';
+import { htmlBreakPlugin } from './htmlBreaks';
+import '@milkdown/crepe/theme/common/style.css';
+import '@milkdown/crepe/theme/frame.css';
+
+export interface EditorHandle {
+  getMarkdown: () => string;
+  focus?: () => void;
+  undo?: () => boolean;
+  redo?: () => boolean;
+  scrollToHeading?: (line: number, text: string) => void;
+  insertText?: (snippet: string) => void;
+  insertImage?: (src: string, alt?: string) => void;
+  selectRange?: (from: number, to: number) => void;
+  findTextMatches?: (query: string, caseSensitive?: boolean) => Array<{ from: number; to: number }>;
+  selectTextMatch?: (query: string, caseSensitive: boolean, index: number) => boolean;
+  replaceTextMatch?: (query: string, replacement: string, caseSensitive: boolean, index: number) => boolean;
+  replaceAllTextMatches?: (query: string, replacement: string, caseSensitive: boolean) => number;
+  replaceRange?: (from: number, to: number, replacement: string, nextSelection?: { from: number; to: number }) => boolean;
+  replaceRanges?: (ranges: Array<{ from: number; to: number }>, replacement: string, nextSelection?: { from: number; to: number }) => boolean;
+  setSearchHighlights?: (query: string, caseSensitive: boolean, activeIndex: number) => void;
+  scrollToProgress?: (progress: number) => void;
+  scrollToHeadingAnchor?: (anchor: HeadingScrollAnchor) => boolean;
+}
+
+interface WysiwygEditorProps {
+  initialValue: string;
+  docVersion: number;
+  readOnly?: boolean;
+  typewriterMode?: boolean;
+  onUploadImage?: (file: File) => Promise<string>;
+  onImportRemoteImage?: (url: string) => Promise<string>;
+  proxyImageUrl?: (url: string) => Promise<string> | string;
+  onChange?: (markdown: string) => void;
+  onReady?: () => void;
+  onScrollProgress?: (progress: number, anchor?: HeadingScrollAnchor | null) => void;
+}
+
+function centerActiveCaretInScrollContainer(container: HTMLElement | null): void {
+  if (!container) return;
+  const scrollParent = container.closest('.editor-workspace');
+  if (!scrollParent) return;
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return;
+
+  const range = sel.getRangeAt(0);
+  let rect = range.getBoundingClientRect();
+  if (rect.height === 0 && rect.top === 0) {
+    const focusEl =
+      range.startContainer instanceof HTMLElement
+        ? range.startContainer
+        : range.startContainer.parentElement;
+    if (!focusEl) return;
+    rect = focusEl.getBoundingClientRect();
+  }
+
+  const parentRect = scrollParent.getBoundingClientRect();
+  const targetOffset = rect.top - parentRect.top - parentRect.height / 2 + rect.height / 2;
+  if (Math.abs(targetOffset) > 12) {
+    scrollParent.scrollBy({ top: targetOffset, behavior: 'smooth' });
+  }
+}
+
+const searchHighlightKey = new PluginKey<DecorationSet>('markdownStudioSearchHighlights');
+const searchHighlightPlugin = $prose(() => new Plugin<DecorationSet>({
+  key: searchHighlightKey,
+  state: {
+    init: () => DecorationSet.empty,
+    apply(transaction, decorations) {
+      const next = transaction.getMeta(searchHighlightKey) as DecorationSet | undefined;
+      return next ?? decorations.map(transaction.mapping, transaction.doc);
+    },
+  },
+  props: {
+    decorations(state) {
+      return searchHighlightKey.getState(state) ?? DecorationSet.empty;
+    },
+  },
+}));
+
+const pendingReadonlyScrollRestores = new WeakMap<
+  HTMLElement,
+  { sequence: number; scrollTop: number }
+>();
+
+export function countProseMirrorHeadings(doc: ProseMirrorNode): number {
+  let count = 0;
+  doc.descendants((node) => {
+    if (node.type.name === 'heading') count += 1;
+  });
+  return count;
+}
+
+function syncReadonlyDocument(
+  crepe: Crepe,
+  root: HTMLElement,
+  markdown: string,
+  onHeadingCount?: (count: number) => void,
+): void {
+  try {
+    const parser = crepe.editor.action((ctx) => ctx.get(parserCtx));
+    const parsed = parser(markdown);
+    if (!parsed) return;
+    onHeadingCount?.(countProseMirrorHeadings(parsed));
+    const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+    // Crepe already initialized the editor with this Markdown. Avoid a
+    // redundant transaction and, importantly, avoid scheduling a stale
+    // scroll restoration against the initial scroll position.
+    const diff = getProseMirrorDocumentDiff(view.state.doc, parsed);
+    if (!diff) return;
+    const scrollContainer = root.closest('.split-pane-right') as HTMLElement | null;
+    const pendingRestore = scrollContainer
+      ? pendingReadonlyScrollRestores.get(scrollContainer)
+      : undefined;
+    const previousScrollTop = pendingRestore?.scrollTop ?? scrollContainer?.scrollTop ?? 0;
+    // This is a read-only projection, not an editing operation. Apply the
+    // document transaction directly so appendTransaction hooks cannot rewrite
+    // parser-owned source metadata after the exact target document is built.
+    // EditorView still reconciles the document and preserves unchanged nodes.
+    const transaction = view.state.tr.replace(diff.from, diff.to, diff.slice);
+    view.updateState(view.state.apply(transaction));
+    if (scrollContainer) {
+      const sequence = (pendingRestore?.sequence ?? 0) + 1;
+      pendingReadonlyScrollRestores.set(scrollContainer, {
+        sequence,
+        scrollTop: previousScrollTop,
+      });
+
+      // Restore immediately to avoid a visible jump, then restore after layout
+      // settles. A newer document update invalidates this scheduled callback.
+      scrollContainer.scrollTop = previousScrollTop;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const latestRestore = pendingReadonlyScrollRestores.get(scrollContainer);
+          if (latestRestore?.sequence !== sequence) return;
+          scrollContainer.scrollTop = latestRestore.scrollTop;
+          pendingReadonlyScrollRestores.delete(scrollContainer);
+        });
+      });
+    }
+  } catch {
+    // Retry naturally on the next preview update if the editor is not ready.
+  }
+}
+
+
+export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
+  function WysiwygEditor(
+    {
+      initialValue,
+      docVersion,
+      readOnly = false,
+      typewriterMode = false,
+      onUploadImage,
+      onImportRemoteImage,
+      proxyImageUrl,
+      onChange,
+      onReady,
+      onScrollProgress,
+    },
+    ref,
+  ) {
+    const containerRef = useRef<HTMLDivElement | null>(null);
+    const crepeRef = useRef<Crepe | null>(null);
+    const latestMarkdownRef = useRef<string>(initialValue);
+    const outlineHeadingCountRef = useRef(0);
+    const initialValueRef = useRef(initialValue);
+    initialValueRef.current = initialValue;
+    const onChangeRef = useRef(onChange);
+    const onReadyRef = useRef(onReady);
+    const onScrollProgressRef = useRef(onScrollProgress);
+    const suppressScrollEventRef = useRef(false);
+    const onUploadImageRef = useRef(onUploadImage);
+    const onImportRemoteImageRef = useRef(onImportRemoteImage);
+    const replayingPasteRef = useRef(false);
+    const proxyImageUrlRef = useRef(proxyImageUrl);
+    const typewriterRef = useRef(typewriterMode);
+
+    onChangeRef.current = onChange;
+    onReadyRef.current = onReady;
+    onScrollProgressRef.current = onScrollProgress;
+    onUploadImageRef.current = onUploadImage;
+    onImportRemoteImageRef.current = onImportRemoteImage;
+    proxyImageUrlRef.current = proxyImageUrl;
+    typewriterRef.current = typewriterMode;
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        getMarkdown: () => {
+          if (crepeRef.current) {
+            try {
+              return crepeRef.current.getMarkdown();
+            } catch {
+              return latestMarkdownRef.current;
+            }
+          }
+          return latestMarkdownRef.current;
+        },
+        scrollToProgress: (progress: number) => {
+          const root = containerRef.current;
+          const scrollContainer = root?.closest('.split-pane-right') as HTMLElement | null;
+          if (!scrollContainer) return;
+          setScrollProgress(scrollContainer, progress);
+        },
+        scrollToHeadingAnchor: (anchor: HeadingScrollAnchor) => {
+          const root = containerRef.current;
+          const scrollContainer = root?.closest('.split-pane-right') as HTMLElement | null;
+          if (!root || !scrollContainer) return false;
+          const domHeadings = Array.from(root.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6'));
+          if (outlineHeadingCountRef.current !== domHeadings.length) return false;
+          const containerRect = scrollContainer.getBoundingClientRect();
+          const positions = domHeadings.map((heading) =>
+            heading.getBoundingClientRect().top - containerRect.top + scrollContainer.scrollTop,
+          );
+          const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+          const target = getScrollTopForHeadingAnchor(anchor, positions, maxScrollTop);
+          if (target === null) return false;
+          suppressScrollEventRef.current = true;
+          scrollContainer.scrollTop = target;
+          requestAnimationFrame(() => {
+            suppressScrollEventRef.current = false;
+          });
+          return true;
+        },
+        focus: () => {
+          const crepe = crepeRef.current;
+          if (!crepe) return;
+          crepe.editor.action((ctx) => ctx.get(editorViewCtx)).focus();
+        },
+        undo: () => {
+          const crepe = crepeRef.current;
+          if (!crepe) return false;
+          const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+          const handled = undo(view.state, view.dispatch, view);
+          if (handled) view.focus();
+          return handled;
+        },
+        redo: () => {
+          const crepe = crepeRef.current;
+          if (!crepe) return false;
+          const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+          const handled = redo(view.state, view.dispatch, view);
+          if (handled) view.focus();
+          return handled;
+        },
+        findTextMatches: (query: string, caseSensitive = false) => {
+          const crepe = crepeRef.current;
+          if (!crepe) return [];
+          const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+          return collectWysiwygMatches(view.state.doc, query, caseSensitive);
+        },
+        selectTextMatch: (query: string, caseSensitive: boolean, index: number) => {
+          const crepe = crepeRef.current;
+          if (!crepe) return false;
+          const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+          const matches = collectWysiwygMatches(view.state.doc, query, caseSensitive);
+          if (matches.length === 0) return false;
+          const match = matches[((index % matches.length) + matches.length) % matches.length];
+          const selection = TextSelection.create(view.state.doc, match.from, match.to);
+          view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
+          view.focus();
+          return true;
+        },
+        replaceTextMatch: (query: string, replacement: string, caseSensitive: boolean, index: number) => {
+          const crepe = crepeRef.current;
+          if (!crepe) return false;
+          const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+          const matches = collectWysiwygMatches(view.state.doc, query, caseSensitive);
+          if (matches.length === 0) return false;
+          const match = matches[((index % matches.length) + matches.length) % matches.length];
+          const transaction = view.state.tr.insertText(replacement, match.from, match.to);
+          const nextMatches = collectWysiwygMatches(transaction.doc, query, caseSensitive);
+          if (nextMatches.length > 0) {
+            const next = nextMatches[Math.min(index, nextMatches.length - 1)];
+            transaction.setSelection(TextSelection.create(transaction.doc, next.from, next.to));
+          } else {
+            const cursor = Math.min(match.from + replacement.length, transaction.doc.content.size - 1);
+            transaction.setSelection(TextSelection.create(transaction.doc, cursor));
+          }
+          view.dispatch(transaction.scrollIntoView());
+          view.focus();
+          return true;
+        },
+        replaceAllTextMatches: (query: string, replacement: string, caseSensitive: boolean) => {
+          const crepe = crepeRef.current;
+          if (!crepe) return 0;
+          const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+          const matches = collectWysiwygMatches(view.state.doc, query, caseSensitive);
+          if (matches.length === 0) return 0;
+          let transaction = view.state.tr;
+          for (const match of [...matches].reverse()) {
+            transaction = transaction.insertText(replacement, match.from, match.to);
+          }
+          view.dispatch(transaction.scrollIntoView());
+          view.focus();
+          return matches.length;
+        },
+        setSearchHighlights: (query: string, caseSensitive: boolean, activeIndex: number) => {
+          const crepe = crepeRef.current;
+          if (!crepe) return;
+          const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+          const currentDecorations = searchHighlightKey.getState(view.state) ?? DecorationSet.empty;
+          if (!query && currentDecorations.find().length === 0) return;
+          const matches = collectWysiwygMatches(view.state.doc, query, caseSensitive);
+          const decorations = matches.map((match, index) =>
+            Decoration.inline(match.from, match.to, {
+              class: index === activeIndex
+                ? 'wysiwyg-search-match wysiwyg-search-match-active'
+                : 'wysiwyg-search-match',
+            }),
+          );
+          view.dispatch(view.state.tr.setMeta(searchHighlightKey, DecorationSet.create(view.state.doc, decorations)));
+        },
+        scrollToHeading: (_line: number, text: string) => {
+          const root = containerRef.current;
+          if (!root) return;
+          const headings = root.querySelectorAll('h1, h2, h3, h4, h5, h6');
+          const targetText = text.trim();
+          for (const heading of headings) {
+            if (heading.textContent?.trim() === targetText) {
+              heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              break;
+            }
+          }
+        },
+        insertText: (snippet: string) => {
+          const crepe = crepeRef.current;
+          if (!crepe) return;
+          const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+          const { from, to } = view.state.selection;
+          view.dispatch(view.state.tr.insertText(snippet, from, to));
+          view.focus();
+        },
+        insertImage: (src: string, alt = 'image') => {
+          const root = containerRef.current;
+          if (!root) return;
+          const editable = root.querySelector('[contenteditable="true"]') as HTMLElement | null;
+          if (!editable) return;
+          editable.focus();
+          const dt = new DataTransfer();
+          const safeSrc = src.replace(/"/g, '&quot;');
+          const safeAlt = alt.replace(/"/g, '&quot;');
+          dt.setData('text/html', `<img src="${safeSrc}" alt="${safeAlt}" />`);
+          const pasteEvent = new ClipboardEvent('paste', {
+            clipboardData: dt,
+            bubbles: true,
+            cancelable: true,
+          });
+          editable.dispatchEvent(pasteEvent);
+        },
+      }),
+      [],
+    );
+
+    useEffect(() => {
+      const root = containerRef.current;
+      if (!root) return;
+
+      let disposed = false;
+      let caretFrame: number | null = null;
+      const scheduleCaretCenter = () => {
+        if (!typewriterRef.current || caretFrame !== null) return;
+        caretFrame = requestAnimationFrame(() => {
+          caretFrame = null;
+          centerActiveCaretInScrollContainer(root);
+        });
+      };
+      const initialDocument = initialValueRef.current;
+      latestMarkdownRef.current = initialDocument;
+      outlineHeadingCountRef.current = 0;
+
+      const crepe = new Crepe({
+        root,
+        defaultValue: initialDocument,
+        // Keep untouched Markdown blocks byte-for-byte where the serializer
+        // can map them back to the original source.
+        preserveSource: true,
+        // Keep table editing explicitly enabled instead of relying on Crepe's
+        // current defaults. Put the caret on the first click in a cell so
+        // ordinary text editing does not require a second click.
+        features: {
+          [Crepe.Feature.Table]: true,
+        },
+        featureConfigs: {
+          [Crepe.Feature.Table]: {
+            selectCellOnClick: false,
+          },
+          [Crepe.Feature.ImageBlock]: {
+            onUpload: async (file: File) => {
+              if (onUploadImageRef.current) {
+                return onUploadImageRef.current(file);
+              }
+              return URL.createObjectURL(file);
+            },
+            proxyDomURL: (url: string) => {
+              if (proxyImageUrlRef.current) {
+                return proxyImageUrlRef.current(url);
+              }
+              return url;
+            },
+          },
+        },
+      });
+
+      crepe.editor.use(htmlBreakPlugin);
+      crepe.editor.use(searchHighlightPlugin);
+
+      // Browser context-menu image copies often provide an HTML fragment plus
+      // an image file in ClipboardData.files. Enable Milkdown's HTML-file
+      // uploader so the image is persisted through onUpload instead of
+      // inserting the original HTML <img> node into the Markdown document.
+      crepe.editor.config((ctx) => {
+        ctx.update(uploadConfig.key, (previous) => ({
+          ...previous,
+          enableHtmlFileUploader: true,
+        }));
+        // A read-only preview is a faithful projection of parsed Markdown,
+        // not an editable surface. Milkdown's trailing plugin normally adds
+        // an empty paragraph after block nodes such as fenced code blocks;
+        // disable that normalization only for read-only instances so preview
+        // transactions can retain the exact parser document.
+        if (readOnly) {
+          ctx.update(trailingConfig.key, (previous) => ({
+            ...previous,
+            shouldAppend: () => false,
+          }));
+        }
+      });
+
+      crepe.on((listener) => {
+        listener.markdownUpdated((ctx, markdown, prevMarkdown) => {
+          if (markdown !== prevMarkdown) {
+            latestMarkdownRef.current = markdown;
+            outlineHeadingCountRef.current = countProseMirrorHeadings(
+              ctx.get(editorViewCtx).state.doc,
+            );
+            onChangeRef.current?.(markdown);
+            scheduleCaretCenter();
+          }
+        });
+      });
+
+      crepe.create().then(() => {
+        if (disposed) {
+          crepe.destroy();
+          return;
+        }
+        if (readOnly) {
+          crepe.setReadonly(true);
+        }
+        crepeRef.current = crepe;
+        outlineHeadingCountRef.current = countProseMirrorHeadings(
+          crepe.editor.action((ctx) => ctx.get(editorViewCtx).state.doc),
+        );
+        // Crepe has already initialized defaultValue. Only synchronize when
+        // the prop changed while create() was still pending.
+        if (readOnly && initialValueRef.current !== initialDocument) {
+          syncReadonlyDocument(crepe, root, initialValueRef.current, (count) => {
+            outlineHeadingCountRef.current = count;
+          });
+        }
+        onReadyRef.current?.();
+      });
+
+      // A webpage copy can contain only an HTML <img src="https://…"> and no
+      // binary clipboard file. Milkdown can display that URL but cannot save it
+      // through ImageBlock.onUpload. Import those HTML-only images before the
+      // paste reaches ProseMirror, then replay the same fragment with local URLs.
+      const handleRemoteImagePaste = (event: ClipboardEvent) => {
+        if (readOnly || replayingPasteRef.current) return;
+        const clipboard = event.clipboardData;
+        const importRemoteImage = onImportRemoteImageRef.current;
+        if (!clipboard || !importRemoteImage) return;
+
+        const hasImageFile =
+          Array.from(clipboard.files).some((file) => file.type.startsWith('image/')) ||
+          Array.from(clipboard.items).some(
+            (item) => item.kind === 'file' && item.type.startsWith('image/'),
+          );
+        if (hasImageFile) return;
+
+        const html = clipboard.getData('text/html');
+        if (!html) return;
+        const remoteSources = extractRemoteImageSources(html);
+        if (remoteSources.length === 0) return;
+        const plainText = clipboard.getData('text/plain');
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        void (async () => {
+          const replacements = new Map<string, string>();
+          for (const source of remoteSources) {
+            try {
+              replacements.set(source, await importRemoteImage(source));
+            } catch {
+              // App-level error handling has already informed the user.
+              // Preserve the original URL for any image that failed to download.
+            }
+          }
+
+          if (!root.isConnected) return;
+          const editable = root.querySelector('[contenteditable="true"]') as HTMLElement | null;
+          if (!editable) return;
+
+          const transfer = new DataTransfer();
+          transfer.setData('text/html', replaceHtmlImageSources(html, replacements));
+          if (plainText) transfer.setData('text/plain', plainText);
+
+          replayingPasteRef.current = true;
+          try {
+            editable.focus();
+            editable.dispatchEvent(
+              new ClipboardEvent('paste', {
+                clipboardData: transfer,
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          } finally {
+            replayingPasteRef.current = false;
+          }
+        })();
+      };
+
+      const handleCaretActivity = scheduleCaretCenter;
+
+      root.addEventListener('paste', handleRemoteImagePaste, true);
+      root.addEventListener('keyup', handleCaretActivity);
+      root.addEventListener('mouseup', handleCaretActivity);
+
+      return () => {
+        disposed = true;
+        if (caretFrame !== null) cancelAnimationFrame(caretFrame);
+        root.removeEventListener('paste', handleRemoteImagePaste, true);
+        root.removeEventListener('keyup', handleCaretActivity);
+        root.removeEventListener('mouseup', handleCaretActivity);
+        if (crepeRef.current === crepe) {
+          crepeRef.current = null;
+        }
+        crepe.destroy();
+      };
+    }, [readOnly, readOnly ? undefined : docVersion]);
+
+    useEffect(() => {
+      if (!readOnly) return;
+      const root = containerRef.current;
+      const scrollContainer = root?.closest('.split-pane-right') as HTMLElement | null;
+      if (!root || !scrollContainer) return;
+
+      const handleScroll = () => {
+        if (suppressScrollEventRef.current) return;
+        const domHeadings = Array.from(root.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6'));
+        const containerRect = scrollContainer.getBoundingClientRect();
+        const positions = outlineHeadingCountRef.current === domHeadings.length
+          ? domHeadings.map((heading) =>
+              heading.getBoundingClientRect().top - containerRect.top + scrollContainer.scrollTop,
+            )
+          : [];
+        const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+        const anchor = getHeadingScrollAnchor(scrollContainer.scrollTop, positions, maxScrollTop);
+        onScrollProgressRef.current?.(getScrollProgress(scrollContainer), anchor);
+      };
+      scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
+      return () => scrollContainer.removeEventListener('scroll', handleScroll);
+    }, [readOnly]);
+
+    // Keep the read-only split preview mounted; apply snapshots as document
+    // transactions so typing does not reset the editor or its scroll position.
+    useEffect(() => {
+      if (!readOnly) return;
+      const crepe = crepeRef.current;
+      const root = containerRef.current;
+      if (!crepe || !root) return;
+      latestMarkdownRef.current = initialValue;
+      syncReadonlyDocument(crepe, root, initialValue, (count) => {
+        outlineHeadingCountRef.current = count;
+      });
+    }, [initialValue, readOnly]);
+
+    useEffect(() => {
+      if (typewriterMode) {
+        requestAnimationFrame(() => centerActiveCaretInScrollContainer(containerRef.current));
+      }
+    }, [typewriterMode]);
+
+    return (
+      <div
+        ref={containerRef}
+        className="wysiwyg-editor-host"
+        data-testid="wysiwyg-editor"
+      />
+    );
+  },
+));

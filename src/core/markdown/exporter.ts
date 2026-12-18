@@ -1,0 +1,325 @@
+import { unified } from 'unified';
+import remarkParse from 'remark-parse';
+import remarkGfm from 'remark-gfm';
+import remarkFrontmatter from 'remark-frontmatter';
+import remarkMath from 'remark-math';
+import remarkRehype from 'remark-rehype';
+import rehypeRaw from 'rehype-raw';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
+import rehypeKatex from 'rehype-katex';
+import rehypeStringify from 'rehype-stringify';
+
+export type ExportTheme = 'light' | 'dark' | 'paper';
+export type PdfPageSize = 'A4' | 'Letter';
+
+export interface ExportOptions {
+  title: string;
+  theme: ExportTheme;
+  includeFrontMatter?: boolean;
+  pageSize?: PdfPageSize;
+  marginMm?: number;
+  showPageHeader?: boolean;
+  renderMermaid?: (code: string, theme: 'default' | 'dark') => Promise<{ svg?: string; error?: string }>;
+}
+
+export interface ParsedFrontMatter {
+  raw: string | null;
+  fields: Record<string, string>;
+  body: string;
+}
+
+const sanitizeSchema: Parameters<typeof rehypeSanitize>[0] = {
+  ...defaultSchema,
+  tagNames: [...(defaultSchema.tagNames ?? []), 'details', 'summary', 'mark'],
+  attributes: {
+    ...defaultSchema.attributes,
+    code: [...(defaultSchema.attributes?.code ?? []), 'className'],
+    span: [...(defaultSchema.attributes?.span ?? []), 'className'],
+    div: [...(defaultSchema.attributes?.div ?? []), 'className'],
+  },
+};
+
+const htmlProcessor = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkFrontmatter, ['yaml'])
+  .use(remarkMath)
+  .use(remarkRehype, { allowDangerousHtml: true })
+  .use(rehypeRaw)
+  .use(rehypeSanitize, sanitizeSchema)
+  .use(rehypeKatex)
+  .use(rehypeStringify);
+
+export function extractFrontMatter(markdown: string): ParsedFrontMatter {
+  const normalized = markdown.replace(/\r\n/g, '\n');
+  const match = /^---\n([\s\S]*?)\n---\n?/.exec(normalized);
+  if (!match) {
+    return { raw: null, fields: {}, body: normalized };
+  }
+
+  const raw = match[1];
+  const fields: Record<string, string> = {};
+  for (const line of raw.split('\n')) {
+    const sep = line.indexOf(':');
+    if (sep > 0) {
+      const key = line.slice(0, sep).trim();
+      const val = line.slice(sep + 1).trim().replace(/^["']|["']$/g, '');
+      if (key && val) {
+        fields[key] = val;
+      }
+    }
+  }
+
+  return {
+    raw,
+    fields,
+    body: normalized.slice(match[0].length),
+  };
+}
+
+export async function markdownToHtmlFragment(markdown: string): Promise<string> {
+  const file = await htmlProcessor.process(markdown);
+  return String(file);
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function decodeHtmlEntities(html: string): string {
+  return html
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+async function replaceMermaidBlocks(
+  html: string,
+  theme: ExportTheme,
+  renderMermaid?: ExportOptions['renderMermaid'],
+): Promise<string> {
+  if (!renderMermaid) return html;
+  const mermaidTheme = theme === 'dark' ? 'dark' : 'default';
+  const blockRegex = /<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g;
+  const matches = Array.from(html.matchAll(blockRegex));
+  if (matches.length === 0) return html;
+
+  let output = html;
+  for (const match of matches) {
+    const fullTag = match[0];
+    const rawCode = decodeHtmlEntities(match[1]).trim();
+    const rendered = await renderMermaid(rawCode, mermaidTheme);
+    if (rendered.svg) {
+      output = output.replace(
+        fullTag,
+        `<div class="mermaid-diagram">${rendered.svg}</div>`,
+      );
+    } else if (rendered.error) {
+      output = output.replace(
+        fullTag,
+        `<div class="mermaid-error"><strong>Mermaid 语法错误：</strong>${escapeHtml(rendered.error)}<pre><code>${escapeHtml(rawCode)}</code></pre></div>`,
+      );
+    }
+  }
+  return output;
+}
+
+function getThemeStyles(theme: ExportTheme, pageSize: PdfPageSize, marginMm: number): string {
+  const palette =
+    theme === 'dark'
+      ? {
+          bg: '#111318',
+          surface: '#191c23',
+          text: '#e6e8ef',
+          muted: '#9ca3af',
+          border: '#2b303b',
+          accent: '#7c9aff',
+        }
+      : theme === 'paper'
+        ? {
+            bg: '#faf8f5',
+            surface: '#f2efe9',
+            text: '#2c2925',
+            muted: '#6e675f',
+            border: '#e0dad0',
+            accent: '#3b5bdb',
+          }
+        : {
+            bg: '#ffffff',
+            surface: '#f7f8fa',
+            text: '#202124',
+            muted: '#6b7280',
+            border: '#e5e7eb',
+            accent: '#4f7cff',
+          };
+
+  return `
+    @page {
+      size: ${pageSize};
+      margin: ${marginMm}mm;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 20px;
+      background: ${palette.bg};
+      color: ${palette.text};
+      font-family: 'Microsoft YaHei UI', 'Inter', 'Segoe UI', sans-serif;
+      font-size: 16px;
+      line-height: 1.8;
+    }
+    .doc-container {
+      max-width: 820px;
+      margin: 0 auto;
+    }
+    .doc-meta {
+      margin-bottom: 24px;
+      padding: 12px 16px;
+      background: ${palette.surface};
+      border: 1px solid ${palette.border};
+      border-radius: 6px;
+      font-size: 13px;
+      color: ${palette.muted};
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.5em;
+      margin-bottom: 0.6em;
+      line-height: 1.35;
+      font-weight: 600;
+    }
+    h1 { font-size: 1.9em; border-bottom: 1px solid ${palette.border}; padding-bottom: 0.3em; }
+    h2 { font-size: 1.5em; }
+    h3 { font-size: 1.25em; }
+    a { color: ${palette.accent}; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      padding: 0.15em 0.4em;
+      border-radius: 4px;
+      background: ${palette.surface};
+      font-family: 'Cascadia Code', 'JetBrains Mono', monospace;
+      font-size: 0.9em;
+    }
+    pre {
+      padding: 14px 16px;
+      border-radius: 6px;
+      background: ${palette.surface};
+      border: 1px solid ${palette.border};
+      overflow-x: auto;
+    }
+    pre code {
+      padding: 0;
+      background: transparent;
+    }
+    blockquote {
+      margin: 16px 0;
+      padding: 4px 16px;
+      border-left: 3px solid ${palette.accent};
+      color: ${palette.muted};
+      background: ${palette.surface};
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0;
+    }
+    th, td {
+      padding: 8px 12px;
+      border: 1px solid ${palette.border};
+      text-align: left;
+    }
+    th {
+      background: ${palette.surface};
+      font-weight: 600;
+    }
+    img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid ${palette.border};
+      margin: 24px 0;
+    }
+    .mermaid-diagram {
+      margin: 16px 0;
+      text-align: center;
+      overflow-x: auto;
+    }
+    .mermaid-error {
+      margin: 16px 0;
+      padding: 12px;
+      border: 1px solid #ef4444;
+      border-radius: 6px;
+      color: #ef4444;
+      font-size: 13px;
+    }
+    .print-header {
+      font-size: 12px;
+      color: ${palette.muted};
+      border-bottom: 1px solid ${palette.border};
+      padding-bottom: 8px;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+    }
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #202124 !important;
+        padding: 0;
+      }
+      pre, blockquote, table, .mermaid-diagram {
+        break-inside: avoid;
+      }
+    }
+  `;
+}
+
+export async function buildStandaloneHtml(
+  markdown: string,
+  options: ExportOptions,
+): Promise<string> {
+  const fm = extractFrontMatter(markdown);
+  const docTitle = fm.fields.title || options.title || 'Markdown Studio Document';
+  const pageSize = options.pageSize ?? 'A4';
+  const marginMm = options.marginMm ?? 18;
+
+  let fragment = await markdownToHtmlFragment(fm.body);
+  fragment = await replaceMermaidBlocks(fragment, options.theme, options.renderMermaid);
+
+  const metaEntries = Object.entries(fm.fields);
+  const metaBlock =
+    options.includeFrontMatter !== false && metaEntries.length > 0
+      ? `<div class="doc-meta">${metaEntries
+          .map(([k, v]) => `<span><strong>${escapeHtml(k)}:</strong> ${escapeHtml(v)}</span>`)
+          .join(' &nbsp;·&nbsp; ')}</div>`
+      : '';
+
+  const headerBlock = options.showPageHeader
+    ? `<div class="print-header"><span>${escapeHtml(docTitle)}</span><span>${escapeHtml(fm.fields.date || new Date().toLocaleDateString())}</span></div>`
+    : '';
+
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(docTitle)}</title>
+  <style>${getThemeStyles(options.theme, pageSize, marginMm)}</style>
+</head>
+<body>
+  <article class="doc-container">
+    ${headerBlock}
+    ${metaBlock}
+    ${fragment}
+  </article>
+</body>
+</html>`;
+}

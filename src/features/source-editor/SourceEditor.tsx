@@ -1,0 +1,357 @@
+import { forwardRef, memo, useEffect, useImperativeHandle, useRef } from 'react';
+import { basicSetup } from 'codemirror';
+import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
+import { EditorView, keymap } from '@codemirror/view';
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from '@codemirror/commands';
+import { markdown } from '@codemirror/lang-markdown';
+import { bracketMatching, foldGutter, indentOnInput } from '@codemirror/language';
+import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
+import { oneDark } from '@codemirror/theme-one-dark';
+import type { EditorHandle } from '../editor/WysiwygEditor';
+import { getScrollProgress, setScrollProgress } from '../editor/bidirectionalScrollSync';
+import { getHeadingScrollAnchor, getScrollTopForHeadingAnchor, type HeadingScrollAnchor } from '../editor/headingScrollSync';
+import { extractOutline } from '../../core/markdown/outline';
+import { shouldRefreshOutline } from './outlineRefresh';
+
+interface SourceEditorProps {
+  initialValue: string;
+  docVersion: number;
+  theme: 'light' | 'dark';
+  typewriterMode?: boolean;
+  findActive?: boolean;
+  onChange?: (markdown: string) => void;
+  onScrollProgress?: (progress: number, anchor?: HeadingScrollAnchor | null) => void;
+  onReady?: () => void;
+}
+
+function wrapSelection(view: EditorView, prefix: string, suffix = prefix): boolean {
+  const { state } = view;
+  const changes = state.changeByRange((range) => {
+    const selected = state.sliceDoc(range.from, range.to);
+    const replacement = `${prefix}${selected}${suffix}`;
+    const anchor = range.from + prefix.length;
+    const head = selected.length > 0 ? anchor + selected.length : anchor;
+    return {
+      changes: { from: range.from, to: range.to, insert: replacement },
+      range: EditorSelection.range(anchor, head),
+    };
+  });
+  view.dispatch(changes);
+  return true;
+}
+
+function insertMarkdownLink(view: EditorView): boolean {
+  const { state } = view;
+  const changes = state.changeByRange((range) => {
+    const selected = state.sliceDoc(range.from, range.to);
+    const label = selected || '链接文本';
+    const replacement = `[${label}](https://)`;
+    const urlStart = range.from + label.length + 3;
+    const urlEnd = urlStart + 'https://'.length;
+    return {
+      changes: { from: range.from, to: range.to, insert: replacement },
+      range: EditorSelection.range(urlStart, urlEnd),
+    };
+  });
+  view.dispatch(changes);
+  return true;
+}
+
+const markdownShortcutKeymap = keymap.of([
+  { key: 'Mod-b', run: (view) => wrapSelection(view, '**') },
+  { key: 'Mod-i', run: (view) => wrapSelection(view, '*') },
+  { key: 'Mod-e', run: (view) => wrapSelection(view, '`') },
+  { key: 'Mod-k', run: insertMarkdownLink },
+]);
+
+const lightThemeExtension = EditorView.theme({
+  '&': {
+    backgroundColor: 'var(--bg-primary)',
+    color: 'var(--text-primary)',
+  },
+  '.cm-gutters': {
+    backgroundColor: 'var(--bg-secondary)',
+    color: 'var(--text-secondary)',
+    borderRight: '1px solid var(--border-color)',
+  },
+  '.cm-activeLine': {
+    backgroundColor: 'var(--bg-hover)',
+  },
+});
+
+export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
+  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, onChange, onScrollProgress, onReady }, ref) {
+    const containerRef = useRef<HTMLDivElement | null>(null);
+    const viewRef = useRef<EditorView | null>(null);
+    const themeCompartmentRef = useRef<Compartment>(new Compartment());
+    const selectionMatchesCompartmentRef = useRef<Compartment>(new Compartment());
+    const latestMarkdownRef = useRef<string>(initialValue);
+    const outlineItemsRef = useRef(extractOutline(initialValue));
+    const initialValueRef = useRef(initialValue);
+    initialValueRef.current = initialValue;
+    const onChangeRef = useRef(onChange);
+    const onScrollProgressRef = useRef(onScrollProgress);
+    const onReadyRef = useRef(onReady);
+    const suppressScrollEventRef = useRef(false);
+    const typewriterRef = useRef(typewriterMode);
+    onChangeRef.current = onChange;
+    onScrollProgressRef.current = onScrollProgress;
+    onReadyRef.current = onReady;
+    typewriterRef.current = typewriterMode;
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        getMarkdown: () => {
+          if (viewRef.current) {
+            return viewRef.current.state.doc.toString();
+          }
+          return latestMarkdownRef.current;
+        },
+        focus: () => {
+          viewRef.current?.focus();
+        },
+        scrollToProgress: (progress: number) => {
+          const view = viewRef.current;
+          if (!view) return;
+          setScrollProgress(view.scrollDOM, progress);
+        },
+        scrollToHeadingAnchor: (anchor: HeadingScrollAnchor) => {
+          const view = viewRef.current;
+          if (!view) return false;
+          const positions = outlineItemsRef.current.map((heading) =>
+            view.lineBlockAt(view.state.doc.line(heading.line).from).top,
+          );
+          const maxScrollTop = Math.max(0, view.scrollDOM.scrollHeight - view.scrollDOM.clientHeight);
+          const target = getScrollTopForHeadingAnchor(anchor, positions, maxScrollTop);
+          if (target === null) return false;
+          suppressScrollEventRef.current = true;
+          view.scrollDOM.scrollTop = target;
+          requestAnimationFrame(() => {
+            suppressScrollEventRef.current = false;
+          });
+          return true;
+        },
+        undo: () => {
+          const view = viewRef.current;
+          if (!view) return false;
+          const handled = undo(view);
+          if (handled) view.focus();
+          return handled;
+        },
+        redo: () => {
+          const view = viewRef.current;
+          if (!view) return false;
+          const handled = redo(view);
+          if (handled) view.focus();
+          return handled;
+        },
+        scrollToHeading: (line: number) => {
+          const view = viewRef.current;
+          if (!view) return;
+          const clampedLine = Math.max(1, Math.min(line, view.state.doc.lines));
+          const lineInfo = view.state.doc.line(clampedLine);
+          view.dispatch({
+            selection: { anchor: lineInfo.from },
+            effects: EditorView.scrollIntoView(lineInfo.from, { y: 'start', yMargin: 48 }),
+          });
+          view.focus();
+        },
+        insertText: (snippet: string) => {
+          const view = viewRef.current;
+          if (!view) return;
+          const { from, to } = view.state.selection.main;
+          view.dispatch({
+            changes: { from, to, insert: snippet },
+            selection: { anchor: from + snippet.length },
+          });
+          view.focus();
+        },
+        replaceRange: (from: number, to: number, replacement: string, nextSelection?: { from: number; to: number }) => {
+          const view = viewRef.current;
+          if (!view) return false;
+          const max = view.state.doc.length;
+          const safeFrom = Math.max(0, Math.min(from, max));
+          const safeTo = Math.max(safeFrom, Math.min(to, max));
+          const nextLength = max - (safeTo - safeFrom) + replacement.length;
+          const selectionFrom = nextSelection
+            ? Math.max(0, Math.min(nextSelection.from, nextLength))
+            : safeFrom + replacement.length;
+          const selectionTo = nextSelection
+            ? Math.max(selectionFrom, Math.min(nextSelection.to, nextLength))
+            : selectionFrom;
+          view.dispatch({
+            changes: { from: safeFrom, to: safeTo, insert: replacement },
+            selection: { anchor: selectionFrom, head: selectionTo },
+            effects: EditorView.scrollIntoView(selectionFrom, { y: 'center' }),
+          });
+          view.focus();
+          return true;
+        },
+        replaceRanges: (ranges: Array<{ from: number; to: number }>, replacement: string, nextSelection?: { from: number; to: number }) => {
+          const view = viewRef.current;
+          if (!view || ranges.length === 0) return false;
+          const changes = ranges.map((range) => ({ from: range.from, to: range.to, insert: replacement }));
+          const selection = nextSelection
+            ? { anchor: nextSelection.from, head: nextSelection.to }
+            : undefined;
+          view.dispatch({
+            changes,
+            selection,
+            effects: nextSelection ? EditorView.scrollIntoView(nextSelection.from, { y: 'center' }) : undefined,
+          });
+          view.focus();
+          return true;
+        },
+        selectRange: (from: number, to: number) => {
+          const view = viewRef.current;
+          if (!view) return;
+          const max = view.state.doc.length;
+          const safeFrom = Math.max(0, Math.min(from, max));
+          const safeTo = Math.max(safeFrom, Math.min(to, max));
+          view.dispatch({
+            selection: { anchor: safeFrom, head: safeTo },
+            effects: EditorView.scrollIntoView(safeFrom, { y: 'center' }),
+          });
+        },
+      }),
+      [],
+    );
+
+    useEffect(() => {
+      const parent = containerRef.current;
+      if (!parent) return;
+
+      const initialDocument = initialValueRef.current;
+      latestMarkdownRef.current = initialDocument;
+      outlineItemsRef.current = extractOutline(initialDocument);
+      const themeCompartment = themeCompartmentRef.current;
+
+      const state = EditorState.create({
+        doc: initialDocument,
+        extensions: [
+          basicSetup,
+          history(),
+          markdown(),
+          bracketMatching(),
+          indentOnInput(),
+          foldGutter(),
+          selectionMatchesCompartmentRef.current.of(findActive ? [] : highlightSelectionMatches()),
+          EditorView.lineWrapping,
+          markdownShortcutKeymap,
+          keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+          themeCompartment.of(theme === 'dark' ? oneDark : lightThemeExtension),
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged) {
+              const next = update.state.doc.toString();
+              latestMarkdownRef.current = next;
+
+              const outlineChanges: Array<{
+                oldFromLine: number;
+                oldToLine: number;
+                newFromLine: number;
+                newToLine: number;
+                removedText: string;
+                insertedText: string;
+                newLineTexts: string[];
+              }> = [];
+              update.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
+                const oldFromLine = update.startState.doc.lineAt(fromA).number;
+                const oldToLine = update.startState.doc.lineAt(toA).number;
+                const newFromLine = update.state.doc.lineAt(fromB).number;
+                const newToLine = update.state.doc.lineAt(toB).number;
+                const newLineTexts: string[] = [];
+                for (let line = newFromLine; line <= newToLine; line += 1) {
+                  newLineTexts.push(update.state.doc.line(line).text);
+                }
+                outlineChanges.push({
+                  oldFromLine,
+                  oldToLine,
+                  newFromLine,
+                  newToLine,
+                  removedText: update.startState.doc.sliceString(fromA, toA),
+                  insertedText: inserted.toString(),
+                  newLineTexts,
+                });
+              });
+              if (shouldRefreshOutline(outlineChanges, outlineItemsRef.current)) {
+                outlineItemsRef.current = extractOutline(next);
+              }
+              onChangeRef.current?.(next);
+            }
+            if ((update.docChanged || update.selectionSet) && typewriterRef.current) {
+              const head = update.state.selection.main.head;
+              update.view.dispatch({
+                effects: EditorView.scrollIntoView(head, { y: 'center' }),
+              });
+            }
+          }),
+        ],
+      });
+
+      const view = new EditorView({
+        state,
+        parent,
+      });
+
+      viewRef.current = view;
+      onReadyRef.current?.();
+
+      const handleScroll = () => {
+        if (suppressScrollEventRef.current) return;
+        const positions = outlineItemsRef.current.map((heading) =>
+          view.lineBlockAt(view.state.doc.line(heading.line).from).top,
+        );
+        const maxScrollTop = Math.max(0, view.scrollDOM.scrollHeight - view.scrollDOM.clientHeight);
+        const anchor = getHeadingScrollAnchor(view.scrollDOM.scrollTop, positions, maxScrollTop);
+        onScrollProgressRef.current?.(getScrollProgress(view.scrollDOM), anchor);
+      };
+      view.scrollDOM.addEventListener('scroll', handleScroll, { passive: true });
+
+      return () => {
+        view.scrollDOM.removeEventListener('scroll', handleScroll);
+        if (viewRef.current === view) {
+          viewRef.current = null;
+        }
+        view.destroy();
+      };
+    }, [docVersion]);
+
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view) return;
+      view.dispatch({
+        effects: selectionMatchesCompartmentRef.current.reconfigure(
+          findActive ? [] : highlightSelectionMatches(),
+        ),
+      });
+    }, [findActive]);
+
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view) return;
+      view.dispatch({
+        effects: themeCompartmentRef.current.reconfigure(
+          theme === 'dark' ? oneDark : lightThemeExtension,
+        ),
+      });
+    }, [theme]);
+
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view || !typewriterMode) return;
+      const head = view.state.selection.main.head;
+      view.dispatch({
+        effects: EditorView.scrollIntoView(head, { y: 'center' }),
+      });
+    }, [typewriterMode]);
+
+    return (
+      <div
+        ref={containerRef}
+        className="source-editor-host"
+        data-testid="source-editor"
+      />
+    );
+  },
+));

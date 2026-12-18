@@ -1,0 +1,43 @@
+# Markdown Compatibility Fixtures
+
+These fixtures are consumed by `tests/unit/markdownAdapter.test.ts` and selected cases by `tests/integration/crepeMarkdown.test.ts`.
+
+## Coverage map
+
+| Fixture | Main purpose | Current automated coverage |
+|---|---|---|
+| `basic.md` | Headings, paragraphs, inline code, simple lists | Remark AST + real Crepe serialization |
+| `headings.md` | H1-H6 | Remark AST + real Crepe serialization |
+| `blockquotes.md` | Multi-paragraph and nested blockquotes | Remark AST + real Crepe serialization |
+| `lists.md` | Ordered/unordered lists and task items | Remark AST + real Crepe serialization |
+| `nested-lists.md` | Nested mixed lists | Remark AST + real Crepe serialization |
+| `tables.md` | GFM table and alignment | Remark AST + real Crepe serialization |
+| `code-blocks.md` | Inline and fenced code with language identifiers | Remark AST + real Crepe serialization |
+| `links.md` | Inline links, titles, autolinks | Remark AST + real Crepe serialization |
+| `images.md` | Relative image paths and titles | Remark AST |
+| `frontmatter.md` | YAML Front Matter | Remark AST + Crepe source preservation (not structured metadata editing) |
+| `html.md` | Raw HTML block and inline HTML | Remark AST + Crepe source preservation (not structured HTML editing) |
+| `math.md` | Inline and block math | Remark AST + real Crepe serialization and transaction |
+| `mermaid.md` | Mermaid fenced code | Remark AST + real Crepe serialization and transaction |
+| `complex-document.md` | Combined document with extensions and HTML | Remark AST + Crepe lifecycle smoke test + mixed-syntax preservation while editing a heading |
+| `edge-cases/escapes.md` | Markdown escape sequences | Remark AST + real Crepe serialization |
+| `edge-cases/whitespace.md` | Blank lines, trailing spaces, hard breaks | Remark AST |
+| `edge-cases/unicode.md` | CJK, Emoji and combining characters | Remark AST + real Crepe serialization |
+| `edge-cases/unknown-syntax.md` | Unknown fenced code info string | Remark AST + real Crepe serialization |
+| `edge-cases/empty-document.md` | Empty source document | Remark AST + real Crepe initialization |
+
+## Test interpretation
+
+- **Remark AST** means the fixture is parsed by the standalone Remark adapter. It does not prove WYSIWYG support.
+- **Real Crepe serialization** means a real Crepe instance is created and `getMarkdown()` is checked. The integration suite also compares ProseMirror document JSON before and after serialize/recreate for core syntax fixtures, and dispatches real ProseMirror transactions to verify edited content.
+- **Source preservation** means the original Markdown text is returned for untouched or unchanged source blocks. It does not by itself prove that the syntax is represented as a dedicated editable ProseMirror node.
+- **Crepe lifecycle smoke test** means serialize → destroy → recreate → serialize. It does not imply all extension syntax is supported.
+- `tests/integration/editorModeSwitch.test.tsx` mounts the real SourceEditor and WysiwygEditor components, edits through the CodeMirror handle, and verifies Source → WYSIWYG → Source content handoff. It does not mount the full Tauri App shell.
+- Unsupported or not-yet-verified syntax must remain explicitly marked as unverified. Do not promote it to full support based on Remark parsing alone.
+
+When adding a fixture:
+1. Keep it focused on one primary syntax behavior.
+2. Add it to the coverage map.
+3. Add a Remark test automatically by placing it under this directory.
+4. Add a Crepe assertion only when the expected preservation behavior is intentional and understood.
+5. For bug fixes, add a failing assertion before changing parser or serializer configuration.

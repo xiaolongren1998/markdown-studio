@@ -1,0 +1,344 @@
+import { create } from 'zustand';
+import type { DocumentState, EditorMode } from '../core/document/types';
+
+export interface TabDocument extends DocumentState {
+  content: string;
+  lastKnownMtime: number | null;
+  lastKnownSize: number | null;
+  externalModified: boolean;
+}
+
+interface DocumentStore {
+  tabs: TabDocument[];
+  activeTabId: string;
+  warnings: string[];
+  lastError: string | null;
+
+  createNewTab: (content?: string, filePath?: string | null, mtime?: number | null) => string;
+  createRecoveredTab: (content: string, fileName: string) => string;
+  openOrActivateFile: (filePath: string, content: string, mtime: number | null) => string;
+  switchTab: (targetTabId: string, currentEditorContent?: string) => void;
+  closeTab: (targetTabId: string) => void;
+
+  setActiveMode: (mode: EditorMode, committedContent: string) => void;
+  setActiveContent: (content: string) => void;
+  markActiveDirty: (dirty?: boolean) => void;
+  markTabDirty: (tabId: string, dirty?: boolean) => void;
+  updateTabContent: (tabId: string, content: string) => void;
+  markTabSaved: (tabId: string, filePath: string, savedContent: string, savedRevision: number, mtime: number | null) => void;
+  setTabExternalModified: (tabId: string, modified: boolean) => void;
+  reloadTabContent: (tabId: string, content: string, mtime: number | null) => void;
+  updatePathAfterRename: (oldPath: string, newPath: string, isDirectory?: boolean) => void;
+  rebasePathsAfterWorkspaceMove: (mappings: Array<{ tabId: string; filePath: string; mtime: number | null }>) => void;
+
+  setWarnings: (warnings: string[]) => void;
+  setLastError: (error: string | null) => void;
+}
+
+export const INITIAL_WELCOME_MARKDOWN = `# 欢迎使用 Markdown Studio
+
+请在此输入内容，或打开工作目录管理本地 Markdown 文档；支持 **WYSIWYG / 源码 / 双栏** 模式切换与多标签页编辑。
+`;
+
+let nextTabSeq = 2;
+
+export function extractFileName(filePath: string | null): string {
+  if (!filePath) return '未命名.md';
+  const parts = filePath.split(/[/\\]/);
+  return parts[parts.length - 1] || '未命名.md';
+}
+
+function createTab(
+  content = '',
+  filePath: string | null = null,
+  mtime: number | null = null,
+): TabDocument {
+  const id = `doc-${nextTabSeq++}`;
+  return {
+    id,
+    filePath,
+    fileName: extractFileName(filePath),
+    content,
+    mode: 'wysiwyg',
+    dirty: false,
+    revision: 1,
+    editorVersion: 1,
+    lastSavedAt: null,
+    lastKnownMtime: mtime,
+    lastKnownSize: new TextEncoder().encode(content).byteLength,
+    externalModified: false,
+  };
+}
+
+
+function isSameOrDescendantPath(candidatePath: string, rootPath: string): boolean {
+  const candidate = candidatePath.replace(/[\\/]+$/, '').toLowerCase();
+  const root = rootPath.replace(/[\\/]+$/, '').toLowerCase();
+  return candidate === root || candidate.startsWith(`${root}/`) || candidate.startsWith(`${root}\\`);
+}
+
+const initialTab: TabDocument = {
+  id: 'doc-1',
+  filePath: null,
+  fileName: '未命名.md',
+  content: INITIAL_WELCOME_MARKDOWN,
+  mode: 'wysiwyg',
+  dirty: false,
+  revision: 1,
+  editorVersion: 1,
+  lastSavedAt: null,
+  lastKnownMtime: null,
+  lastKnownSize: new TextEncoder().encode(INITIAL_WELCOME_MARKDOWN).byteLength,
+  externalModified: false,
+};
+
+export const useDocumentStore = create<DocumentStore>((set, get) => ({
+  tabs: [initialTab],
+  activeTabId: initialTab.id,
+  warnings: [],
+  lastError: null,
+
+  createNewTab: (content = '', filePath = null, mtime = null) => {
+    const newTab = createTab(content, filePath, mtime);
+    set((state) => ({
+      tabs: [...state.tabs, newTab],
+      activeTabId: newTab.id,
+      lastError: null,
+    }));
+    return newTab.id;
+  },
+
+  createRecoveredTab: (content, fileName) => {
+    // Tab sequence IDs restart from doc-1 on every application launch. A recovered
+    // snapshot must use a globally unique ID so migrating it cannot overwrite and
+    // then delete the original snapshot when both IDs happen to be identical.
+    const recoveredId = `recovered-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+    const recovered = {
+      ...createTab(content),
+      id: recoveredId,
+      fileName: fileName.startsWith('恢复 - ') ? fileName : `恢复 - ${fileName}`,
+      dirty: true,
+    };
+    set((state) => ({
+      tabs: [...state.tabs, recovered],
+      activeTabId: recovered.id,
+      lastError: null,
+    }));
+    return recovered.id;
+  },
+
+  openOrActivateFile: (filePath, content, mtime) => {
+    const { tabs, activeTabId } = get();
+    const existing = tabs.find((t) => t.filePath === filePath);
+    if (existing) {
+      set({ activeTabId: existing.id, lastError: null });
+      return existing.id;
+    }
+
+    const active = tabs.find((t) => t.id === activeTabId);
+    const isInitialUntouched =
+      tabs.length === 1 &&
+      active &&
+      active.filePath === null &&
+      !active.dirty &&
+      (active.content === '' || active.content === INITIAL_WELCOME_MARKDOWN);
+
+    if (isInitialUntouched && active) {
+      set({
+        tabs: [
+          {
+            ...active,
+            filePath,
+            fileName: extractFileName(filePath),
+            content,
+            dirty: false,
+            revision: active.revision + 1,
+            editorVersion: active.editorVersion + 1,
+            lastKnownMtime: mtime,
+            lastKnownSize: new TextEncoder().encode(content).byteLength,
+            externalModified: false,
+          },
+        ],
+        lastError: null,
+      });
+      return active.id;
+    }
+
+    const newTab = createTab(content, filePath, mtime);
+    set((state) => ({
+      tabs: [...state.tabs, newTab],
+      activeTabId: newTab.id,
+      lastError: null,
+    }));
+    return newTab.id;
+  },
+
+  switchTab: (targetTabId, currentEditorContent) => {
+    const { activeTabId, tabs } = get();
+    if (targetTabId === activeTabId) return;
+    set({
+      tabs: tabs.map((tab) =>
+        tab.id === activeTabId && currentEditorContent !== undefined
+          ? { ...tab, content: currentEditorContent }
+          : tab,
+      ),
+      activeTabId: targetTabId,
+      lastError: null,
+    });
+  },
+
+  closeTab: (targetTabId) => {
+    const { tabs, activeTabId } = get();
+    const index = tabs.findIndex((t) => t.id === targetTabId);
+    if (index === -1) return;
+
+    const remaining = tabs.filter((t) => t.id !== targetTabId);
+    if (remaining.length === 0) {
+      const fresh = createTab('');
+      set({ tabs: [fresh], activeTabId: fresh.id, lastError: null });
+      return;
+    }
+
+    let nextActiveId = activeTabId;
+    if (targetTabId === activeTabId) {
+      const fallbackIndex = Math.min(index, remaining.length - 1);
+      nextActiveId = remaining[fallbackIndex].id;
+    }
+    set({ tabs: remaining, activeTabId: nextActiveId, lastError: null });
+  },
+
+  setActiveMode: (mode, committedContent) =>
+    set((state) => ({
+      tabs: state.tabs.map((tab) => {
+        if (tab.id !== state.activeTabId) return tab;
+
+        const contentChanged = tab.content !== committedContent;
+        return {
+          ...tab,
+          mode,
+          content: committedContent,
+          dirty: tab.dirty || contentChanged,
+          revision: contentChanged ? tab.revision + 1 : tab.revision,
+          editorVersion: tab.editorVersion + 1,
+        };
+      }),
+    })),
+
+  setActiveContent: (content) =>
+    set((state) => ({
+      tabs: state.tabs.map((tab) =>
+        tab.id === state.activeTabId
+          ? { ...tab, content, revision: tab.revision + 1, editorVersion: tab.editorVersion + 1 }
+          : tab,
+      ),
+    })),
+
+  markActiveDirty: (dirty = true) =>
+    get().markTabDirty(get().activeTabId, dirty),
+
+  markTabDirty: (tabId, dirty = true) =>
+    set((state) => ({
+      tabs: state.tabs.map((tab) =>
+        tab.id === tabId
+          ? { ...tab, dirty, revision: dirty ? tab.revision + 1 : tab.revision }
+          : tab,
+      ),
+    })),
+
+  updateTabContent: (tabId, content) =>
+    set((state) => {
+      const target = state.tabs.find((tab) => tab.id === tabId);
+      if (!target || target.content === content) return state;
+
+      return {
+        tabs: state.tabs.map((tab) =>
+          tab.id === tabId
+            ? { ...tab, content, dirty: true, revision: tab.revision + 1 }
+            : tab,
+        ),
+      };
+    }),
+
+  markTabSaved: (tabId, filePath, savedContent, savedRevision, mtime) =>
+    set((state) => ({
+      tabs: state.tabs.map((tab) => {
+        if (tab.id !== tabId) return tab;
+        const unchangedSinceSave = tab.revision === savedRevision;
+        return {
+          ...tab,
+          filePath,
+          fileName: extractFileName(filePath),
+          content: unchangedSinceSave ? savedContent : tab.content,
+          dirty: !unchangedSinceSave,
+          lastSavedAt: Date.now(),
+          lastKnownMtime: mtime,
+          lastKnownSize: new TextEncoder().encode(savedContent).byteLength,
+          externalModified: false,
+        };
+      }),
+      lastError: null,
+    })),
+
+  setTabExternalModified: (tabId, externalModified) =>
+    set((state) => ({
+      tabs: state.tabs.map((tab) =>
+        tab.id === tabId ? { ...tab, externalModified } : tab,
+      ),
+    })),
+
+  reloadTabContent: (tabId, content, mtime) =>
+    set((state) => ({
+      tabs: state.tabs.map((tab) =>
+        tab.id === tabId
+          ? {
+              ...tab,
+              content,
+              dirty: false,
+              revision: tab.revision + 1,
+              editorVersion: tab.editorVersion + 1,
+              lastKnownMtime: mtime,
+              lastKnownSize: new TextEncoder().encode(content).byteLength,
+              externalModified: false,
+            }
+          : tab,
+      ),
+    })),
+
+  updatePathAfterRename: (oldPath, newPath, isDirectory = false) =>
+    set((state) => ({
+      tabs: state.tabs.map((tab) => {
+        if (!tab.filePath) return tab;
+        const matches = isDirectory
+          ? isSameOrDescendantPath(tab.filePath, oldPath)
+          : tab.filePath.toLowerCase() === oldPath.toLowerCase();
+        if (!matches) return tab;
+
+        const suffix = tab.filePath.slice(oldPath.length);
+        const nextPath = isDirectory && suffix
+          ? `${newPath.replace(/[\\/]+$/, '')}${suffix}`
+          : newPath;
+        return { ...tab, filePath: nextPath, fileName: extractFileName(nextPath) };
+      }),
+    })),
+
+  rebasePathsAfterWorkspaceMove: (mappings) => {
+    const byTabId = new Map(mappings.map((mapping) => [mapping.tabId, mapping]));
+    set((state) => ({
+      tabs: state.tabs.map((tab) => {
+        const mapping = byTabId.get(tab.id);
+        if (!mapping) return tab;
+        const changedOnDisk = tab.lastKnownMtime !== null && mapping.mtime !== null && mapping.mtime !== tab.lastKnownMtime;
+        return {
+          ...tab,
+          filePath: mapping.filePath,
+          fileName: extractFileName(mapping.filePath),
+          lastKnownMtime: changedOnDisk ? tab.lastKnownMtime : mapping.mtime,
+          externalModified: changedOnDisk,
+        };
+      }),
+    }));
+  },
+
+  setWarnings: (warnings) => set({ warnings }),
+  setLastError: (lastError) => set({ lastError }),
+}));
