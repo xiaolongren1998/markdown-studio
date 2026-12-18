@@ -1,25 +1,121 @@
 # Markdown Studio
 
-基于 Tauri 2 + React + TypeScript 的本地 Markdown 桌面编辑器，提供源码编辑、所见即所得编辑、工作区文件管理与大纲导航等能力。
+> 本地优先、Typora 风格的双模式 Markdown 桌面编辑器 · Tauri 2 + React + TypeScript
+
+Markdown Studio 把「直接写源码」和「像写文档一样所见即所得」放在同一个窗口里：源码模式基于 CodeMirror 6，可视化模式基于 Milkdown Crepe，两者可随时切换，也可以左右分屏对照。文档、图片资源和工作区文件都保存在本地磁盘，不依赖云端服务。
 
 ## 开发状态
 
-项目处于早期开发阶段，尚未发布稳定版本，功能与 API 仍在迭代。本仓库为公开源码快照，仅包含应用源码与必要的工程配置；正式 README 与使用文档将在后续阶段完善。
+- 当前版本 `0.1.0`，处于**早期开发阶段**，尚未发布稳定版本与正式安装包。
+- 本仓库是公开源码快照，只包含应用源码与必要的工程配置；内部产品文档、研发过程记录不在本仓库中。
+- 面板文案与交互以中文为主，当前打包脚本面向 Windows（`x86_64-pc-windows-msvc`，NSIS / MSI），桌面层使用 Tauri 2。
+
+## 功能
+
+### 编辑与模式
+
+| 能力 | 说明 |
+|---|---|
+| 三种模式 | 可视化（WYSIWYG）、Markdown 源码、双栏分屏（左侧源码 + 右侧只读预览） |
+| 模式切换 | 切换前由 Remark 适配器校验源码语法，保留原始源码不做隐式规范化 |
+| 分屏同步 | 预览延迟调度、双向滚动同步、按标题锚点对齐 |
+| 标签页 | 多文档标签、未保存修改关闭确认、最近打开记录、上次会话标签页恢复 |
+| 查找替换 | 大小写敏感、匹配计数与跳转、单个 / 全部替换，适配源码与可视化两种模式 |
+| 辅助模式 | 专注模式、打字机模式（光标居中） |
+
+### Markdown 与渲染
+
+基于 unified / remark / rehype 流水线，支持 GFM（表格、任务列表、删除线）、YAML Front Matter、行内与块级数学公式（KaTeX）、Mermaid 图表（独立预览弹窗）、围栏代码块、原生 HTML 与混合语法文档。内置文档大纲（标题树，点击跳转）、状态栏行数 / 字符数 / 词数统计，并提供一份覆盖常见语法的验证样本（菜单「文件 → 加载验证样本」）。
+
+### 工作区与文件
+
+打开本地目录作为工作区后，可浏览文件树，新建 / 重命名 / 删除 Markdown 文件与文件夹，按文件内容做工作区全文检索并跳转到对应行；拖入 `.md` / `.markdown` / `.mdown` / `.txt` 文件可直接打开。侧栏与大纲宽度可拖拽调整，窗口尺寸、位置、最大化状态会被记住。
+
+### 图片与资源
+
+支持插入本地图片、剪贴板粘贴图片、拖入图片、把远程图片下载到本地，统一归入 `assets/` 并写入相对路径；「另存为」时自动复制文档关联的图片资源。工作区图片资产面板提供资产扫描、引用审计、重命名预检与事务恢复、删除与重命名等操作。
+
+### 导出
+
+- **HTML**：独立网页文件，可选浅色 / 深色 / 暖纸主题，可选是否展示 Front Matter 元数据摘要。
+- **PDF**：通过系统打印导出，可选 A4 / Letter、页边距、页眉（标题与日期）。
+
+### 数据安全
+
+这是本项目投入最多的一块，写入路径由 Rust 后端实现：
+
+- **原子写入**：先写同目录唯一临时文件并 `sync_all`，再用 `MoveFileExW`（Windows）/ `rename` 安全替换目标文件。
+- **防覆盖**：保存时校验 `mtime`，若磁盘版本已被其他程序修改则拒绝写入并提示；后台每 3 秒轮询已打开文件的元数据变化。
+- **自动保存**：可配置延迟的防抖保存，仅对已落盘且未发生外部修改的脏标签生效。
+- **崩溃恢复**：每 2 秒为脏标签写入恢复快照；关闭窗口时拦截退出请求，等所有快照落盘后再销毁窗口；下次启动询问是否恢复为独立的未保存文档，不会静默覆盖原文件。
+- **会话恢复**：恢复上次打开的文件标签与窗口状态；失效路径给出提示并保留在最近记录中。
+
+### 界面
+
+浅色 / 深色 / 跟随系统三档主题，菜单栏、工具栏、侧栏、大纲面板、状态栏与快捷键对话框，以及 Markdown 语法兼容性 fixtures 与 Vitest 测试套件。
+
+## 快捷键
+
+| 快捷键 | 功能 |
+|---|---|
+| `Ctrl+N` / `Ctrl+O` / `Ctrl+S` | 新建 / 打开 / 保存 |
+| `Ctrl+Shift+S` | 另存为 |
+| `Ctrl+Z` / `Ctrl+Y`、`Ctrl+Shift+Z` | 撤销 / 重做 |
+| `Ctrl+B` / `Ctrl+I` / `Ctrl+K` | 加粗 / 斜体 / 插入链接（编辑器内） |
+| `Ctrl+F` / `Ctrl+H` | 查找与替换 |
+| `Ctrl+G` / `Ctrl+Shift+G` | 查找下一个 / 上一个 |
+| `Ctrl+/` | 切换可视化 / 源码模式 |
+| `Ctrl+Shift+F` | 专注模式 |
+| `Ctrl+Shift+B` / `Ctrl+Shift+O` | 显示 / 隐藏文件栏 / 文档大纲 |
 
 ## 技术栈
 
-Tauri 2 / Rust 桌面端，React 19 + TypeScript + Vite 前端，CodeMirror 6 与 Milkdown Crepe 编辑器，Vitest 测试，pnpm 管理依赖。
+| 层 | 技术 |
+|---|---|
+| 桌面框架 | Tauri 2（Rust，`protocol-asset`）、`tauri-plugin-dialog` / `opener` |
+| 前端 | React 19、TypeScript 6、Vite 8 |
+| 编辑器 | CodeMirror 6、Milkdown Crepe 7（ProseMirror） |
+| Markdown | unified / remark / rehype、KaTeX、Mermaid |
+| 状态与样式 | Zustand、CSS tokens（原生 CSS） |
+| 测试 / 基准 | Vitest 5（单元测试 + 集成测试 + benchmark） |
+| 包管理 | pnpm |
 
 ## 本地开发
 
+环境要求：Node.js（建议 18+）、pnpm、Rust 工具链，以及 Tauri 2 所需的系统依赖（Windows 上为 WebView2 与 MSVC 构建工具）。
+
 ```bash
 pnpm install --frozen-lockfile
-pnpm dev
-pnpm build
-pnpm test
+pnpm dev                 # 仅前端开发服务器
+pnpm tauri dev           # 桌面应用开发模式
+pnpm build               # tsc && vite build
+pnpm test                # Vitest 单元测试与集成测试
 cd src-tauri && cargo check
 ```
 
+打包（Windows）：
+
+```bash
+pnpm tauri:build:nsis
+pnpm tauri:build:msi
+pnpm tauri:build:windows
+```
+
+## 项目结构
+
+```
+src/                     React 应用：components / features / core / services / stores
+src/core/markdown/       适配器、导出器、大纲、搜索、Mermaid 渲染
+src-tauri/src/           Rust 后端：文件命令、图片命令、恢复快照、设置、工作区图片资产事务
+tests/                   Vitest 测试与 Markdown 兼容性 fixtures
+benchmarks/              编辑器流水线与搜索性能基准
+public/                  静态资源
+```
+
+## 当前边界
+
+Markdown 兼容性由 `tests/fixtures/` 与测试套件覆盖，但「被 Remark 解析」不等于「在可视化模式下有专用可编辑节点」；Front Matter、原生 HTML 等语法目前以源码保留为主，不能据此认定已支持结构化编辑。项目仍在迭代，功能与 API 均可能变化。
+
 ## 许可证
 
-Apache License 2.0，详见 [LICENSE](LICENSE)。
+[Apache License 2.0](LICENSE)。
