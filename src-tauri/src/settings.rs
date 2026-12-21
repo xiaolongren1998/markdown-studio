@@ -42,6 +42,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub last_workspace: String,
     #[serde(default)]
+    pub sidebar_root: String,
+    #[serde(default)]
     pub recent_files: Vec<String>,
     #[serde(default)]
     pub open_files: Vec<String>,
@@ -64,6 +66,7 @@ impl Default for AppSettings {
             auto_save_delay: 1500,
             default_font_size: 16,
             last_workspace: String::new(),
+            sidebar_root: String::new(),
             recent_files: Vec::new(),
             open_files: Vec::new(),
             active_file_path: None,
@@ -146,6 +149,7 @@ mod tests {
         assert!(settings.open_files.is_empty());
         assert!(settings.active_file_path.is_none());
         assert_eq!(settings.last_workspace, "D:/notes");
+        assert_eq!(settings.sidebar_root, "");
         assert_eq!(settings.editor_max_width, 0);
     }
 

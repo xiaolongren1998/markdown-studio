@@ -165,6 +165,7 @@ export default function App() {
     outlineWidth,
     editorMaxWidth,
     lastWorkspace,
+    sidebarRoot,
     recentFiles,
     openFiles,
     activeFilePath,
@@ -179,7 +180,8 @@ export default function App() {
     resizeOutlineBy,
     setEditorMaxWidth,
     setLastWorkspace,
-    setWorkspaceRootFromDocument,
+    setSidebarRoot,
+    setSidebarRootFromDocument,
     addRecentFile,
     clearRecentFiles,
     setOpenFiles,
@@ -387,7 +389,7 @@ export default function App() {
 
   const refreshWorkspaceTree = useCallback(
     async (rootPath?: string) => {
-      const target = rootPath ?? lastWorkspace;
+      const target = rootPath ?? sidebarRoot;
       if (!target || !fileService.isDesktop()) {
         setWorkspaceTree([]);
         return;
@@ -401,14 +403,14 @@ export default function App() {
         setLastError(`工作目录无法访问（可能已被移动或重命名）：${message}。请点击文件管理器顶部的目录名称，重新选择该目录。`);
       }
     },
-    [lastWorkspace, setLastError],
+    [sidebarRoot, setLastError],
   );
 
   useEffect(() => {
-    if (hydrated && lastWorkspace) {
-      void refreshWorkspaceTree(lastWorkspace);
+    if (hydrated && sidebarRoot) {
+      void refreshWorkspaceTree(sidebarRoot);
     }
-  }, [hydrated, lastWorkspace, refreshWorkspaceTree]);
+  }, [hydrated, sidebarRoot, refreshWorkspaceTree]);
 
   useEffect(() => {
     splitScrollSyncRef.current?.cancel();
@@ -675,13 +677,21 @@ export default function App() {
   ]);
 
   const openFileByPath = useCallback(
-    async (targetPath: string): Promise<boolean> => {
+    async (
+      targetPath: string,
+      options: { updateSidebarRoot?: boolean } = {},
+    ): Promise<boolean> => {
       try {
         setLastError(null);
         const result = await fileService.readMarkdownFileWithMeta(targetPath);
         const validation = markdownAdapter.validate(result.content);
         setWarnings(validation.warnings);
-        setWorkspaceRootFromDocument(result.filePath);
+        // Selecting a document already inside the sidebar tree, restoring a
+        // session, or following a same-root search result must not move the
+        // sidebar. Only genuine "open a new document" actions re-anchor it.
+        if (options.updateSidebarRoot !== false) {
+          setSidebarRootFromDocument(result.filePath);
+        }
         openOrActivateFile(result.filePath, result.content, result.mtime);
         addRecentFile(result.filePath);
         return true;
@@ -690,7 +700,7 @@ export default function App() {
         return false;
       }
     },
-    [addRecentFile, openOrActivateFile, setLastError, setWarnings, setWorkspaceRootFromDocument],
+    [addRecentFile, openOrActivateFile, setLastError, setWarnings, setSidebarRootFromDocument],
   );
 
   // Restore the previous file-backed tab session only after crash recovery has
@@ -714,7 +724,7 @@ export default function App() {
     void (async () => {
       const unavailable: string[] = [];
       for (const path of paths) {
-        const opened = await openFileByPath(path);
+        const opened = await openFileByPath(path, { updateSidebarRoot: false });
         if (!opened) unavailable.push(path);
       }
 
@@ -726,7 +736,9 @@ export default function App() {
         const alreadyOpen = useDocumentStore.getState().tabs.find(
           (tab) => tab.filePath && normalize(tab.filePath) === normalize(requestedPath),
         );
-        const opened = await openFileByPath(alreadyOpen?.filePath ?? requestedPath);
+        const opened = await openFileByPath(alreadyOpen?.filePath ?? requestedPath, {
+          updateSidebarRoot: false,
+        });
         if (!opened) {
           launchFailures.push(requestedPath);
           continue;
@@ -743,6 +755,13 @@ export default function App() {
         : restoredActiveTab;
       if (activeTab) {
         state.switchTab(activeTab.id);
+        // A file-association launch re-anchors the sidebar once on the launched
+        // document. A plain launch keeps the persisted root; only fall back to
+        // the active document when no root was recorded yet.
+        // Never let each restored tab re-anchor it in sequence.
+        if (activeTab.filePath && (launchTabId || !sidebarRoot)) {
+          setSidebarRootFromDocument(activeTab.filePath);
+        }
       }
 
       const messages: string[] = [];
@@ -768,6 +787,8 @@ export default function App() {
     openFileByPath,
     openFiles,
     setLastError,
+    setSidebarRootFromDocument,
+    sidebarRoot,
     startupRecoveryComplete,
   ]);
 
@@ -780,8 +801,8 @@ export default function App() {
   }, [activeTabId, hydrated, sessionRestoreComplete, setOpenFiles, tabs]);
 
   const handleSearchWorkspaceContent = useCallback(
-    (query: string) => fileService.searchWorkspaceContent(lastWorkspace, query, false),
-    [lastWorkspace],
+    (query: string) => fileService.searchWorkspaceContent(sidebarRoot, query, false),
+    [sidebarRoot],
   );
 
   const handleSelectWorkspaceSearchResult = useCallback(
@@ -790,7 +811,7 @@ export default function App() {
       const previousTabId = previousState.activeTabId;
       const previousTab = previousState.tabs.find((tab) => tab.id === previousTabId);
       const previousEditorVersion = previousTab?.editorVersion;
-      const opened = await openFileByPath(result.filePath);
+      const opened = await openFileByPath(result.filePath, { updateSidebarRoot: false });
       if (!opened) return;
       const targetState = useDocumentStore.getState();
       const targetTabId = targetState.activeTabId;
@@ -834,13 +855,13 @@ export default function App() {
       if (!result) return;
       const validation = markdownAdapter.validate(result.content);
       setWarnings(validation.warnings);
-      setWorkspaceRootFromDocument(result.filePath);
+      setSidebarRootFromDocument(result.filePath);
       openOrActivateFile(result.filePath, result.content, result.mtime);
       addRecentFile(result.filePath);
     } catch (error) {
       setLastError(error instanceof Error ? error.message : '打开文件失败');
     }
-  }, [addRecentFile, openOrActivateFile, setLastError, setWarnings, setWorkspaceRootFromDocument]);
+  }, [addRecentFile, openOrActivateFile, setLastError, setWarnings, setSidebarRootFromDocument]);
 
   const handleOpenWorkspace = useCallback(async () => {
     try {
@@ -871,11 +892,12 @@ export default function App() {
       }
 
       setLastWorkspace(dir);
+      setSidebarRoot(dir);
       await refreshWorkspaceTree(dir);
     } catch (error) {
       setLastError(error instanceof Error ? error.message : '打开工作目录失败');
     }
-  }, [lastWorkspace, rebasePathsAfterWorkspaceMove, refreshWorkspaceTree, setLastError, setLastWorkspace, setTabExternalModified]);
+  }, [lastWorkspace, rebasePathsAfterWorkspaceMove, refreshWorkspaceTree, setLastError, setLastWorkspace, setSidebarRoot, setTabExternalModified]);
 
   const handleSave = useCallback(async () => {
     const snapshot = useDocumentStore.getState().tabs.find((tab) => tab.id === activeTab.id);
@@ -915,14 +937,14 @@ export default function App() {
             await recoveryService.remove(tabId);
           }
           addRecentFile(saved.filePath);
-          if (lastWorkspace) void refreshWorkspaceTree(lastWorkspace);
+          if (sidebarRoot) void refreshWorkspaceTree(sidebarRoot);
         }
       }
     } catch (error) {
       if (isExternalModificationError(error)) setTabExternalModified(tabId, true);
       setLastError(error instanceof Error ? error.message : String(error) || '保存文件失败');
     }
-  }, [activeTab.id, addRecentFile, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, setTabExternalModified]);
+  }, [activeTab.id, addRecentFile, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, setTabExternalModified, sidebarRoot]);
 
   const handleSaveAs = useCallback(async () => {
     const snapshot = useDocumentStore.getState().tabs.find((tab) => tab.id === activeTab.id);
@@ -947,12 +969,12 @@ export default function App() {
           await recoveryService.remove(tabId);
         }
         addRecentFile(saved.filePath);
-        if (lastWorkspace) void refreshWorkspaceTree(lastWorkspace);
+        if (sidebarRoot) void refreshWorkspaceTree(sidebarRoot);
       }
     } catch (error) {
       setLastError(error instanceof Error ? error.message : '另存为失败');
     }
-  }, [activeTab.id, addRecentFile, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError]);
+  }, [activeTab.id, addRecentFile, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, sidebarRoot]);
 
   // Debounced document auto-save. Unsaved documents and externally modified files are skipped.
   useEffect(() => {
@@ -1043,7 +1065,7 @@ export default function App() {
       try {
         await fileService.createMarkdownFile(targetPath);
         await refreshWorkspaceTree();
-        await openFileByPath(targetPath);
+        await openFileByPath(targetPath, { updateSidebarRoot: false });
       } catch (error) {
         setLastError(error instanceof Error ? error.message : '创建文件失败');
       }
@@ -1633,12 +1655,12 @@ export default function App() {
           <>
             <SidebarPanel
               width={sidebarWidth}
-              workspacePath={lastWorkspace}
+              workspacePath={sidebarRoot}
               tree={workspaceTree}
               activeFilePath={activeTab.filePath}
               activeMarkdown={activeTab.content}
               openDocuments={tabs
-                .filter((tab) => tab.filePath && isSameOrDescendantPath(tab.filePath, lastWorkspace))
+                .filter((tab) => tab.filePath && isSameOrDescendantPath(tab.filePath, sidebarRoot))
                 .map((tab) => ({
                   path: tab.filePath as string,
                   dirty: tab.dirty,
@@ -1665,7 +1687,7 @@ export default function App() {
               }}
               onOpenWorkspace={() => void handleOpenWorkspace()}
               onRefreshWorkspace={() => void refreshWorkspaceTree()}
-              onSelectFile={(p) => void openFileByPath(p)}
+              onSelectFile={(p) => void openFileByPath(p, { updateSidebarRoot: false })}
               onSelectSearchResult={(result, query) => void handleSelectWorkspaceSearchResult(result, query)}
               onSearchWorkspaceContent={handleSearchWorkspaceContent}
               onCreateFile={(dir) => void handleCreateFile(dir)}

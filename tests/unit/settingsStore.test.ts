@@ -65,7 +65,7 @@ describe('settingsStore editor content width', () => {
 });
 
 
-describe('settingsStore workspace root from document', () => {
+describe('settingsStore sidebar root', () => {
   beforeEach(() => {
     useSettingsStore.setState({
       ...DEFAULT_SETTINGS,
@@ -74,24 +74,37 @@ describe('settingsStore workspace root from document', () => {
     });
   });
 
-  it('adopts the parent directory of the first opened document', () => {
-    useSettingsStore.getState().setWorkspaceRootFromDocument('D:\\notes\\projects\\guide.md');
-    expect(useSettingsStore.getState().lastWorkspace).toBe('D:\\notes\\projects');
+  it('adopts the parent directory of an opened document', () => {
+    useSettingsStore.getState().setSidebarRootFromDocument('D:\\notes\\projects\\guide.md');
+    expect(useSettingsStore.getState().sidebarRoot).toBe('D:\\notes\\projects');
   });
 
   it('supports forward-slash paths', () => {
-    useSettingsStore.getState().setWorkspaceRootFromDocument('D:/notes/guide.md');
-    expect(useSettingsStore.getState().lastWorkspace).toBe('D:/notes');
+    useSettingsStore.getState().setSidebarRootFromDocument('D:/notes/guide.md');
+    expect(useSettingsStore.getState().sidebarRoot).toBe('D:/notes');
   });
 
-  it('keeps the root fixed after it has been set', () => {
-    useSettingsStore.getState().setWorkspaceRootFromDocument('D:\\notes\\a.md');
-    useSettingsStore.getState().setWorkspaceRootFromDocument('E:\\other\\b.md');
-    expect(useSettingsStore.getState().lastWorkspace).toBe('D:\\notes');
+  it('re-anchors when a document from another directory is opened', () => {
+    useSettingsStore.getState().setSidebarRootFromDocument('D:\\notes\\a.md');
+    useSettingsStore.getState().setSidebarRootFromDocument('E:\\other\\b.md');
+    expect(useSettingsStore.getState().sidebarRoot).toBe('E:\\other');
+  });
+
+  it('does not touch the explicit workspace when a document is opened', () => {
+    useSettingsStore.setState({ lastWorkspace: 'D:\\workspace' });
+    useSettingsStore.getState().setSidebarRootFromDocument('E:\\other\\b.md');
+    expect(useSettingsStore.getState().lastWorkspace).toBe('D:\\workspace');
+    expect(useSettingsStore.getState().sidebarRoot).toBe('E:\\other');
   });
 
   it('ignores paths without a parent directory', () => {
-    useSettingsStore.getState().setWorkspaceRootFromDocument('guide.md');
+    useSettingsStore.getState().setSidebarRootFromDocument('guide.md');
+    expect(useSettingsStore.getState().sidebarRoot).toBe('');
+  });
+
+  it('sets the sidebar root explicitly for a workspace switch', () => {
+    useSettingsStore.getState().setSidebarRoot('D:\\workspace');
+    expect(useSettingsStore.getState().sidebarRoot).toBe('D:\\workspace');
     expect(useSettingsStore.getState().lastWorkspace).toBe('');
   });
 });

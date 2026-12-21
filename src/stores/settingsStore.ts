@@ -16,7 +16,8 @@ interface SettingsStore extends AppSettings {
   resizeOutlineBy: (delta: number) => void;
   setEditorMaxWidth: (width: number) => void;
   setLastWorkspace: (path: string) => void;
-  setWorkspaceRootFromDocument: (filePath: string) => void;
+  setSidebarRoot: (path: string) => void;
+  setSidebarRootFromDocument: (filePath: string) => void;
   addRecentFile: (path: string) => void;
   clearRecentFiles: () => void;
   setOpenFiles: (paths: string[], activePath: string | null) => void;
@@ -38,6 +39,7 @@ function buildPayload(s: SettingsStore): AppSettings {
     autoSaveDelay: s.autoSaveDelay,
     defaultFontSize: s.defaultFontSize,
     lastWorkspace: s.lastWorkspace,
+    sidebarRoot: s.sidebarRoot,
     recentFiles: s.recentFiles,
     openFiles: s.openFiles,
     activeFilePath: s.activeFilePath,
@@ -145,15 +147,19 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     scheduleSave(get);
   },
 
-  setWorkspaceRootFromDocument: (filePath) => {
-    // Keep the sidebar root stable: only adopt the document's parent directory
-    // when no workspace root has been chosen yet. Switching tabs or opening
-    // later documents must not move the sidebar away from the first directory.
-    if (get().lastWorkspace) return;
+  setSidebarRoot: (sidebarRoot) => {
+    set({ sidebarRoot });
+    scheduleSave(get);
+  },
+
+  setSidebarRootFromDocument: (filePath) => {
+    // Opening a document moves the sidebar to that document's parent directory.
+    // The explicit workspace (lastWorkspace) is deliberately left untouched so
+    // rebase and asset paths stay tied to the folder chosen via "Open Folder".
     const separator = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
     const parent = separator > 0 ? filePath.slice(0, separator) : '';
-    if (!parent) return;
-    set({ lastWorkspace: parent });
+    if (!parent || parent === get().sidebarRoot) return;
+    set({ sidebarRoot: parent });
     scheduleSave(get);
   },
 

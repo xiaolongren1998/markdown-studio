@@ -77,6 +77,20 @@ export function SidebarPanel({
   const searchRequestRef = useRef(0);
   const nameSearchInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Opening a document from another directory invalidates content/image
+  // results. Fall back to the file-name view so stale results from the old
+  // root are never shown as if they belonged to the new one.
+  const previousRootRef = useRef(workspacePath);
+  useEffect(() => {
+    if (previousRootRef.current === workspacePath) return;
+    previousRootRef.current = workspacePath;
+    setSearchMode('name');
+    setSearchQuery('');
+    setContentSearchResult(null);
+    setContentSearchError(null);
+    setExpandedDirs({});
+  }, [workspacePath]);
+
   const fileTreeSearch = useMemo(
     () => searchFileTree(tree, searchMode === 'name' ? searchQuery : ''),
     [tree, searchMode, searchQuery],
