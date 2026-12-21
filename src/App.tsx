@@ -691,6 +691,8 @@ export default function App() {
 
   // Restore the previous file-backed tab session only after crash recovery has
   // completed. Unsaved documents remain the responsibility of recovery snapshots.
+  // A file association launch supplies the requested document as a command-line
+  // argument; that document always takes priority over the restored active tab.
   useEffect(() => {
     if (!hydrated || !startupRecoveryComplete || sessionRestoreStartedRef.current) return;
     sessionRestoreStartedRef.current = true;
@@ -712,18 +714,44 @@ export default function App() {
         if (!opened) unavailable.push(path);
       }
 
+      const launchPaths = await fileService.getLaunchFilePaths();
+      const launchFailures: string[] = [];
+      let launchTabId: string | null = null;
+      for (const requestedPath of launchPaths) {
+        const normalize = (value: string) => value.replace(/\\/g, '/').toLowerCase();
+        const alreadyOpen = useDocumentStore.getState().tabs.find(
+          (tab) => tab.filePath && normalize(tab.filePath) === normalize(requestedPath),
+        );
+        const opened = await openFileByPath(alreadyOpen?.filePath ?? requestedPath);
+        if (!opened) {
+          launchFailures.push(requestedPath);
+          continue;
+        }
+        launchTabId = useDocumentStore.getState().activeTabId;
+      }
+
       const state = useDocumentStore.getState();
-      const activeTab = activeFilePath
+      const restoredActiveTab = activeFilePath
         ? state.tabs.find((tab) => tab.filePath?.toLowerCase() === activeFilePath.toLowerCase())
         : state.tabs.find((tab) => tab.id === previousActiveTabId);
+      const activeTab = launchTabId
+        ? state.tabs.find((tab) => tab.id === launchTabId)
+        : restoredActiveTab;
       if (activeTab) {
         state.switchTab(activeTab.id);
       }
 
+      const messages: string[] = [];
       if (unavailable.length > 0) {
-        setLastError(
+        messages.push(
           `有 ${unavailable.length} 个上次打开的文档无法恢复，可能已移动或删除。它们仍保留在“最近打开”记录中。`,
         );
+      }
+      if (launchFailures.length > 0) {
+        messages.push(`无法打开传入的文档：${launchFailures.join('、')}`);
+      }
+      if (messages.length > 0) {
+        setLastError(messages.join(' '));
       }
       setSessionRestoreComplete(true);
     })().catch((error) => {
