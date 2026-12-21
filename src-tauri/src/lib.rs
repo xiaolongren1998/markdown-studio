@@ -16,9 +16,11 @@ use recovery_commands::{
     append_app_log, delete_recovery_snapshot, list_recovery_snapshots, save_recovery_snapshot,
 };
 use settings::{load_settings, load_settings_from_disk, save_settings};
+use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 use tauri::{Manager, PhysicalPosition, PhysicalSize, Position, Size};
@@ -67,6 +69,44 @@ pub(crate) fn replace_file(temp_path: &Path, target_path: &Path) -> Result<(), S
 pub(crate) fn replace_file(temp_path: &Path, target_path: &Path) -> Result<(), String> {
     fs::rename(temp_path, target_path).map_err(|error| error.to_string())
 }
+const LAUNCH_FILE_EXTENSIONS: [&str; 4] = ["md", "markdown", "mdown", "txt"];
+
+/// Pick the Markdown documents out of a process argument list. Windows file
+/// associations ("Open with...") launch the app as `app.exe "<path>"`, so the
+/// requested document arrives as a plain positional argument.
+fn filter_launch_paths<I, S>(args: I) -> Vec<String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    let mut seen = HashSet::new();
+    args.into_iter()
+        .filter_map(|arg| {
+            let path = PathBuf::from(arg.as_ref());
+            let raw = path.to_string_lossy();
+            // Ignore Tauri / WebView runtime flags and other switches.
+            if raw.starts_with('-') {
+                return None;
+            }
+            let extension = path.extension()?.to_string_lossy().to_lowercase();
+            if !LAUNCH_FILE_EXTENSIONS.contains(&extension.as_str()) || !path.is_file() {
+                return None;
+            }
+            // Windows paths are case-insensitive and accept both separators.
+            let normalized = raw.replace('/', "\\").to_lowercase();
+            if !seen.insert(normalized) {
+                return None;
+            }
+            Some(raw.into_owned())
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn get_launch_file_paths() -> Vec<String> {
+    filter_launch_paths(std::env::args_os().skip(1))
+}
+
 #[tauri::command]
 fn read_markdown_file(path: String) -> Result<String, String> {
     let file_path = Path::new(&path);
@@ -168,6 +208,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             read_markdown_file,
             write_markdown_file,
+            get_launch_file_paths,
             load_settings,
             save_settings,
             list_workspace_tree,
@@ -292,5 +333,63 @@ mod file_write_tests {
                 .all(|entry| !entry.file_name().to_string_lossy().ends_with(".ms.tmp"))
         );
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod launch_path_tests {
+    use super::filter_launch_paths;
+    use std::ffi::OsString;
+    use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEST_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+    fn test_dir() -> std::path::PathBuf {
+        let sequence = TEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "markdown-studio-launch-test-{}-{}",
+            std::process::id(),
+            sequence
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn picks_requested_documents_and_ignores_flags_and_missing_files() {
+        let dir = test_dir();
+        let target = dir.join("notes.md");
+        let other = dir.join("readme.MARKDOWN");
+        let image = dir.join("picture.png");
+        fs::write(&target, "# notes").unwrap();
+        fs::write(&other, "readme").unwrap();
+        fs::write(&image, "not markdown").unwrap();
+        let missing = dir.join("missing.md");
+
+        let args: Vec<OsString> = vec![
+            OsString::from("--some-runtime-flag"),
+            target.as_os_str().to_os_string(),
+            missing.as_os_str().to_os_string(),
+            image.as_os_str().to_os_string(),
+            other.as_os_str().to_os_string(),
+            target.as_os_str().to_os_string(),
+        ];
+        let result = filter_launch_paths(args.iter());
+
+        assert_eq!(
+            result,
+            vec![
+                target.to_string_lossy().into_owned(),
+                other.to_string_lossy().into_owned(),
+            ]
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn returns_empty_without_a_requested_document() {
+        assert!(filter_launch_paths(Vec::<&str>::new()).is_empty());
+        assert!(filter_launch_paths(["--flag", "--other"]).is_empty());
     }
 }

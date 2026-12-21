@@ -99,6 +99,22 @@ export const fileService = {
     return selected;
   },
 
+  /**
+   * Documents requested by the OS when the app was launched through a file
+   * association ("Open with..." or double-clicking a Markdown file). The path
+   * arrives as a process argument, so it must be read explicitly.
+   */
+  async getLaunchFilePaths(): Promise<string[]> {
+    if (!isTauriRuntime()) {
+      return [];
+    }
+    try {
+      return await invoke<string[]>('get_launch_file_paths');
+    } catch {
+      return [];
+    }
+  },
+
   async readMarkdownFile(filePath: string): Promise<string> {
     return invoke<string>('read_markdown_file', { path: filePath });
   },
