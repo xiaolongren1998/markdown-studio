@@ -8,6 +8,7 @@ import { findMatchIndexOnLine } from './features/search/workspaceSearchNavigatio
 import { isFileMonitorSnapshotCurrent, shouldFlagExternalModification } from './features/file-monitor/fileMonitor';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import { WysiwygEditor, type EditorHandle } from './features/editor/WysiwygEditor';
 import { SourceEditor } from './features/source-editor/SourceEditor';
 import { MenuBar } from './components/menu-bar/MenuBar';
@@ -23,6 +24,8 @@ import { ExportDialog } from './components/dialogs/ExportDialog';
 import { MermaidPreviewModal } from './components/preview/MermaidPreviewModal';
 import { markdownAdapter } from './core/markdown/adapter';
 import { analyzeMarkdown, type OutlineItem } from './core/markdown/outline';
+import { findOutlineItemByAnchor } from './core/markdown/headingAnchor';
+import { hasFileExtension, resolveDocumentLink } from './services/link-service/documentLink';
 import { createFindMatchCounter, findMatches, replaceAllMatchesFromRanges, replaceSingleMatch } from './core/markdown/search';
 import { fileService, type FileMetadata, type FileTreeNode, type WorkspaceContentMatch } from './services/file-service/fileService';
 import { imageService, type WorkspaceMarkdownUpdate } from './services/image-service/imageService';
@@ -208,6 +211,11 @@ export default function App() {
     lineNumber: number;
     readyRevision: number;
     requiresReadySignal: boolean;
+  } | null>(null);
+  const [pendingLinkAnchor, setPendingLinkAnchor] = useState<{
+    tabId: string;
+    anchor: string;
+    readyRevision: number;
   } | null>(null);
 
   const previousFindTabIdRef = useRef(activeTab.id);
@@ -676,6 +684,20 @@ export default function App() {
     pendingWorkspaceNavigation,
   ]);
 
+  // A relative link may point at another document with a heading anchor.
+  // Wait until the target tab's editor is ready before scrolling to it.
+  useEffect(() => {
+    const pending = pendingLinkAnchor;
+    if (!pending) return;
+    if (pending.tabId !== activeTab.id) return;
+    if (editorReadyRevision <= pending.readyRevision) return;
+    const item = findOutlineItemByAnchor(outlineItems, pending.anchor);
+    if (item && editorRef.current) {
+      editorRef.current.scrollToHeading?.(item.line, item.text);
+    }
+    setPendingLinkAnchor(null);
+  }, [activeTab.id, editorReadyRevision, outlineItems, pendingLinkAnchor]);
+
   const openFileByPath = useCallback(
     async (
       targetPath: string,
@@ -701,6 +723,57 @@ export default function App() {
       }
     },
     [addRecentFile, openOrActivateFile, setLastError, setWarnings, setSidebarRootFromDocument],
+  );
+
+  const handleOpenLink = useCallback(
+    async (href: string) => {
+      const resolved = resolveDocumentLink(href, activeTab.filePath);
+      if (resolved.kind === 'invalid') {
+        setLastError(resolved.reason);
+        return;
+      }
+      if (resolved.kind === 'external') {
+        try {
+          await openUrl(resolved.url);
+        } catch (error) {
+          setLastError(error instanceof Error ? error.message : '打开外部链接失败');
+        }
+        return;
+      }
+
+      let targetPath = resolved.path;
+      let metadata = await fileService.getFileMetadataStrict(targetPath);
+      if (!metadata && !hasFileExtension(targetPath)) {
+        // A bare destination such as `[guide](guide)` conventionally means `guide.md`.
+        const withExtension = `${targetPath}.md`;
+        const extensionMetadata = await fileService.getFileMetadataStrict(withExtension);
+        if (extensionMetadata) {
+          targetPath = withExtension;
+          metadata = extensionMetadata;
+        }
+      }
+      if (!metadata) {
+        setLastError(`链接目标文件不存在：${targetPath}`);
+        return;
+      }
+
+      const previousTabId = activeTab.id;
+      const opened = await openFileByPath(targetPath, { updateSidebarRoot: false });
+      if (!opened || !resolved.anchor) return;
+      const targetTabId = useDocumentStore.getState().activeTabId;
+      if (targetTabId === previousTabId) {
+        // Same tab: the editor is already mounted, so no ready signal is coming.
+        const item = findOutlineItemByAnchor(outlineItems, resolved.anchor);
+        if (item) editorRef.current?.scrollToHeading?.(item.line, item.text);
+        return;
+      }
+      setPendingLinkAnchor({
+        tabId: targetTabId,
+        anchor: resolved.anchor,
+        readyRevision: editorReadyRevision,
+      });
+    },
+    [activeTab.filePath, activeTab.id, editorReadyRevision, openFileByPath, outlineItems, setLastError],
   );
 
   // Restore the previous file-backed tab session only after crash recovery has
@@ -1743,6 +1816,7 @@ export default function App() {
                 onUploadImage={handleUploadWysiwygImage}
                 onImportRemoteImage={handleImportRemoteImage}
                 proxyImageUrl={proxyImageUrl}
+                onOpenLink={(href) => void handleOpenLink(href)}
                 onChange={handleEditorChange}
               />
             )}
@@ -1755,6 +1829,7 @@ export default function App() {
                 theme={resolvedTheme}
                 typewriterMode={typewriterMode}
                 findActive={findOpen}
+                onOpenLink={(href) => void handleOpenLink(href)}
                 onReady={handleEditorReady}
                 onChange={handleEditorChange}
               />
@@ -1770,6 +1845,7 @@ export default function App() {
                     theme={resolvedTheme}
                     typewriterMode={typewriterMode}
                     findActive={findOpen}
+                    onOpenLink={(href) => void handleOpenLink(href)}
                     onReady={handleEditorReady}
                     onChange={handleEditorChange}
                     onScrollProgress={handleSourceScrollProgress}
@@ -1781,6 +1857,7 @@ export default function App() {
                     initialValue={splitPreviewMarkdown}
                     docVersion={activeTab.editorVersion}
                     proxyImageUrl={proxyImageUrl}
+                    onOpenLink={(href) => void handleOpenLink(href)}
                     onScrollProgress={handlePreviewScrollProgress}
                     readOnly
                   />

@@ -45,6 +45,7 @@ interface WysiwygEditorProps {
   onUploadImage?: (file: File) => Promise<string>;
   onImportRemoteImage?: (url: string) => Promise<string>;
   proxyImageUrl?: (url: string) => Promise<string> | string;
+  onOpenLink?: (href: string) => void;
   onChange?: (markdown: string) => void;
   onReady?: () => void;
   onScrollProgress?: (progress: number, anchor?: HeadingScrollAnchor | null) => void;
@@ -73,6 +74,26 @@ function centerActiveCaretInScrollContainer(container: HTMLElement | null): void
   if (Math.abs(targetOffset) > 12) {
     scrollParent.scrollBy({ top: targetOffset, behavior: 'smooth' });
   }
+}
+
+function createDocumentLinkClickPlugin(
+  getOnOpenLink: () => ((href: string) => void) | undefined,
+) {
+  return $prose(() => new Plugin({
+    props: {
+      handleClick: (view, pos, event) => {
+        if (!event.ctrlKey && !event.metaKey) return false;
+        const $pos = view.state.doc.resolve(Math.min(pos, view.state.doc.content.size));
+        const linkMark = [...$pos.marks(), ...($pos.nodeAfter?.marks ?? [])]
+          .find((mark) => mark.type.name === 'link');
+        const href = linkMark?.attrs.href;
+        if (typeof href !== 'string' || !href) return false;
+        event.preventDefault();
+        getOnOpenLink()?.(href);
+        return true;
+      },
+    },
+  }));
 }
 
 const searchHighlightKey = new PluginKey<DecorationSet>('markdownStudioSearchHighlights');
@@ -168,6 +189,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       onUploadImage,
       onImportRemoteImage,
       proxyImageUrl,
+      onOpenLink,
       onChange,
       onReady,
       onScrollProgress,
@@ -188,8 +210,10 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     const onImportRemoteImageRef = useRef(onImportRemoteImage);
     const replayingPasteRef = useRef(false);
     const proxyImageUrlRef = useRef(proxyImageUrl);
+    const onOpenLinkRef = useRef(onOpenLink);
     const typewriterRef = useRef(typewriterMode);
 
+    onOpenLinkRef.current = onOpenLink;
     onChangeRef.current = onChange;
     onReadyRef.current = onReady;
     onScrollProgressRef.current = onScrollProgress;
@@ -419,6 +443,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
 
       crepe.editor.use(htmlBreakPlugin);
       crepe.editor.use(searchHighlightPlugin);
+      crepe.editor.use(createDocumentLinkClickPlugin(() => onOpenLinkRef.current));
 
       // Browser context-menu image copies often provide an HTML fragment plus
       // an image file in ClipboardData.files. Enable Milkdown's HTML-file
