@@ -16,6 +16,7 @@ interface SettingsStore extends AppSettings {
   resizeOutlineBy: (delta: number) => void;
   setEditorMaxWidth: (width: number) => void;
   setLastWorkspace: (path: string) => void;
+  setWorkspaceRootFromDocument: (filePath: string) => void;
   addRecentFile: (path: string) => void;
   clearRecentFiles: () => void;
   setOpenFiles: (paths: string[], activePath: string | null) => void;
@@ -141,6 +142,18 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 
   setLastWorkspace: (lastWorkspace) => {
     set({ lastWorkspace });
+    scheduleSave(get);
+  },
+
+  setWorkspaceRootFromDocument: (filePath) => {
+    // Keep the sidebar root stable: only adopt the document's parent directory
+    // when no workspace root has been chosen yet. Switching tabs or opening
+    // later documents must not move the sidebar away from the first directory.
+    if (get().lastWorkspace) return;
+    const separator = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
+    const parent = separator > 0 ? filePath.slice(0, separator) : '';
+    if (!parent) return;
+    set({ lastWorkspace: parent });
     scheduleSave(get);
   },
 

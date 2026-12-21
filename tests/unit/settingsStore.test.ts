@@ -65,6 +65,38 @@ describe('settingsStore editor content width', () => {
 });
 
 
+describe('settingsStore workspace root from document', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({
+      ...DEFAULT_SETTINGS,
+      hydrated: false,
+      resolvedTheme: 'light',
+    });
+  });
+
+  it('adopts the parent directory of the first opened document', () => {
+    useSettingsStore.getState().setWorkspaceRootFromDocument('D:\\notes\\projects\\guide.md');
+    expect(useSettingsStore.getState().lastWorkspace).toBe('D:\\notes\\projects');
+  });
+
+  it('supports forward-slash paths', () => {
+    useSettingsStore.getState().setWorkspaceRootFromDocument('D:/notes/guide.md');
+    expect(useSettingsStore.getState().lastWorkspace).toBe('D:/notes');
+  });
+
+  it('keeps the root fixed after it has been set', () => {
+    useSettingsStore.getState().setWorkspaceRootFromDocument('D:\\notes\\a.md');
+    useSettingsStore.getState().setWorkspaceRootFromDocument('E:\\other\\b.md');
+    expect(useSettingsStore.getState().lastWorkspace).toBe('D:\\notes');
+  });
+
+  it('ignores paths without a parent directory', () => {
+    useSettingsStore.getState().setWorkspaceRootFromDocument('guide.md');
+    expect(useSettingsStore.getState().lastWorkspace).toBe('');
+  });
+});
+
+
 describe('settingsStore document session', () => {
   beforeEach(() => {
     useSettingsStore.setState({
