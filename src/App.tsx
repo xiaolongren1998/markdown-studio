@@ -179,6 +179,7 @@ export default function App() {
     resizeOutlineBy,
     setEditorMaxWidth,
     setLastWorkspace,
+    setWorkspaceRootFromDocument,
     addRecentFile,
     clearRecentFiles,
     setOpenFiles,
@@ -680,6 +681,7 @@ export default function App() {
         const result = await fileService.readMarkdownFileWithMeta(targetPath);
         const validation = markdownAdapter.validate(result.content);
         setWarnings(validation.warnings);
+        setWorkspaceRootFromDocument(result.filePath);
         openOrActivateFile(result.filePath, result.content, result.mtime);
         addRecentFile(result.filePath);
         return true;
@@ -688,7 +690,7 @@ export default function App() {
         return false;
       }
     },
-    [addRecentFile, openOrActivateFile, setLastError, setWarnings],
+    [addRecentFile, openOrActivateFile, setLastError, setWarnings, setWorkspaceRootFromDocument],
   );
 
   // Restore the previous file-backed tab session only after crash recovery has
@@ -832,12 +834,13 @@ export default function App() {
       if (!result) return;
       const validation = markdownAdapter.validate(result.content);
       setWarnings(validation.warnings);
+      setWorkspaceRootFromDocument(result.filePath);
       openOrActivateFile(result.filePath, result.content, result.mtime);
       addRecentFile(result.filePath);
     } catch (error) {
       setLastError(error instanceof Error ? error.message : '打开文件失败');
     }
-  }, [addRecentFile, openOrActivateFile, setLastError, setWarnings]);
+  }, [addRecentFile, openOrActivateFile, setLastError, setWarnings, setWorkspaceRootFromDocument]);
 
   const handleOpenWorkspace = useCallback(async () => {
     try {
