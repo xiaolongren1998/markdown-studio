@@ -34,6 +34,8 @@ pub struct AppSettings {
     pub show_outline: bool,
     pub sidebar_width: u32,
     pub outline_width: u32,
+    #[serde(default)]
+    pub editor_max_width: u32,
     pub auto_save: bool,
     pub auto_save_delay: u32,
     pub default_font_size: u32,
@@ -57,6 +59,7 @@ impl Default for AppSettings {
             show_outline: true,
             sidebar_width: 240,
             outline_width: 220,
+            editor_max_width: 0,
             auto_save: true,
             auto_save_delay: 1500,
             default_font_size: 16,
@@ -143,6 +146,7 @@ mod tests {
         assert!(settings.open_files.is_empty());
         assert!(settings.active_file_path.is_none());
         assert_eq!(settings.last_workspace, "D:/notes");
+        assert_eq!(settings.editor_max_width, 0);
     }
 
     #[test]

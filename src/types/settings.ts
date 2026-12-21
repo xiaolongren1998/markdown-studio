@@ -15,6 +15,7 @@ export interface AppSettings {
   showOutline: boolean;
   sidebarWidth: number;
   outlineWidth: number;
+  editorMaxWidth: number;
   autoSave: boolean;
   autoSaveDelay: number;
   defaultFontSize: number;
@@ -32,6 +33,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showOutline: true,
   sidebarWidth: 240,
   outlineWidth: 220,
+  editorMaxWidth: 0,
   autoSave: true,
   autoSaveDelay: 1500,
   defaultFontSize: 16,

@@ -14,6 +14,7 @@ interface SettingsStore extends AppSettings {
   setOutlineWidth: (width: number) => void;
   resizeSidebarBy: (delta: number) => void;
   resizeOutlineBy: (delta: number) => void;
+  setEditorMaxWidth: (width: number) => void;
   setLastWorkspace: (path: string) => void;
   addRecentFile: (path: string) => void;
   clearRecentFiles: () => void;
@@ -31,6 +32,7 @@ function buildPayload(s: SettingsStore): AppSettings {
     showOutline: s.showOutline,
     sidebarWidth: s.sidebarWidth,
     outlineWidth: s.outlineWidth,
+    editorMaxWidth: s.editorMaxWidth,
     autoSave: s.autoSave,
     autoSaveDelay: s.autoSaveDelay,
     defaultFontSize: s.defaultFontSize,
@@ -128,6 +130,12 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     set((state) => ({
       outlineWidth: Math.max(180, Math.min(380, Math.round(state.outlineWidth + delta))),
     }));
+    scheduleSave(get);
+  },
+
+  setEditorMaxWidth: (width) => {
+    const clamped = width <= 0 ? 0 : Math.max(640, Math.min(2400, Math.round(width)));
+    set({ editorMaxWidth: clamped });
     scheduleSave(get);
   },
 

@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { isImeComposition } from './utils/keyboard';
 import { createSplitPreviewSyncScheduler } from './features/editor/splitPreviewSync';
 import { createBidirectionalScrollSync } from './features/editor/bidirectionalScrollSync';
@@ -163,6 +163,7 @@ export default function App() {
     showOutline,
     sidebarWidth,
     outlineWidth,
+    editorMaxWidth,
     lastWorkspace,
     recentFiles,
     openFiles,
@@ -176,6 +177,7 @@ export default function App() {
     toggleOutline,
     resizeSidebarBy,
     resizeOutlineBy,
+    setEditorMaxWidth,
     setLastWorkspace,
     addRecentFile,
     clearRecentFiles,
@@ -1516,8 +1518,13 @@ export default function App() {
     toggleSidebar,
   ]);
 
+  const editorContentMaxWidth = editorMaxWidth > 0 ? `${editorMaxWidth}px` : 'none';
+
   return (
-    <div className={`app-shell ${focusMode ? 'focus-mode' : ''}`}>
+    <div
+      className={`app-shell ${focusMode ? 'focus-mode' : ''}`}
+      style={{ '--editor-content-max-width': editorContentMaxWidth } as CSSProperties}
+    >
       {focusMode && (
         <button
           type="button"
@@ -1536,6 +1543,7 @@ export default function App() {
             theme={theme}
             showSidebar={showSidebar}
             showOutline={showOutline}
+            editorMaxWidth={editorMaxWidth}
             focusMode={focusMode}
             typewriterMode={typewriterMode}
             recentFiles={recentFiles}
@@ -1557,6 +1565,7 @@ export default function App() {
             onSwitchMode={(m) => void handleSwitchMode(m)}
             onToggleSidebar={toggleSidebar}
             onToggleOutline={toggleOutline}
+            onSetEditorMaxWidth={setEditorMaxWidth}
             onToggleFocusMode={() => setFocusMode((v) => !v)}
             onToggleTypewriterMode={() => setTypewriterMode((v) => !v)}
             onSetTheme={setTheme}

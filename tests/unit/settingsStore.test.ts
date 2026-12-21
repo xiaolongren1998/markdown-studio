@@ -39,6 +39,32 @@ describe('settingsStore panel resizing', () => {
 });
 
 
+describe('settingsStore editor content width', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({
+      ...DEFAULT_SETTINGS,
+      hydrated: false,
+      resolvedTheme: 'light',
+    });
+  });
+
+  it('keeps adaptive width as 0 and clamps explicit widths to [640, 2400]', () => {
+    const store = useSettingsStore.getState();
+    store.setEditorMaxWidth(1200);
+    expect(useSettingsStore.getState().editorMaxWidth).toBe(1200);
+
+    store.setEditorMaxWidth(100);
+    expect(useSettingsStore.getState().editorMaxWidth).toBe(640);
+
+    store.setEditorMaxWidth(5000);
+    expect(useSettingsStore.getState().editorMaxWidth).toBe(2400);
+
+    store.setEditorMaxWidth(0);
+    expect(useSettingsStore.getState().editorMaxWidth).toBe(0);
+  });
+});
+
+
 describe('settingsStore document session', () => {
   beforeEach(() => {
     useSettingsStore.setState({

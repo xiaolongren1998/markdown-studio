@@ -7,6 +7,7 @@ interface MenuBarProps {
   theme: ThemeMode;
   showSidebar: boolean;
   showOutline: boolean;
+  editorMaxWidth: number;
   focusMode: boolean;
   typewriterMode: boolean;
   recentFiles: string[];
@@ -28,6 +29,7 @@ interface MenuBarProps {
   onSwitchMode: (mode: EditorMode) => void;
   onToggleSidebar: () => void;
   onToggleOutline: () => void;
+  onSetEditorMaxWidth: (width: number) => void;
   onToggleFocusMode: () => void;
   onToggleTypewriterMode: () => void;
   onSetTheme: (theme: ThemeMode) => void;
@@ -41,6 +43,7 @@ export function MenuBar({
   theme,
   showSidebar,
   showOutline,
+  editorMaxWidth,
   focusMode,
   typewriterMode,
   recentFiles,
@@ -62,6 +65,7 @@ export function MenuBar({
   onSwitchMode,
   onToggleSidebar,
   onToggleOutline,
+  onSetEditorMaxWidth,
   onToggleFocusMode,
   onToggleTypewriterMode,
   onSetTheme,
@@ -253,6 +257,23 @@ export function MenuBar({
             </button>
             <button type="button" onClick={() => runAndClose(onOpenMermaidPreview)}>
               <span>Mermaid 图表预览</span>
+              <kbd />
+            </button>
+            <div className="menu-divider" />
+            <button type="button" onClick={() => runAndClose(() => onSetEditorMaxWidth(0))}>
+              <span>{editorMaxWidth === 0 ? '✓ ' : ''}正文宽度：自适应铺满</span>
+              <kbd />
+            </button>
+            <button type="button" onClick={() => runAndClose(() => onSetEditorMaxWidth(900))}>
+              <span>{editorMaxWidth === 900 ? '✓ ' : ''}正文宽度：紧凑 (900px)</span>
+              <kbd />
+            </button>
+            <button type="button" onClick={() => runAndClose(() => onSetEditorMaxWidth(1200))}>
+              <span>{editorMaxWidth === 1200 ? '✓ ' : ''}正文宽度：标准 (1200px)</span>
+              <kbd />
+            </button>
+            <button type="button" onClick={() => runAndClose(() => onSetEditorMaxWidth(1600))}>
+              <span>{editorMaxWidth === 1600 ? '✓ ' : ''}正文宽度：宽松 (1600px)</span>
               <kbd />
             </button>
             <div className="menu-divider" />
