@@ -6,7 +6,7 @@ Markdown Studio 把「直接写源码」和「像写文档一样所见即所得�
 
 ## 开发状态
 
-- 当前版本 `0.1.1` **预览版**，已提供 Windows x64 安装包（[下载页](site/download.html)）；稳定版尚未发布。
+- 当前版本 `0.1.0` **预览版**，已提供 Windows x64 安装包（[下载页](https://xiaolongren1998.github.io/markdown-studio/download.html)）；稳定版尚未发布。
 - 仓库包含应用源码、测试与必要的工程配置，可直接本地构建与参与开发。
 - 面板文案与交互以中文为主，当前打包脚本面向 Windows（`x86_64-pc-windows-msvc`，NSIS / MSI），桌面层使用 Tauri 2。
 
@@ -53,6 +53,8 @@ Markdown Studio 把「直接写源码」和「像写文档一样所见即所得�
 ### 界面
 
 浅色 / 深色 / 跟随系统三档主题，菜单栏、工具栏、侧栏、大纲面板、状态栏与快捷键对话框，以及 Markdown 语法兼容性 fixtures 与 Vitest 测试套件。
+
+正文最大宽度可在「视图」菜单切换（自适应铺满 / 紧凑 900px / 标准 1200px / 宽松 1600px），可视化与源码模式共用同一设置；可视化模式下的表格宽度随正文区域自适应，长内容自动换行。
 
 ## 快捷键
 
@@ -118,8 +120,8 @@ Markdown 兼容性由 `tests/fixtures/` 与测试套件覆盖；Front Matter、�
 
 ## 文档
 
-- [安装与使用指南](site/guide.html)：环境准备、日常操作与常见问题
-- [功能展示](site/features.html)、[下载与运行](site/download.html)、[更新记录](site/changelog.html)
+- [安装与使用指南](https://xiaolongren1998.github.io/markdown-studio/guide.html)：环境准备、日常操作与常见问题
+- [功能展示](https://xiaolongren1998.github.io/markdown-studio/features.html)、[下载与运行](https://xiaolongren1998.github.io/markdown-studio/download.html)、[更新记录](https://xiaolongren1998.github.io/markdown-studio/changelog.html)
 - [贡献指南](CONTRIBUTING.md)、[安全政策](SECURITY.md)、[变更日志](CHANGELOG.md)
 
 ## 许可证

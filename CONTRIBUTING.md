@@ -4,7 +4,7 @@
 
 ## 开始之前
 
-先阅读 [README](README.md) 与 [安装与使用指南](site/guide.html)，准备好 Node.js（建议 18+）、pnpm、Rust 工具链，以及 Tauri 2 所需的系统依赖（Windows 上为 WebView2 与 MSVC 构建工具）。
+先阅读 [README](README.md) 与 [安装与使用指南](https://xiaolongren1998.github.io/markdown-studio/guide.html)，准备好 Node.js（建议 18+）、pnpm、Rust 工具链，以及 Tauri 2 所需的系统依赖（Windows 上为 WebView2 与 MSVC 构建工具）。
 
 ```bash
 git clone https://github.com/xiaolongren1998/markdown-studio.git
