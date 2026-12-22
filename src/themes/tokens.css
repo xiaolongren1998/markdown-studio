@@ -11,6 +11,8 @@
   --accent-contrast: #ffffff;
   --warning-bg: #fffbeb;
   --warning-text: #92400e;
+  --success-bg: #ecfdf5;
+  --success-text: #047857;
   --error-bg: #fef2f2;
   --error-text: #b91c1c;
   --code-bg: #f3f4f6;
@@ -28,6 +30,8 @@
   --accent-contrast: #111318;
   --warning-bg: #2a2211;
   --warning-text: #fbbf24;
+  --success-bg: #102a22;
+  --success-text: #34d399;
   --error-bg: #2c1618;
   --error-text: #f87171;
   --code-bg: #1e222b;

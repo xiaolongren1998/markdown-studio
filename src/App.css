@@ -451,6 +451,27 @@ body,
   min-height: 100%;
 }
 
+.wysiwyg-editor-host .copy-button {
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.wysiwyg-editor-host .copy-button[data-copy-state='copied'] {
+  color: var(--success-text);
+  border-color: var(--success-text);
+  background-color: var(--success-bg);
+}
+
+.wysiwyg-editor-host .copy-button[data-copy-state='failed'] {
+  color: var(--error-text);
+  border-color: var(--error-text);
+  background-color: var(--error-bg);
+}
+
+.wysiwyg-editor-host .copy-button .copy-feedback-icon {
+  margin-right: 4px;
+  font-weight: 700;
+}
+
 .source-editor-host {
   width: 100%;
   max-width: var(--editor-content-max-width, none);

@@ -14,6 +14,7 @@ import { getHeadingScrollAnchor, getScrollTopForHeadingAnchor, type HeadingScrol
 import { collectWysiwygMatches } from './wysiwygSearch';
 import { getProseMirrorDocumentDiff } from './proseMirrorDocumentDiff';
 import { htmlBreakPlugin } from './htmlBreaks';
+import { createCodeBlockCopyFeedback } from './codeBlockCopyFeedback';
 import '@milkdown/crepe/theme/common/style.css';
 import '@milkdown/crepe/theme/frame.css';
 
@@ -407,6 +408,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       const initialDocument = initialValueRef.current;
       latestMarkdownRef.current = initialDocument;
       outlineHeadingCountRef.current = 0;
+      const copyFeedback = createCodeBlockCopyFeedback({ root });
 
       const crepe = new Crepe({
         root,
@@ -423,6 +425,10 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
         featureConfigs: {
           [Crepe.Feature.Table]: {
             selectCellOnClick: false,
+          },
+          [Crepe.Feature.CodeMirror]: {
+            copyText: '复制',
+            onCopy: () => copyFeedback.onCopy(),
           },
           [Crepe.Feature.ImageBlock]: {
             onUpload: async (file: File) => {
@@ -578,6 +584,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
         if (crepeRef.current === crepe) {
           crepeRef.current = null;
         }
+        copyFeedback.destroy();
         crepe.destroy();
       };
     }, [readOnly, readOnly ? undefined : docVersion]);
