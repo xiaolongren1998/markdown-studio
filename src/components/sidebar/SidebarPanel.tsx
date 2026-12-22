@@ -209,6 +209,10 @@ export function SidebarPanel({
           className={`tree-row ${isActive ? 'active' : ''}`}
           style={{ paddingLeft: `${depth * 14 + 8}px` }}
           title={node.path}
+          data-context-menu={node.isDir ? 'tree-dir' : 'tree-file'}
+          data-node-path={node.path}
+          data-node-name={node.name}
+          data-node-is-dir={node.isDir ? 'true' : 'false'}
           onClick={() => {
             if (node.isDir) {
               toggleDir(node.path);
@@ -428,7 +432,7 @@ export function SidebarPanel({
         </div>
       ) : null}
 
-      <div className="panel-body">
+      <div className="panel-body" data-context-menu={searchMode === 'name' ? 'tree-blank' : undefined}>
         {!workspacePath ? (
           <div className="empty-panel-hint">
             <Folder size={20} strokeWidth={1.5} />

@@ -20,6 +20,10 @@ import { OutlinePanel } from './components/outline/OutlinePanel';
 import { StatusBar } from './components/status-bar/StatusBar';
 import { ResizeHandle } from './components/layout/ResizeHandle';
 import { ShortcutsDialog } from './components/dialogs/ShortcutsDialog';
+import { ContextMenu } from './components/context-menu/ContextMenu';
+import { buildAppContextMenuItems, type ContextMenuTarget, type ContextMenuTargetInfo, type EditCommand } from './components/context-menu/appContextMenu';
+import type { ContextMenuState } from './components/context-menu/contextMenuModel';
+import { copyTextToClipboard } from './utils/clipboard';
 import { ExportDialog } from './components/dialogs/ExportDialog';
 import { MermaidPreviewModal } from './components/preview/MermaidPreviewModal';
 import { markdownAdapter } from './core/markdown/adapter';
@@ -197,6 +201,7 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [exportOpen, setExportOpen] = useState<boolean>(false);
   const [mermaidOpen, setMermaidOpen] = useState<boolean>(false);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [focusMode, setFocusMode] = useState<boolean>(false);
   const [typewriterMode, setTypewriterMode] = useState<boolean>(false);
   const [findOpen, setFindOpen] = useState<boolean>(false);
@@ -1542,6 +1547,168 @@ export default function App() {
     editorRef.current?.redo?.();
   }, []);
 
+  const handleEditCommand = useCallback((command: EditCommand) => {
+    if (command === 'undo' && editorRef.current?.undo) {
+      editorRef.current.undo();
+      return;
+    }
+    if (command === 'redo' && editorRef.current?.redo) {
+      editorRef.current.redo();
+      return;
+    }
+    document.execCommand(command);
+  }, []);
+
+  const handleCloseTabs = useCallback(
+    (shouldClose: (tab: { id: string; dirty: boolean }) => boolean) => {
+      const targets = tabs.filter(shouldClose);
+      if (targets.length === 0) return;
+      const dirtyCount = targets.filter((tab) => tab.dirty).length;
+      if (
+        dirtyCount > 0 &&
+        !window.confirm(`有 ${dirtyCount} 个文档存在未保存修改，确定关闭选中的 ${targets.length} 个标签页吗？`)
+      ) {
+        return;
+      }
+      for (const tab of targets) {
+        void recoveryService.remove(tab.id).catch(() => undefined);
+        closeTab(tab.id);
+      }
+    },
+    [closeTab, tabs],
+  );
+
+  const handleRevealInSidebar = useCallback(
+    (filePath: string) => {
+      const parent = parentDirOf(filePath);
+      if (parent) {
+        setSidebarRoot(parent);
+        void refreshWorkspaceTree(parent);
+      }
+      const matchingTab = tabs.find((tab) => tab.filePath?.toLowerCase() === filePath.toLowerCase());
+      if (matchingTab && matchingTab.id !== activeTabId) {
+        switchTab(matchingTab.id, editorRef.current?.getMarkdown());
+      }
+    },
+    [activeTabId, refreshWorkspaceTree, setSidebarRoot, switchTab, tabs],
+  );
+
+  const handleCopyText = useCallback((text: string) => {
+    void copyTextToClipboard(text).catch(() => setLastError('复制到剪贴板失败'));
+  }, [setLastError]);
+
+  useEffect(() => {
+    const onContextMenu = (event: MouseEvent) => {
+      event.preventDefault();
+      setContextMenu(null);
+
+      const target = event.target instanceof Element ? event.target : null;
+      let host: Element | null = target;
+      let kind: ContextMenuTarget = 'global';
+      while (host) {
+        const declared = host.getAttribute('data-context-menu') as ContextMenuTarget | null;
+        if (declared) {
+          kind = declared;
+          break;
+        }
+        host = host.parentElement;
+      }
+      // Search/find/dialog inputs need clipboard actions rather than the
+      // surrounding panel's menu, while the editor keeps its richer menu.
+      if (
+        target?.closest('input, textarea, [contenteditable="true"]') &&
+        (kind === 'global' || kind === 'tree-blank' || kind === 'tab-blank')
+      ) {
+        kind = 'text-input';
+        host = null;
+      }
+
+      const path = host?.getAttribute('data-node-path') ?? null;
+      const info: ContextMenuTargetInfo = {
+        target: kind,
+        node: path
+          ? {
+              path,
+              name: host?.getAttribute('data-node-name') ?? '',
+              isDir: host?.getAttribute('data-node-is-dir') === 'true',
+            }
+          : undefined,
+        tabId: host?.getAttribute('data-tab-id') ?? undefined,
+        href: target?.closest('a[href]')?.getAttribute('href') ?? null,
+      };
+
+      const items = buildAppContextMenuItems(
+        info,
+        {
+          mode: activeTab.mode,
+          sidebarRoot,
+          activeFilePath: activeTab.filePath,
+          tabs,
+        },
+        {
+          onOpenFile: (filePath) => void openFileByPath(filePath),
+          onOpenFileDialog: () => void handleOpen(),
+          onCreateFile: (dir) => void handleCreateFile(dir),
+          onCreateFolder: (dir) => void handleCreateFolder(dir),
+          onRenameEntry: (node) => void handleRenameEntry(node),
+          onDeleteEntry: (node) => void handleDeleteEntry(node),
+          onRefreshWorkspace: () => void refreshWorkspaceTree(),
+          onOpenWorkspace: () => void handleOpenWorkspace(),
+          onRevealInSidebar: handleRevealInSidebar,
+          onCloseTab: handleCloseTab,
+          onCloseOtherTabs: (tabId) => handleCloseTabs((tab) => tab.id !== tabId),
+          onCloseAllTabs: () => handleCloseTabs(() => true),
+          onNewTab: handleNew,
+          onOpenLink: (href) => void handleOpenLink(href),
+          onEditCommand: handleEditCommand,
+          onOpenFind: () => setFindOpen(true),
+          onInsertImage: () => void handleInsertImage(),
+          onSave: () => void handleSave(),
+          onSaveAs: () => void handleSaveAs(),
+          onExport: () => setExportOpen(true),
+          onSwitchMode: (mode) => void handleSwitchMode(mode),
+          onToggleSidebar: toggleSidebar,
+          onToggleOutline: toggleOutline,
+          onToggleFocusMode: () => setFocusMode((v) => !v),
+          onShowShortcuts: () => setShortcutsOpen(true),
+          onCopyText: handleCopyText,
+        },
+      );
+      if (items.length > 0) {
+        setContextMenu({ x: event.clientX, y: event.clientY, items });
+      }
+    };
+
+    window.addEventListener('contextmenu', onContextMenu);
+    return () => window.removeEventListener('contextmenu', onContextMenu);
+  }, [
+    activeTab.filePath,
+    activeTab.mode,
+    handleCloseTab,
+    handleCloseTabs,
+    handleCopyText,
+    handleCreateFile,
+    handleCreateFolder,
+    handleDeleteEntry,
+    handleEditCommand,
+    handleInsertImage,
+    handleNew,
+    handleOpen,
+    handleOpenLink,
+    handleOpenWorkspace,
+    handleRevealInSidebar,
+    handleRenameEntry,
+    handleSave,
+    handleSaveAs,
+    handleSwitchMode,
+    openFileByPath,
+    refreshWorkspaceTree,
+    sidebarRoot,
+    tabs,
+    toggleOutline,
+    toggleSidebar,
+  ]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isImeComposition(event)) return;
@@ -1805,6 +1972,7 @@ export default function App() {
 
           <main
             className={`editor-workspace ${typewriterMode ? 'typewriter-mode' : ''}`}
+            data-context-menu="editor"
             onPaste={(e) => void handleWorkspacePaste(e)}
           >
             {activeTab.mode === 'wysiwyg' && (
@@ -1931,6 +2099,8 @@ export default function App() {
         theme={resolvedTheme}
         onClose={() => setMermaidOpen(false)}
       />
+
+      <ContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} />
     </div>
   );
 }
