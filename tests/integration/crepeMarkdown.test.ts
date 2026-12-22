@@ -400,7 +400,7 @@ describe('Crepe Markdown integration', () => {
   it('preserves YAML Front Matter source while editing a body heading', async () => {
     installBrowserStubs();
     const source = readFileSync(resolve(FIXTURES_DIR, 'frontmatter.md'), 'utf8');
-    const frontMatter = source.slice(0, source.indexOf('\n\n# 正文标题'));
+    const frontMatter = source.slice(0, source.search(/\r?\n\r?\n# 正文标题/));
     const editor = await createEditor(source);
 
     appendToHeading(editor, '正文标题', '（已编辑）');
@@ -575,7 +575,7 @@ describe('Crepe Markdown integration', () => {
   it('preserves untouched complex syntax while editing a heading in the same document', async () => {
     installBrowserStubs();
     const source = readFileSync(resolve(FIXTURES_DIR, 'complex-document.md'), 'utf8');
-    const frontMatter = source.slice(0, source.indexOf('\n\n# Markdown Studio'));
+    const frontMatter = source.slice(0, source.search(/\r?\n\r?\n# Markdown Studio/));
     const htmlBlock = source.match(/<details>[\s\S]*?<\/details>/)?.[0];
     expect(htmlBlock).toBeDefined();
     const editor = await createEditor(source);

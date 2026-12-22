@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { Check, Image, Pencil, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import {
@@ -9,6 +9,9 @@ import {
 } from '../../services/image-service/imageService';
 import { auditMarkdownImageAssets } from '../../features/image-assets/imageAssetAudit';
 import { planMarkdownImageReferenceRename } from '../../features/image-assets/imageAssetRenamePlanner';
+import { appDialog } from '../dialogs/appDialogStore';
+import { InlineEditInput } from '../common/InlineEditInput';
+import { validateEntryName } from '../../features/workspace/entryName';
 
 interface OpenWorkspaceDocument {
   path: string;
@@ -24,19 +27,26 @@ interface WorkspaceImageAssetsPanelProps {
   onDocumentsUpdated: (updates: WorkspaceMarkdownUpdate[]) => Promise<void>;
 }
 
+export interface WorkspaceImageAssetsPanelHandle {
+  startRename: (path: string) => void;
+  deleteAsset: (path: string, fileName: string) => Promise<void>;
+  importImage: () => Promise<void>;
+  refresh: () => Promise<void>;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function WorkspaceImageAssetsPanel({
+export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHandle, WorkspaceImageAssetsPanelProps>(function WorkspaceImageAssetsPanel({
   workspacePath,
   activeMarkdown,
   activeDocumentPath,
   openDocuments,
   onDocumentsUpdated,
-}: WorkspaceImageAssetsPanelProps) {
+}, ref) {
   const [scan, setScan] = useState<WorkspaceImageScanResult | null>(null);
   const [pendingTransactions, setPendingTransactions] = useState<WorkspaceImageRenameRecoveryItem[]>([]);
   const [recovering, setRecovering] = useState(false);
@@ -94,9 +104,11 @@ export function WorkspaceImageAssetsPanel({
 
   const handleRecoverTransactions = async () => {
     if (!workspacePath || recovering || pendingTransactions.length === 0) return;
-    const confirmed = window.confirm(
-      `检测到 ${pendingTransactions.length} 个未完成的图片重命名事务。将根据事务阶段恢复未完成操作或完成已提交事务的清理；若发现文件被外部修改或恢复材料异常，会停止并保留现场。是否继续？`,
-    );
+    const confirmed = await appDialog.confirm({
+      title: '恢复图片重命名事务',
+      message: `检测到 ${pendingTransactions.length} 个未完成的图片重命名事务。将根据事务阶段恢复未完成操作或完成已提交事务的清理；若发现文件被外部修改或恢复材料异常，会停止并保留现场。是否继续？`,
+      confirmLabel: '继续恢复',
+    });
     if (!confirmed) return;
     setRecovering(true);
     setError(null);
@@ -145,9 +157,29 @@ export function WorkspaceImageAssetsPanel({
     }
   };
 
-  const handleRename = async (path: string, fileName: string, referenced: boolean) => {
-    const nextName = window.prompt('请输入新的图片文件名（需要保留扩展名）', fileName);
-    if (nextName === null || !nextName.trim() || nextName.trim() === fileName) return;
+  const startRename = (path: string) => {
+    setRenamingPath(path);
+    setError(null);
+    setRenameMessage(null);
+  };
+
+  const commitRename = async (path: string, fileName: string, referenced: boolean, rawName: string) => {
+    const nextName = rawName.trim();
+    if (!nextName || nextName === fileName) {
+      setRenamingPath(null);
+      return;
+    }
+    const invalid = validateEntryName(nextName);
+    if (invalid) {
+      setError(invalid);
+      setRenamingPath(null);
+      return;
+    }
+    if (!nextName.includes('.')) {
+      setError('请保留图片扩展名（例如 .png）');
+      setRenamingPath(null);
+      return;
+    }
     setRenamingPath(path);
     setError(null);
     setRenameMessage(null);
@@ -192,9 +224,11 @@ export function WorkspaceImageAssetsPanel({
 
         const preflight = await imageService.preflightWorkspaceImageRename(workspacePath, path, nextName.trim(), updates);
         const preview = affected.map((item) => `• ${item.path}（${item.count} 处引用）`).join('\n');
-        const confirmed = window.confirm(
-          `即将重命名已引用图片：\n${fileName} → ${nextName.trim()}\n\n将更新 ${preflight.changedDocumentCount} 个文档，共 ${totalEdits} 处引用：\n${preview}\n\n系统会先准备备份和恢复日志，再执行可回滚提交。期间请勿关闭应用或修改这些文件。是否继续？`,
-        );
+        const confirmed = await appDialog.confirm({
+          title: '重命名已引用图片',
+          message: `即将重命名已引用图片：\n${fileName} → ${nextName.trim()}\n\n将更新 ${preflight.changedDocumentCount} 个文档，共 ${totalEdits} 处引用：\n${preview}\n\n系统会先准备备份和恢复日志，再执行可回滚提交。期间请勿关闭应用或修改这些文件。是否继续？`,
+          confirmLabel: '继续重命名',
+        });
         if (!confirmed) return;
 
         const result = await imageService.executeWorkspaceImageRename(workspacePath, path, nextName.trim(), updates);
@@ -215,7 +249,13 @@ export function WorkspaceImageAssetsPanel({
   };
 
   const handleDelete = async (path: string, fileName: string) => {
-    if (!window.confirm(`确定删除未检测到引用的图片“${fileName}”吗？此操作不可撤销。`)) return;
+    const confirmed = await appDialog.confirm({
+      title: '删除图片资源',
+      message: `确定删除未检测到引用的图片“${fileName}”吗？此操作不可撤销。`,
+      confirmLabel: '删除',
+      danger: true,
+    });
+    if (!confirmed) return;
     setDeletingPath(path);
     setError(null);
     try {
@@ -228,8 +268,15 @@ export function WorkspaceImageAssetsPanel({
     }
   };
 
+  useImperativeHandle(ref, () => ({
+    startRename,
+    deleteAsset: handleDelete,
+    importImage: handleImport,
+    refresh,
+  }));
+
   return (
-    <section className="workspace-image-assets" aria-label="图片资源管理">
+    <section className="workspace-image-assets" aria-label="图片资源管理" data-context-menu="image-panel">
       <div className="image-assets-toolbar">
         <div className="image-assets-count">
           {scan ? `共 ${scan.assets.length} 张图片` : '图片资源'}
@@ -312,10 +359,27 @@ export function WorkspaceImageAssetsPanel({
           ) : (
             <div className="image-assets-list">
               {visibleAssets.map((asset) => (
-                <article className="image-asset-item" key={asset.path}>
+                <article
+                  className="image-asset-item"
+                  key={asset.path}
+                  data-context-menu="image-asset"
+                  data-asset-path={asset.path}
+                  data-asset-name={asset.fileName}
+                  data-asset-referenced={asset.referenced ? 'true' : 'false'}
+                >
                   <img src={convertFileSrc(asset.path)} alt="" loading="lazy" />
                   <div className="image-asset-info">
-                    <div className="image-asset-name" title={asset.relativePath}>{asset.fileName}</div>
+                    {renamingPath === asset.path ? (
+                      <InlineEditInput
+                        value={asset.fileName}
+                        selectBaseName
+                        ariaLabel="重命名图片"
+                        onCommit={(next) => void commitRename(asset.path, asset.fileName, asset.referenced, next)}
+                        onCancel={() => setRenamingPath(null)}
+                      />
+                    ) : (
+                      <div className="image-asset-name" title={asset.relativePath}>{asset.fileName}</div>
+                    )}
                     <div className="image-asset-meta">{asset.relativePath} · {formatBytes(asset.size)}</div>
                     <div className={asset.referenced ? 'image-asset-status referenced' : 'image-asset-status unused'}>
                       {asset.referenced ? `可能已引用 · ${asset.referenceDocuments.length} 个文档` : '未检测到引用'}
@@ -326,7 +390,7 @@ export function WorkspaceImageAssetsPanel({
                     className="image-asset-rename"
                     title={asset.referenced ? '重命名并同步更新工作空间引用' : '重命名未引用图片'}
                     disabled={scan.skippedLargeDocuments > 0 || importing || renamingPath !== null || deletingPath !== null || pendingTransactions.length > 0}
-                    onClick={() => void handleRename(asset.path, asset.fileName, asset.referenced)}
+                    onClick={() => startRename(asset.path)}
                   >
                     <Pencil size={13} />
                   </button>
@@ -349,4 +413,4 @@ export function WorkspaceImageAssetsPanel({
       )}
     </section>
   );
-}
+});

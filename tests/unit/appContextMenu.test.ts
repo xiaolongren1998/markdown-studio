@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildAppContextMenuItems,
+  buildMarkdownImageReference,
   buildMarkdownLink,
   type AppContextMenuActions,
   type AppContextMenuState,
@@ -20,6 +21,10 @@ function createActions(): AppContextMenuActions {
     onCreateFolder: vi.fn(),
     onRenameEntry: vi.fn(),
     onDeleteEntry: vi.fn(),
+    onRenameImage: vi.fn(),
+    onDeleteImage: vi.fn(),
+    onImportImage: vi.fn(),
+    onRefreshImages: vi.fn(),
     onRefreshWorkspace: vi.fn(),
     onOpenWorkspace: vi.fn(),
     onRevealInSidebar: vi.fn(),
@@ -183,6 +188,67 @@ describe('buildAppContextMenuItems', () => {
     const items = buildAppContextMenuItems({ target: 'text-input' }, createState(), actions);
     findAction(items, 'input-paste').onSelect();
     expect(actions.onEditCommand).toHaveBeenCalledWith('paste');
+  });
+
+  it('builds image asset actions with relative Markdown image references', () => {
+    const actions = createActions();
+    const items = buildAppContextMenuItems(
+      {
+        target: 'image-asset',
+        assetPath: 'C:\\docs\\assets\\cover image.png',
+        assetName: 'cover image.png',
+        assetReferenced: false,
+      },
+      createState(),
+      actions,
+    );
+
+    findAction(items, 'asset-rename').onSelect();
+    findAction(items, 'asset-copy-reference').onSelect();
+    findAction(items, 'asset-copy-relative').onSelect();
+    findAction(items, 'asset-copy-path').onSelect();
+    findAction(items, 'asset-delete').onSelect();
+
+    expect(actions.onRenameImage).toHaveBeenCalledWith('C:\\docs\\assets\\cover image.png');
+    expect(actions.onCopyText).toHaveBeenCalledWith('![](assets/cover%20image.png)');
+    expect(actions.onCopyText).toHaveBeenCalledWith('assets/cover image.png');
+    expect(actions.onCopyText).toHaveBeenCalledWith('C:\\docs\\assets\\cover image.png');
+    expect(actions.onDeleteImage).toHaveBeenCalledWith('C:\\docs\\assets\\cover image.png', 'cover image.png');
+  });
+
+  it('disables deleting a referenced image and resolves references from nested documents', () => {
+    const actions = createActions();
+    const state = { ...createState(), activeFilePath: 'C:\\docs\\archive\\deep.md' };
+    const items = buildAppContextMenuItems(
+      {
+        target: 'image-asset',
+        assetPath: 'C:\\docs\\assets\\cover.png',
+        assetName: 'cover.png',
+        assetReferenced: true,
+      },
+      state,
+      actions,
+    );
+
+    expect(findAction(items, 'asset-delete').disabled).toBe(true);
+    expect(findAction(items, 'asset-delete').label).toContain('仍被引用');
+    findAction(items, 'asset-copy-reference').onSelect();
+    expect(actions.onCopyText).toHaveBeenCalledWith('![](../assets/cover.png)');
+  });
+
+  it('builds image panel actions for import and rescan', () => {
+    const actions = createActions();
+    const items = buildAppContextMenuItems({ target: 'image-panel' }, createState(), actions);
+    findAction(items, 'image-panel-import').onSelect();
+    findAction(items, 'image-panel-refresh-tree').onSelect();
+    expect(actions.onImportImage).toHaveBeenCalledTimes(1);
+    expect(actions.onRefreshWorkspace).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('buildMarkdownImageReference', () => {
+  it('returns null when the asset is on another drive', () => {
+    expect(buildMarkdownImageReference('D:\\img\\a.png', 'C:\\docs\\index.md', 'C:\\docs')).toBeNull();
   });
 });
 

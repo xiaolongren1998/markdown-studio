@@ -15,11 +15,13 @@ import { MenuBar } from './components/menu-bar/MenuBar';
 import { Toolbar } from './components/toolbar/Toolbar';
 import { TabBar } from './components/tabs/TabBar';
 import { FindReplaceBar } from './components/search/FindReplaceBar';
-import { SidebarPanel } from './components/sidebar/SidebarPanel';
+import { SidebarPanel, type SidebarPanelHandle } from './components/sidebar/SidebarPanel';
 import { OutlinePanel } from './components/outline/OutlinePanel';
 import { StatusBar } from './components/status-bar/StatusBar';
 import { ResizeHandle } from './components/layout/ResizeHandle';
 import { ShortcutsDialog } from './components/dialogs/ShortcutsDialog';
+import { AppDialogHost } from './components/dialogs/AppDialogHost';
+import { appDialog } from './components/dialogs/appDialogStore';
 import { ContextMenu } from './components/context-menu/ContextMenu';
 import { buildAppContextMenuItems, type ContextMenuTarget, type ContextMenuTargetInfo, type EditCommand } from './components/context-menu/appContextMenu';
 import type { ContextMenuState } from './components/context-menu/contextMenuModel';
@@ -30,6 +32,7 @@ import { markdownAdapter } from './core/markdown/adapter';
 import { analyzeMarkdown, type OutlineItem } from './core/markdown/outline';
 import { findOutlineItemByAnchor } from './core/markdown/headingAnchor';
 import { hasFileExtension, resolveDocumentLink } from './services/link-service/documentLink';
+import { normalizeNewFileName, validateEntryName } from './features/workspace/entryName';
 import { createFindMatchCounter, findMatches, replaceAllMatchesFromRanges, replaceSingleMatch } from './core/markdown/search';
 import { fileService, type FileMetadata, type FileTreeNode, type WorkspaceContentMatch } from './services/file-service/fileService';
 import { imageService, type WorkspaceMarkdownUpdate } from './services/image-service/imageService';
@@ -224,6 +227,7 @@ export default function App() {
   } | null>(null);
 
   const previousFindTabIdRef = useRef(activeTab.id);
+  const sidebarPanelRef = useRef<SidebarPanelHandle | null>(null);
   const editorRef = useRef<EditorHandle | null>(null);
   const splitPreviewEditorRef = useRef<EditorHandle | null>(null);
   const splitScrollSyncRef = useRef<ReturnType<typeof createBidirectionalScrollSync> | null>(null);
@@ -265,9 +269,12 @@ export default function App() {
         await recoveryService.log('info', `startup recovery check found ${snapshots.length} snapshot(s)`);
         for (const snapshot of snapshots) {
           await recoveryService.log('info', `recovery prompt shown; id=${snapshot.id}; name=${snapshot.fileName}; chars=${snapshot.content.length}`);
-          const shouldRestore = window.confirm(
-            `发现未正常关闭时保存的恢复内容：「${snapshot.fileName}」。\n更新时间：${new Date(snapshot.updatedAt).toLocaleString()}\n是否恢复？`,
-          );
+          const shouldRestore = await appDialog.confirm({
+            title: '恢复未保存内容',
+            message: `发现未正常关闭时保存的恢复内容：「${snapshot.fileName}」。\n更新时间：${new Date(snapshot.updatedAt).toLocaleString()}\n是否恢复？`,
+            confirmLabel: '恢复',
+            cancelLabel: '不恢复',
+          });
           await recoveryService.log('info', `recovery prompt answer; id=${snapshot.id}; restore=${shouldRestore}`);
           if (shouldRestore) {
             const restoredTabId = createRecoveredTab(snapshot.content, snapshot.fileName);
@@ -372,7 +379,10 @@ export default function App() {
         const message = error instanceof Error ? error.message : String(error);
         await recoveryService.log('error', `close protection failed: ${message}`);
         setLastError(message);
-        window.alert(`恢复快照未能安全写入，程序暂未退出。请检查磁盘空间或权限后重试。\\n\\n${message}`);
+        await appDialog.alert({
+          title: '无法安全退出',
+          message: `恢复快照未能安全写入，程序暂未退出。请检查磁盘空间或权限后重试。\n\n${message}`,
+        });
       });
     }).then((fn) => {
       if (disposed) fn();
@@ -1126,23 +1136,34 @@ export default function App() {
 
   const handleCloseTab = useCallback(
     (targetTabId: string) => {
-      const target = tabs.find((t) => t.id === targetTabId);
-      if (target?.dirty && !window.confirm(`「${target.fileName}」有未保存修改，确定关闭吗？`)) {
-        return;
-      }
-      if (target) void recoveryService.remove(targetTabId).catch(() => undefined);
-      closeTab(targetTabId);
+      void (async () => {
+        const target = tabs.find((t) => t.id === targetTabId);
+        if (target?.dirty) {
+          const confirmed = await appDialog.confirm({
+            title: '关闭未保存文档',
+            message: `「${target.fileName}」有未保存修改，确定关闭吗？`,
+            confirmLabel: '关闭',
+            danger: true,
+          });
+          if (!confirmed) return;
+        }
+        if (target) void recoveryService.remove(targetTabId).catch(() => undefined);
+        closeTab(targetTabId);
+      })();
     },
     [closeTab, tabs],
   );
 
-  const handleCreateFile = useCallback(
-    async (parentDir: string) => {
-      const rawName = window.prompt('请输入新文件名（例如 notes.md）：', 'untitled.md');
-      if (!rawName?.trim()) return;
-      const fileName = rawName.trim().endsWith('.md') ? rawName.trim() : `${rawName.trim()}.md`;
-      const targetPath = joinPath(parentDir, fileName);
+  const handleCommitCreateFile = useCallback(
+    async (parentDir: string, name: string) => {
+      const invalid = validateEntryName(name);
+      if (invalid) {
+        setLastError(invalid);
+        return;
+      }
+      const targetPath = joinPath(parentDir, normalizeNewFileName(name));
       try {
+        setLastError(null);
         await fileService.createMarkdownFile(targetPath);
         await refreshWorkspaceTree();
         await openFileByPath(targetPath, { updateSidebarRoot: false });
@@ -1153,12 +1174,16 @@ export default function App() {
     [openFileByPath, refreshWorkspaceTree, setLastError],
   );
 
-  const handleCreateFolder = useCallback(
-    async (parentDir: string) => {
-      const rawName = window.prompt('请输入新文件夹名称：');
-      if (!rawName?.trim()) return;
-      const targetPath = joinPath(parentDir, rawName.trim());
+  const handleCommitCreateFolder = useCallback(
+    async (parentDir: string, name: string) => {
+      const invalid = validateEntryName(name);
+      if (invalid) {
+        setLastError(invalid);
+        return;
+      }
+      const targetPath = joinPath(parentDir, name);
       try {
+        setLastError(null);
         await fileService.createDirectory(targetPath);
         await refreshWorkspaceTree();
       } catch (error) {
@@ -1168,12 +1193,17 @@ export default function App() {
     [refreshWorkspaceTree, setLastError],
   );
 
-  const handleRenameEntry = useCallback(
-    async (node: FileTreeNode) => {
-      const nextName = window.prompt('请输入新名称：', node.name);
-      if (!nextName?.trim() || nextName.trim() === node.name) return;
-      const newPath = joinPath(parentDirOf(node.path), nextName.trim());
+  const handleCommitRenameEntry = useCallback(
+    async (node: FileTreeNode, nextName: string) => {
+      const invalid = validateEntryName(nextName);
+      if (invalid) {
+        setLastError(invalid);
+        return;
+      }
+      if (nextName === node.name) return;
+      const newPath = joinPath(parentDirOf(node.path), nextName);
       try {
+        setLastError(null);
         await fileService.renameEntry(node.path, newPath);
         updatePathAfterRename(node.path, newPath, node.isDir);
         await refreshWorkspaceTree();
@@ -1193,9 +1223,12 @@ export default function App() {
       const detail = affectedTabs.length
         ? `\n\n将同时关闭 ${affectedTabs.length} 个已打开的文档，其中 ${dirtyCount} 个存在未保存修改。`
         : '';
-      const confirmed = window.confirm(
-        `确定要删除${node.isDir ? '文件夹' : '文件'}「${node.name}」吗？此操作不可撤销。${detail}`,
-      );
+      const confirmed = await appDialog.confirm({
+        title: `删除${node.isDir ? '文件夹' : '文件'}`,
+        message: `确定要删除${node.isDir ? '文件夹' : '文件'}「${node.name}」吗？此操作不可撤销。${detail}`,
+        confirmLabel: '删除',
+        danger: true,
+      });
       if (!confirmed) return;
       try {
         await fileService.deleteEntry(node.path);
@@ -1564,16 +1597,21 @@ export default function App() {
       const targets = tabs.filter(shouldClose);
       if (targets.length === 0) return;
       const dirtyCount = targets.filter((tab) => tab.dirty).length;
-      if (
-        dirtyCount > 0 &&
-        !window.confirm(`有 ${dirtyCount} 个文档存在未保存修改，确定关闭选中的 ${targets.length} 个标签页吗？`)
-      ) {
-        return;
-      }
-      for (const tab of targets) {
-        void recoveryService.remove(tab.id).catch(() => undefined);
-        closeTab(tab.id);
-      }
+      void (async () => {
+        if (dirtyCount > 0) {
+          const confirmed = await appDialog.confirm({
+            title: '关闭未保存文档',
+            message: `有 ${dirtyCount} 个文档存在未保存修改，确定关闭选中的 ${targets.length} 个标签页吗？`,
+            confirmLabel: '关闭',
+            danger: true,
+          });
+          if (!confirmed) return;
+        }
+        for (const tab of targets) {
+          void recoveryService.remove(tab.id).catch(() => undefined);
+          closeTab(tab.id);
+        }
+      })();
     },
     [closeTab, tabs],
   );
@@ -1635,6 +1673,9 @@ export default function App() {
           : undefined,
         tabId: host?.getAttribute('data-tab-id') ?? undefined,
         href: target?.closest('a[href]')?.getAttribute('href') ?? null,
+        assetPath: host?.getAttribute('data-asset-path') ?? undefined,
+        assetName: host?.getAttribute('data-asset-name') ?? undefined,
+        assetReferenced: host?.getAttribute('data-asset-referenced') === 'true',
       };
 
       const items = buildAppContextMenuItems(
@@ -1648,10 +1689,14 @@ export default function App() {
         {
           onOpenFile: (filePath) => void openFileByPath(filePath),
           onOpenFileDialog: () => void handleOpen(),
-          onCreateFile: (dir) => void handleCreateFile(dir),
-          onCreateFolder: (dir) => void handleCreateFolder(dir),
-          onRenameEntry: (node) => void handleRenameEntry(node),
+          onCreateFile: (dir) => sidebarPanelRef.current?.startCreateFile(dir),
+          onCreateFolder: (dir) => sidebarPanelRef.current?.startCreateFolder(dir),
+          onRenameEntry: (node) => sidebarPanelRef.current?.startRename(node),
           onDeleteEntry: (node) => void handleDeleteEntry(node),
+          onRenameImage: (path) => sidebarPanelRef.current?.startImageRename(path),
+          onDeleteImage: (path, fileName) => sidebarPanelRef.current?.deleteImageAsset(path, fileName),
+          onImportImage: () => sidebarPanelRef.current?.importImageAsset(),
+          onRefreshImages: () => sidebarPanelRef.current?.refreshImageAssets(),
           onRefreshWorkspace: () => void refreshWorkspaceTree(),
           onOpenWorkspace: () => void handleOpenWorkspace(),
           onRevealInSidebar: handleRevealInSidebar,
@@ -1687,8 +1732,6 @@ export default function App() {
     handleCloseTab,
     handleCloseTabs,
     handleCopyText,
-    handleCreateFile,
-    handleCreateFolder,
     handleDeleteEntry,
     handleEditCommand,
     handleInsertImage,
@@ -1697,7 +1740,6 @@ export default function App() {
     handleOpenLink,
     handleOpenWorkspace,
     handleRevealInSidebar,
-    handleRenameEntry,
     handleSave,
     handleSaveAs,
     handleSwitchMode,
@@ -1896,6 +1938,7 @@ export default function App() {
         {!focusMode && showSidebar && (
           <>
             <SidebarPanel
+              ref={sidebarPanelRef}
               width={sidebarWidth}
               workspacePath={sidebarRoot}
               tree={workspaceTree}
@@ -1932,9 +1975,9 @@ export default function App() {
               onSelectFile={(p) => void openFileByPath(p, { updateSidebarRoot: false })}
               onSelectSearchResult={(result, query) => void handleSelectWorkspaceSearchResult(result, query)}
               onSearchWorkspaceContent={handleSearchWorkspaceContent}
-              onCreateFile={(dir) => void handleCreateFile(dir)}
-              onCreateFolder={(dir) => void handleCreateFolder(dir)}
-              onRenameEntry={(node) => void handleRenameEntry(node)}
+              onCommitCreateFile={handleCommitCreateFile}
+              onCommitCreateFolder={handleCommitCreateFolder}
+              onCommitRenameEntry={handleCommitRenameEntry}
               onDeleteEntry={(node) => void handleDeleteEntry(node)}
               onClose={toggleSidebar}
             />
@@ -2101,6 +2144,7 @@ export default function App() {
       />
 
       <ContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} />
+      <AppDialogHost />
     </div>
   );
 }

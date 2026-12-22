@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -14,7 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { WorkspaceImageAssetsPanel } from './WorkspaceImageAssetsPanel';
+import { WorkspaceImageAssetsPanel, type WorkspaceImageAssetsPanelHandle } from './WorkspaceImageAssetsPanel';
 import type {
   FileTreeNode,
   WorkspaceContentMatch,
@@ -22,6 +22,24 @@ import type {
 } from '../../services/file-service/fileService';
 import type { WorkspaceMarkdownUpdate } from '../../services/image-service/imageService';
 import { getFileTreeAncestorDirectories, getFileTreeNameMatch, searchFileTree } from '../../features/workspace/fileTreeSearch';
+import { InlineEditInput } from '../common/InlineEditInput';
+
+const INLINE_EDIT_PATH = '__markdown_studio_inline_edit__';
+
+type InlineEditState =
+  | { kind: 'rename'; node: FileTreeNode; parentDir: string }
+  | { kind: 'new-file'; parentDir: string }
+  | { kind: 'new-folder'; parentDir: string };
+
+export interface SidebarPanelHandle {
+  startCreateFile: (parentDir: string) => void;
+  startCreateFolder: (parentDir: string) => void;
+  startRename: (node: FileTreeNode) => void;
+  startImageRename: (path: string) => void;
+  deleteImageAsset: (path: string, fileName: string) => void;
+  importImageAsset: () => void;
+  refreshImageAssets: () => void;
+}
 
 interface SidebarPanelProps {
   width: number;
@@ -36,9 +54,9 @@ interface SidebarPanelProps {
   onSelectFile: (filePath: string) => void;
   onSelectSearchResult: (result: WorkspaceContentMatch, query: string) => void;
   onSearchWorkspaceContent: (query: string) => Promise<WorkspaceContentSearchResult>;
-  onCreateFile: (parentDir: string) => void;
-  onCreateFolder: (parentDir: string) => void;
-  onRenameEntry: (node: FileTreeNode) => void;
+  onCommitCreateFile: (parentDir: string, name: string) => Promise<void>;
+  onCommitCreateFolder: (parentDir: string, name: string) => Promise<void>;
+  onCommitRenameEntry: (node: FileTreeNode, nextName: string) => Promise<void>;
   onDeleteEntry: (node: FileTreeNode) => void;
   onClose: () => void;
 }
@@ -49,7 +67,22 @@ function getWorkspaceLabel(workspacePath: string): string {
   return parts[parts.length - 1] || workspacePath;
 }
 
-export function SidebarPanel({
+function parentDirOf(path: string): string {
+  const index = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+  return index > 0 ? path.slice(0, index) : '';
+}
+
+function insertPendingTreeNode(nodes: FileTreeNode[], parentDir: string, pending: FileTreeNode): FileTreeNode[] {
+  return nodes.map((node) => {
+    if (node.path === parentDir && node.isDir) {
+      return { ...node, children: [...(node.children ?? []), pending] };
+    }
+    if (!node.isDir || !node.children?.length) return node;
+    return { ...node, children: insertPendingTreeNode(node.children, parentDir, pending) };
+  });
+}
+
+export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(function SidebarPanel({
   width,
   workspacePath,
   tree,
@@ -62,12 +95,12 @@ export function SidebarPanel({
   onSelectFile,
   onSelectSearchResult,
   onSearchWorkspaceContent,
-  onCreateFile,
-  onCreateFolder,
-  onRenameEntry,
+  onCommitCreateFile,
+  onCommitCreateFolder,
+  onCommitRenameEntry,
   onDeleteEntry,
   onClose,
-}: SidebarPanelProps) {
+}, ref) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchMode, setSearchMode] = useState<'name' | 'content' | 'images'>('name');
   const [expandedDirs, setExpandedDirs] = useState<Record<string, boolean>>({});
@@ -79,6 +112,7 @@ export function SidebarPanel({
   const refreshTimerRef = useRef<number | null>(null);
   const searchRequestRef = useRef(0);
   const nameSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const imagePanelRef = useRef<WorkspaceImageAssetsPanelHandle | null>(null);
 
   // Opening a document from another directory invalidates content/image
   // results. Fall back to the file-name view so stale results from the old
@@ -92,6 +126,7 @@ export function SidebarPanel({
     setContentSearchResult(null);
     setContentSearchError(null);
     setExpandedDirs({});
+    setInlineEdit(null);
   }, [workspacePath]);
 
   const fileTreeSearch = useMemo(
@@ -99,11 +134,87 @@ export function SidebarPanel({
     [tree, searchMode, searchQuery],
   );
   const filteredTree = fileTreeSearch.nodes;
+  const [inlineEdit, setInlineEdit] = useState<InlineEditState | null>(null);
+  const [inlineValue, setInlineValue] = useState('');
+  const inlineSubmittingRef = useRef(false);
 
   const clearSearch = () => {
     setSearchQuery('');
     nameSearchInputRef.current?.focus();
   };
+
+  const beginInlineEdit = (state: InlineEditState, value: string, parentDir: string) => {
+    setSearchMode('name');
+    setSearchQuery('');
+    if (parentDir) setExpandedDirs((previous) => ({ ...previous, [parentDir]: true }));
+    inlineSubmittingRef.current = false;
+    setInlineEdit(state);
+    setInlineValue(value);
+  };
+
+  const startCreateFile = (parentDir: string) => {
+    if (!parentDir) return;
+    beginInlineEdit({ kind: 'new-file', parentDir }, 'untitled.md', parentDir);
+  };
+
+  const startCreateFolder = (parentDir: string) => {
+    if (!parentDir) return;
+    beginInlineEdit({ kind: 'new-folder', parentDir }, '', parentDir);
+  };
+
+  const startRename = (node: FileTreeNode) => {
+    const parentDir = parentDirOf(node.path);
+    beginInlineEdit({ kind: 'rename', node, parentDir }, node.name, parentDir);
+  };
+
+  useImperativeHandle(ref, () => ({
+    startCreateFile,
+    startCreateFolder,
+    startRename,
+    startImageRename: (path) => imagePanelRef.current?.startRename(path),
+    deleteImageAsset: (path, fileName) => {
+      void imagePanelRef.current?.deleteAsset(path, fileName);
+    },
+    importImageAsset: () => {
+      void imagePanelRef.current?.importImage();
+    },
+    refreshImageAssets: () => {
+      void imagePanelRef.current?.refresh();
+    },
+  }));
+
+  const cancelInlineEdit = () => {
+    inlineSubmittingRef.current = true;
+    setInlineEdit(null);
+  };
+
+  const commitInlineEdit = async (rawValue: string) => {
+    const current = inlineEdit;
+    if (!current || inlineSubmittingRef.current) return;
+    inlineSubmittingRef.current = true;
+    setInlineEdit(null);
+    const name = rawValue.trim();
+    if (!name) return;
+    if (current.kind === 'rename') {
+      if (name === current.node.name) return;
+      await onCommitRenameEntry(current.node, name);
+    } else if (current.kind === 'new-file') {
+      await onCommitCreateFile(current.parentDir, name);
+    } else {
+      await onCommitCreateFolder(current.parentDir, name);
+    }
+  };
+
+  const displayedTree = useMemo(() => {
+    if (!inlineEdit || inlineEdit.kind === 'rename') return filteredTree;
+    const pending: FileTreeNode = inlineEdit.kind === 'new-file'
+      ? { name: '', path: INLINE_EDIT_PATH, isDir: false }
+      : { name: '', path: INLINE_EDIT_PATH, isDir: true, children: [] };
+    if (!inlineEdit.parentDir || inlineEdit.parentDir === workspacePath) {
+      return [...filteredTree, pending];
+    }
+    return insertPendingTreeNode(filteredTree, inlineEdit.parentDir, pending);
+  }, [filteredTree, inlineEdit, workspacePath]);
 
   useEffect(() => () => {
     if (refreshTimerRef.current !== null) window.clearTimeout(refreshTimerRef.current);
@@ -202,18 +313,24 @@ export function SidebarPanel({
       : null;
     const isExpanded = searchQuery.trim().length > 0 || (expandedDirs[node.path] ?? false);
     const isActive = !node.isDir && activeFilePath === node.path;
+    const isInlineEditing = inlineEdit !== null && (
+      inlineEdit.kind === 'rename'
+        ? inlineEdit.node.path === node.path
+        : node.path === INLINE_EDIT_PATH
+    );
 
     return (
       <div key={node.path}>
         <div
           className={`tree-row ${isActive ? 'active' : ''}`}
           style={{ paddingLeft: `${depth * 14 + 8}px` }}
-          title={node.path}
-          data-context-menu={node.isDir ? 'tree-dir' : 'tree-file'}
-          data-node-path={node.path}
-          data-node-name={node.name}
-          data-node-is-dir={node.isDir ? 'true' : 'false'}
+          title={isInlineEditing ? undefined : node.path}
+          data-context-menu={isInlineEditing ? undefined : (node.isDir ? 'tree-dir' : 'tree-file')}
+          data-node-path={isInlineEditing ? undefined : node.path}
+          data-node-name={isInlineEditing ? undefined : node.name}
+          data-node-is-dir={isInlineEditing ? undefined : (node.isDir ? 'true' : 'false')}
           onClick={() => {
+            if (isInlineEditing) return;
             if (node.isDir) {
               toggleDir(node.path);
             } else {
@@ -229,47 +346,59 @@ export function SidebarPanel({
           <span className="tree-icon">
             {node.isDir ? <Folder size={14} /> : <FileText size={14} />}
           </span>
-          <span className="tree-name">
-            {nameMatch ? (
-              <>
-                {nameMatch.before}<mark className="tree-name-match">{nameMatch.match}</mark>{nameMatch.after}
-              </>
-            ) : node.name}
-          </span>
-          <span className="tree-actions" onClick={(e) => e.stopPropagation()}>
-            {node.isDir && (
-              <>
-                <button
-                  type="button"
-                  title="在此新建 Markdown 文件"
-                  onClick={() => onCreateFile(node.path)}
-                >
-                <FilePlus size={15} />
+          {isInlineEditing && inlineEdit ? (
+            <InlineEditInput
+              value={inlineValue}
+              selectBaseName={inlineEdit.kind === 'new-file' || (inlineEdit.kind === 'rename' && !inlineEdit.node.isDir)}
+              ariaLabel={inlineEdit.kind === 'rename' ? '重命名' : '新建名称'}
+              onCommit={(next) => void commitInlineEdit(next)}
+              onCancel={cancelInlineEdit}
+            />
+          ) : (
+            <span className="tree-name">
+              {nameMatch ? (
+                <>
+                  {nameMatch.before}<mark className="tree-name-match">{nameMatch.match}</mark>{nameMatch.after}
+                </>
+              ) : node.name}
+            </span>
+          )}
+          {!isInlineEditing && (
+            <span className="tree-actions" onClick={(e) => e.stopPropagation()}>
+              {node.isDir && (
+                <>
+                  <button
+                    type="button"
+                    title="在此新建 Markdown 文件"
+                    onClick={() => startCreateFile(node.path)}
+                  >
+                    <FilePlus size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    title="在此新建文件夹"
+                    onClick={() => startCreateFolder(node.path)}
+                  >
+                    <FolderPlus size={15} />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                title="重命名"
+                onClick={() => startRename(node)}
+              >
+                <Pencil size={15} />
               </button>
               <button
                 type="button"
-                title="在此新建文件夹"
-                onClick={() => onCreateFolder(node.path)}
+                title="删除"
+                onClick={() => onDeleteEntry(node)}
               >
-                <FolderPlus size={15} />
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              title="重命名"
-              onClick={() => onRenameEntry(node)}
-            >
-              <Pencil size={15} />
-            </button>
-            <button
-              type="button"
-              title="删除"
-              onClick={() => onDeleteEntry(node)}
-            >
-              <Trash2 size={15} />
-            </button>
-          </span>
+                <Trash2 size={15} />
+              </button>
+            </span>
+          )}
         </div>
         {node.isDir &&
           isExpanded &&
@@ -333,7 +462,7 @@ export function SidebarPanel({
               <button
                 type="button"
                 className="panel-close-btn"
-                onClick={() => onCreateFile(workspacePath)}
+                onClick={() => startCreateFile(workspacePath)}
                 title="新建文件"
               >
                 <FilePlus size={15} />
@@ -341,7 +470,7 @@ export function SidebarPanel({
               <button
                 type="button"
                 className="panel-close-btn"
-                onClick={() => onCreateFolder(workspacePath)}
+                onClick={() => startCreateFolder(workspacePath)}
                 title="新建文件夹"
               >
                 <FolderPlus size={15} />
@@ -443,6 +572,7 @@ export function SidebarPanel({
           </div>
         ) : searchMode === 'images' ? (
           <WorkspaceImageAssetsPanel
+            ref={imagePanelRef}
             workspacePath={workspacePath}
             activeMarkdown={activeMarkdown}
             activeDocumentPath={activeFilePath}
@@ -451,7 +581,7 @@ export function SidebarPanel({
           />
         ) : searchMode === 'content' ? (
           renderContentSearchResults()
-        ) : filteredTree.length === 0 ? (
+        ) : displayedTree.length === 0 ? (
           <div className="empty-panel-hint">
             <p>{searchQuery ? '未找到匹配的文件' : '当前目录暂无 Markdown 文档'}</p>
           </div>
@@ -465,10 +595,10 @@ export function SidebarPanel({
                   : ''}
               </div>
             )}
-            <div className="file-tree">{filteredTree.map((node) => renderNode(node, 0))}</div>
+            <div className="file-tree">{displayedTree.map((node) => renderNode(node, 0))}</div>
           </>
         )}
       </div>
     </aside>
   );
-}
+});

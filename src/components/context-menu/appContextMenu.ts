@@ -34,6 +34,8 @@ export type ContextMenuTarget =
   | 'tree-file'
   | 'tree-dir'
   | 'tree-blank'
+  | 'image-asset'
+  | 'image-panel'
   | 'tab'
   | 'tab-blank'
   | 'editor'
@@ -47,6 +49,9 @@ export interface ContextMenuTargetInfo {
   node?: FileTreeNode;
   tabId?: string;
   href?: string | null;
+  assetPath?: string;
+  assetName?: string;
+  assetReferenced?: boolean;
 }
 
 export interface AppContextMenuState {
@@ -63,6 +68,10 @@ export interface AppContextMenuActions {
   onCreateFolder: (dir: string) => void;
   onRenameEntry: (node: FileTreeNode) => void;
   onDeleteEntry: (node: FileTreeNode) => void;
+  onRenameImage: (path: string) => void;
+  onDeleteImage: (path: string, fileName: string) => void;
+  onImportImage: () => void;
+  onRefreshImages: () => void;
   onRefreshWorkspace: () => void;
   onOpenWorkspace: () => void;
   onRevealInSidebar: (filePath: string) => void;
@@ -132,6 +141,18 @@ export function buildMarkdownLink(
   return targetName.includes('[') || targetName.includes(']')
     ? `[${targetName.replace(/([[\]])/g, '\\$1')}](${destination})`
     : `[${targetName}](${destination})`;
+}
+
+/** Build a relative Markdown image reference from the currently active document. */
+export function buildMarkdownImageReference(
+  assetPath: string,
+  activeFilePath: string | null,
+  sidebarRoot: string,
+): string | null {
+  const baseDir = activeFilePath ? parentDirOf(activeFilePath) : sidebarRoot;
+  const relative = relativeToBase(assetPath, baseDir);
+  if (!relative) return null;
+  return `![](${encodeMarkdownDestination(relative)})`;
 }
 
 function editItems(actions: AppContextMenuActions, prefix: string): ContextMenuItem[] {
@@ -235,6 +256,53 @@ export function buildAppContextMenuItems(
         { kind: 'separator', id: 'blank-sep-refresh' },
         { kind: 'action', id: 'blank-refresh', label: '刷新目录', icon: RefreshCw, disabled: !state.sidebarRoot, onSelect: actions.onRefreshWorkspace },
         { kind: 'action', id: 'blank-open-workspace', label: '打开工作目录...', icon: FolderOpen, onSelect: actions.onOpenWorkspace },
+      ];
+
+    case 'image-asset': {
+      const assetPath = info.assetPath;
+      const assetName = info.assetName ?? '';
+      if (!assetPath) return [];
+      const referenced = Boolean(info.assetReferenced);
+      const markdownReference = buildMarkdownImageReference(
+        assetPath,
+        state.activeFilePath,
+        state.sidebarRoot,
+      );
+      const workspaceRelative = relativeToBase(assetPath, state.sidebarRoot);
+      return [
+        {
+          kind: 'action',
+          id: 'asset-rename',
+          label: '重命名图片...',
+          icon: Pencil,
+          onSelect: () => actions.onRenameImage(assetPath),
+        },
+        {
+          kind: 'action',
+          id: 'asset-delete',
+          label: referenced ? '删除图片（仍被引用）' : '删除图片',
+          icon: Trash2,
+          danger: true,
+          disabled: referenced,
+          onSelect: () => actions.onDeleteImage(assetPath, assetName),
+        },
+        { kind: 'separator', id: 'asset-sep-copy' },
+        ...(markdownReference
+          ? [{ kind: 'action', id: 'asset-copy-reference', label: '复制 Markdown 引用', icon: Link2, onSelect: () => actions.onCopyText(markdownReference) } satisfies ContextMenuItem]
+          : []),
+        ...(workspaceRelative
+          ? [{ kind: 'action', id: 'asset-copy-relative', label: '复制相对路径', icon: Copy, onSelect: () => actions.onCopyText(workspaceRelative) } satisfies ContextMenuItem]
+          : []),
+        { kind: 'action', id: 'asset-copy-path', label: '复制完整路径', icon: Copy, onSelect: () => actions.onCopyText(assetPath) },
+      ];
+    }
+
+    case 'image-panel':
+      return [
+        { kind: 'action', id: 'image-panel-import', label: '导入图片到当前文档...', icon: ImagePlus, onSelect: actions.onImportImage },
+        { kind: 'action', id: 'image-panel-refresh', label: '重新扫描图片资源', icon: RefreshCw, onSelect: actions.onRefreshImages },
+        { kind: 'separator', id: 'image-panel-sep' },
+        { kind: 'action', id: 'image-panel-refresh-tree', label: '刷新目录', icon: RefreshCw, disabled: !state.sidebarRoot, onSelect: actions.onRefreshWorkspace },
       ];
 
     case 'tab':

@@ -1,3 +1,4 @@
+use crate::portable_path;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -246,11 +247,15 @@ pub async fn preflight_workspace_image_rename(
     new_file_name: String,
     updates: Vec<WorkspaceMarkdownUpdate>,
 ) -> Result<WorkspaceImageRenamePreflightResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        preflight_rename_sync(&root_path, &image_path, &new_file_name, updates)
-    })
-    .await
-    .map_err(|error| format!("图片重命名预检任务失败: {}", error))?
+    let mut result =
+        tauri::async_runtime::spawn_blocking(move || {
+            preflight_rename_sync(&root_path, &image_path, &new_file_name, updates)
+        })
+        .await
+        .map_err(|error| format!("图片重命名预检任务失败: {}", error))??;
+    result.source_image_path = portable_path(Path::new(&result.source_image_path));
+    result.destination_image_path = portable_path(Path::new(&result.destination_image_path));
+    Ok(result)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1279,11 +1284,14 @@ pub async fn execute_workspace_image_rename(
     new_file_name: String,
     updates: Vec<WorkspaceMarkdownUpdate>,
 ) -> Result<CommittedImageRename, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        execute_image_rename_sync(&root_path, &image_path, &new_file_name, updates)
-    })
-    .await
-    .map_err(|error| format!("执行工作空间图片重命名失败: {}", error))?
+    let mut result =
+        tauri::async_runtime::spawn_blocking(move || {
+            execute_image_rename_sync(&root_path, &image_path, &new_file_name, updates)
+        })
+        .await
+        .map_err(|error| format!("执行工作空间图片重命名失败: {}", error))??;
+    result.renamed_image_path = portable_path(Path::new(&result.renamed_image_path));
+    Ok(result)
 }
 
 fn snapshot_sync(root_path: &str) -> Result<WorkspaceMarkdownSnapshotResult, String> {
@@ -1350,9 +1358,13 @@ fn snapshot_sync(root_path: &str) -> Result<WorkspaceMarkdownSnapshotResult, Str
 pub async fn snapshot_workspace_markdown_documents(
     root_path: String,
 ) -> Result<WorkspaceMarkdownSnapshotResult, String> {
-    tauri::async_runtime::spawn_blocking(move || snapshot_sync(&root_path))
+    let mut result = tauri::async_runtime::spawn_blocking(move || snapshot_sync(&root_path))
         .await
-        .map_err(|error| format!("文档快照任务失败: {}", error))?
+        .map_err(|error| format!("文档快照任务失败: {}", error))??;
+    for document in &mut result.documents {
+        document.path = portable_path(Path::new(&document.path));
+    }
+    Ok(result)
 }
 
 fn has_extension(path: &Path, extensions: &[&str]) -> bool {
@@ -1486,9 +1498,13 @@ fn scan_sync(root_path: &str) -> Result<WorkspaceImageScanResult, String> {
 pub async fn scan_workspace_image_assets(
     root_path: String,
 ) -> Result<WorkspaceImageScanResult, String> {
-    tauri::async_runtime::spawn_blocking(move || scan_sync(&root_path))
+    let mut result = tauri::async_runtime::spawn_blocking(move || scan_sync(&root_path))
         .await
-        .map_err(|e| format!("图片资源扫描任务失败: {}", e))?
+        .map_err(|e| format!("图片资源扫描任务失败: {}", e))??;
+    for asset in &mut result.assets {
+        asset.path = portable_path(Path::new(&asset.path));
+    }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -1628,7 +1644,7 @@ pub async fn rename_workspace_image_asset(
         }
         let destination = target.with_file_name(&new_file_name);
         if destination == target {
-            return Ok(target.to_string_lossy().to_string());
+            return Ok(portable_path(&target));
         }
         // Create the destination without replacement semantics, even if another
         // process races the preflight existence check. Both paths are in one directory.
@@ -1643,7 +1659,7 @@ pub async fn rename_workspace_image_asset(
             let _ = fs::remove_file(&destination);
             return Err(format!("清理原图片文件失败，已回滚目标文件: {}", error));
         }
-        Ok(destination.to_string_lossy().to_string())
+        Ok(portable_path(&destination))
     })
     .await
     .map_err(|error| format!("图片重命名任务失败: {}", error))?
