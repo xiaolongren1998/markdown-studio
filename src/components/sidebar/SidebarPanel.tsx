@@ -32,7 +32,7 @@ interface SidebarPanelProps {
   openDocuments: Array<{ path: string; dirty: boolean; externalModified: boolean }>;
   onWorkspaceDocumentsUpdated: (updates: WorkspaceMarkdownUpdate[]) => Promise<void>;
   onOpenWorkspace: () => void;
-  onRefreshWorkspace: () => void;
+  onRefreshWorkspace: () => Promise<boolean>;
   onSelectFile: (filePath: string) => void;
   onSelectSearchResult: (result: WorkspaceContentMatch, query: string) => void;
   onSearchWorkspaceContent: (query: string) => Promise<WorkspaceContentSearchResult>;
@@ -74,6 +74,9 @@ export function SidebarPanel({
   const [contentSearchResult, setContentSearchResult] = useState<WorkspaceContentSearchResult | null>(null);
   const [contentSearchLoading, setContentSearchLoading] = useState(false);
   const [contentSearchError, setContentSearchError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshSequenceRef = useRef(0);
+  const refreshTimerRef = useRef<number | null>(null);
   const searchRequestRef = useRef(0);
   const nameSearchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -100,6 +103,31 @@ export function SidebarPanel({
   const clearSearch = () => {
     setSearchQuery('');
     nameSearchInputRef.current?.focus();
+  };
+
+  useEffect(() => () => {
+    if (refreshTimerRef.current !== null) window.clearTimeout(refreshTimerRef.current);
+  }, []);
+
+  const handleRefresh = () => {
+    const sequence = ++refreshSequenceRef.current;
+    if (refreshTimerRef.current !== null) {
+      window.clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = null;
+    }
+    setRefreshing(true);
+    const startedAt = Date.now();
+    void onRefreshWorkspace()
+      .catch(() => undefined)
+      .then(() => {
+        if (refreshSequenceRef.current !== sequence) return;
+        // Keep the spin visible briefly so a fast refresh still reads as an action.
+        const remaining = Math.max(0, 350 - (Date.now() - startedAt));
+        refreshTimerRef.current = window.setTimeout(() => {
+          refreshTimerRef.current = null;
+          if (refreshSequenceRef.current === sequence) setRefreshing(false);
+        }, remaining);
+      });
   };
 
   useEffect(() => {
@@ -212,14 +240,14 @@ export function SidebarPanel({
                   title="在此新建 Markdown 文件"
                   onClick={() => onCreateFile(node.path)}
                 >
-                  <FilePlus size={12} />
-                </button>
-                <button
-                  type="button"
-                  title="在此新建文件夹"
-                  onClick={() => onCreateFolder(node.path)}
-                >
-                  <FolderPlus size={12} />
+                <FilePlus size={15} />
+              </button>
+              <button
+                type="button"
+                title="在此新建文件夹"
+                onClick={() => onCreateFolder(node.path)}
+              >
+                <FolderPlus size={15} />
                 </button>
               </>
             )}
@@ -228,14 +256,14 @@ export function SidebarPanel({
               title="重命名"
               onClick={() => onRenameEntry(node)}
             >
-              <Pencil size={12} />
+              <Pencil size={15} />
             </button>
             <button
               type="button"
               title="删除"
               onClick={() => onDeleteEntry(node)}
             >
-              <Trash2 size={12} />
+              <Trash2 size={15} />
             </button>
           </span>
         </div>
@@ -304,7 +332,7 @@ export function SidebarPanel({
                 onClick={() => onCreateFile(workspacePath)}
                 title="新建文件"
               >
-                <FilePlus size={13} />
+                <FilePlus size={15} />
               </button>
               <button
                 type="button"
@@ -312,20 +340,22 @@ export function SidebarPanel({
                 onClick={() => onCreateFolder(workspacePath)}
                 title="新建文件夹"
               >
-                <FolderPlus size={13} />
+                <FolderPlus size={15} />
               </button>
               <button
                 type="button"
                 className="panel-close-btn"
-                onClick={onRefreshWorkspace}
-                title="刷新目录"
+                onClick={handleRefresh}
+                data-refreshing={refreshing ? 'true' : undefined}
+                aria-busy={refreshing}
+                title={refreshing ? '正在刷新目录…' : '刷新目录'}
               >
-                <RefreshCw size={13} />
+                <RefreshCw size={15} />
               </button>
             </>
           )}
           <button type="button" className="panel-close-btn" onClick={onClose} title="隐藏侧边栏">
-            <X size={14} />
+            <X size={15} />
           </button>
         </div>
       </div>
@@ -338,7 +368,7 @@ export function SidebarPanel({
             onClick={onOpenWorkspace}
             title={`当前工作目录：${workspacePath}（点击切换）`}
           >
-            <FolderOpen size={13} />
+            <FolderOpen size={15} />
             <span>{getWorkspaceLabel(workspacePath)}</span>
           </button>
           <div className="sidebar-search-modes" role="group" aria-label="文件管理器视图">
@@ -368,7 +398,7 @@ export function SidebarPanel({
             </button>
           </div>
           {searchMode !== 'images' && <div className="sidebar-search-box">
-            <Search size={12} />
+            <Search size={14} />
             <input
               type="text"
               ref={searchMode === 'name' ? nameSearchInputRef : undefined}
@@ -391,7 +421,7 @@ export function SidebarPanel({
                 aria-label="清空搜索"
                 onClick={clearSearch}
               >
-                <XCircle size={13} />
+                <XCircle size={14} />
               </button>
             )}
           </div>}

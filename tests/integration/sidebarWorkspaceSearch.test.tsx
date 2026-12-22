@@ -54,8 +54,11 @@ describe('SidebarPanel workspace content search', () => {
         workspacePath: 'C:\\docs',
         tree: [],
         activeFilePath: null,
+        activeMarkdown: '',
+        openDocuments: [],
+        onWorkspaceDocumentsUpdated: vi.fn().mockResolvedValue(undefined),
         onOpenWorkspace: vi.fn(),
-        onRefreshWorkspace: vi.fn(),
+        onRefreshWorkspace: vi.fn().mockResolvedValue(true),
         onSelectFile: vi.fn(),
         onSelectSearchResult,
         onSearchWorkspaceContent,
@@ -102,5 +105,61 @@ describe('SidebarPanel workspace content search', () => {
       (container.querySelector('.workspace-search-result') as HTMLButtonElement).click();
     });
     expect(onSelectSearchResult).toHaveBeenCalledWith(match, 'needle');
+  });
+
+  it('spins the refresh icon until the workspace refresh finishes', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    mountedContainers.push(container);
+
+    const root = createRoot(container);
+    mountedRoots.push(root);
+    let resolveRefresh: (ok: boolean) => void = () => undefined;
+    const onRefreshWorkspace = vi.fn(
+      () => new Promise<boolean>((resolve) => { resolveRefresh = resolve; }),
+    );
+
+    await act(async () => {
+      root.render(createElement(SidebarPanel, {
+        width: 280,
+        workspacePath: 'C:\\docs',
+        tree: [],
+        activeFilePath: null,
+        activeMarkdown: '',
+        openDocuments: [],
+        onWorkspaceDocumentsUpdated: vi.fn().mockResolvedValue(undefined),
+        onOpenWorkspace: vi.fn(),
+        onRefreshWorkspace,
+        onSelectFile: vi.fn(),
+        onSelectSearchResult: vi.fn(),
+        onSearchWorkspaceContent: vi.fn().mockResolvedValue(result),
+        onCreateFile: vi.fn(),
+        onCreateFolder: vi.fn(),
+        onRenameEntry: vi.fn(),
+        onDeleteEntry: vi.fn(),
+        onClose: vi.fn(),
+      }));
+    });
+
+    const refreshButton = container.querySelector('button[aria-busy]') as HTMLButtonElement;
+    expect(refreshButton).not.toBeNull();
+    expect(refreshButton.getAttribute('aria-busy')).toBe('false');
+    expect(refreshButton.dataset.refreshing).toBeUndefined();
+
+    await act(async () => {
+      refreshButton.click();
+    });
+    expect(onRefreshWorkspace).toHaveBeenCalledTimes(1);
+    expect(refreshButton.getAttribute('aria-busy')).toBe('true');
+    expect(refreshButton.dataset.refreshing).toBe('true');
+    expect(refreshButton.getAttribute('title')).toBe('正在刷新目录…');
+
+    await act(async () => {
+      resolveRefresh(true);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(refreshButton.getAttribute('aria-busy')).toBe('false');
+    expect(refreshButton.dataset.refreshing).toBeUndefined();
+    expect(refreshButton.getAttribute('title')).toBe('刷新目录');
   });
 });

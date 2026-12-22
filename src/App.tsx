@@ -396,19 +396,21 @@ export default function App() {
   }, [theme, setResolvedTheme]);
 
   const refreshWorkspaceTree = useCallback(
-    async (rootPath?: string) => {
+    async (rootPath?: string): Promise<boolean> => {
       const target = rootPath ?? sidebarRoot;
       if (!target || !fileService.isDesktop()) {
         setWorkspaceTree([]);
-        return;
+        return false;
       }
       try {
         const tree = await fileService.listWorkspaceTree(target);
         setWorkspaceTree(tree);
+        return true;
       } catch (error) {
         const message = error instanceof Error ? error.message : '读取工作目录失败';
         setWorkspaceTree([]);
         setLastError(`工作目录无法访问（可能已被移动或重命名）：${message}。请点击文件管理器顶部的目录名称，重新选择该目录。`);
+        return false;
       }
     },
     [sidebarRoot, setLastError],
@@ -1759,7 +1761,7 @@ export default function App() {
                 }
               }}
               onOpenWorkspace={() => void handleOpenWorkspace()}
-              onRefreshWorkspace={() => void refreshWorkspaceTree()}
+              onRefreshWorkspace={() => refreshWorkspaceTree()}
               onSelectFile={(p) => void openFileByPath(p, { updateSidebarRoot: false })}
               onSelectSearchResult={(result, query) => void handleSelectWorkspaceSearchResult(result, query)}
               onSearchWorkspaceContent={handleSearchWorkspaceContent}
