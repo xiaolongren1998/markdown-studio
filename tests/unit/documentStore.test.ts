@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { INITIAL_WELCOME_MARKDOWN, useDocumentStore } from '../../src/stores/documentStore';
+import { INITIAL_WELCOME_MARKDOWN, getActiveTabWarnings, useDocumentStore } from '../../src/stores/documentStore';
 
 describe('useDocumentStore multi-tab lifecycle', () => {
   beforeEach(() => {
@@ -20,7 +20,6 @@ describe('useDocumentStore multi-tab lifecycle', () => {
         },
       ],
       activeTabId: 'doc-1',
-      warnings: [],
       lastError: null,
     });
   });
@@ -88,6 +87,30 @@ describe('useDocumentStore multi-tab lifecycle', () => {
     expect(notifications).toBe(1);
 
     unsubscribe();
+  });
+
+  it('derives HTML warnings from the active tab and refreshes when switching tabs', () => {
+    const store = useDocumentStore.getState();
+    store.openOrActivateFile('D:/notes/plain.md', '第一行<br>第二行\n\n返回 Promise<string>', 1000);
+    const plainId = useDocumentStore.getState().activeTabId;
+    expect(getActiveTabWarnings(useDocumentStore.getState().tabs, plainId)).not.toContain(
+      '检测到原始 HTML 节点：请确认切回 WYSIWYG 后未被静默丢弃。',
+    );
+
+    const rawHtmlId = store.createNewTab('<details><summary>折叠详情</summary>原始 HTML</details>');
+    expect(getActiveTabWarnings(useDocumentStore.getState().tabs, rawHtmlId)).toContain(
+      '检测到原始 HTML 节点：请确认切回 WYSIWYG 后未被静默丢弃。',
+    );
+
+    store.switchTab(plainId);
+    expect(getActiveTabWarnings(useDocumentStore.getState().tabs, plainId)).not.toContain(
+      '检测到原始 HTML 节点：请确认切回 WYSIWYG 后未被静默丢弃。',
+    );
+
+    store.switchTab(rawHtmlId);
+    expect(getActiveTabWarnings(useDocumentStore.getState().tabs, rawHtmlId)).toContain(
+      '检测到原始 HTML 节点：请确认切回 WYSIWYG 后未被静默丢弃。',
+    );
   });
 
   it('updates tab path on rename and clears externalModified on reload', () => {

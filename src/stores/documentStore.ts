@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { markdownAdapter } from '../core/markdown/adapter';
 import type { DocumentState, EditorMode } from '../core/document/types';
 
 export interface TabDocument extends DocumentState {
@@ -11,7 +12,6 @@ export interface TabDocument extends DocumentState {
 interface DocumentStore {
   tabs: TabDocument[];
   activeTabId: string;
-  warnings: string[];
   lastError: string | null;
 
   createNewTab: (content?: string, filePath?: string | null, mtime?: number | null) => string;
@@ -31,7 +31,6 @@ interface DocumentStore {
   updatePathAfterRename: (oldPath: string, newPath: string, isDirectory?: boolean) => void;
   rebasePathsAfterWorkspaceMove: (mappings: Array<{ tabId: string; filePath: string; mtime: number | null }>) => void;
 
-  setWarnings: (warnings: string[]) => void;
   setLastError: (error: string | null) => void;
 }
 
@@ -46,6 +45,15 @@ export function extractFileName(filePath: string | null): string {
   if (!filePath) return '未命名.md';
   const parts = filePath.split(/[/\\]/);
   return parts[parts.length - 1] || '未命名.md';
+}
+
+export function getActiveTabWarnings(
+  tabs: Array<Pick<TabDocument, 'id' | 'content'>>,
+  activeTabId: string,
+): string[] {
+  const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
+  if (!activeTab) return [];
+  return markdownAdapter.validate(activeTab.content).warnings;
 }
 
 function createTab(
@@ -95,7 +103,6 @@ const initialTab: TabDocument = {
 export const useDocumentStore = create<DocumentStore>((set, get) => ({
   tabs: [initialTab],
   activeTabId: initialTab.id,
-  warnings: [],
   lastError: null,
 
   createNewTab: (content = '', filePath = null, mtime = null) => {
@@ -339,6 +346,5 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
     }));
   },
 
-  setWarnings: (warnings) => set({ warnings }),
   setLastError: (lastError) => set({ lastError }),
 }));

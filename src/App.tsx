@@ -28,7 +28,6 @@ import type { ContextMenuState } from './components/context-menu/contextMenuMode
 import { copyTextToClipboard } from './utils/clipboard';
 import { ExportDialog } from './components/dialogs/ExportDialog';
 import { MermaidPreviewModal } from './components/preview/MermaidPreviewModal';
-import { markdownAdapter } from './core/markdown/adapter';
 import { analyzeMarkdown, type OutlineItem } from './core/markdown/outline';
 import { findOutlineItemByAnchor } from './core/markdown/headingAnchor';
 import { hasFileExtension, resolveDocumentLink } from './services/link-service/documentLink';
@@ -39,7 +38,7 @@ import { imageService, type WorkspaceMarkdownUpdate } from './services/image-ser
 import { resolveLocalImagePath } from './services/image-service/imagePath';
 import { exportService } from './services/export-service/exportService';
 import { recoveryService } from './services/recovery-service/recoveryService';
-import { useDocumentStore } from './stores/documentStore';
+import { useDocumentStore, getActiveTabWarnings } from './stores/documentStore';
 import { flushSettingsSave, resolveSystemTheme, useSettingsStore } from './stores/settingsStore';
 import type { EditorMode } from './core/document/types';
 import type { ThemeMode } from './types/settings';
@@ -131,7 +130,6 @@ export default function App() {
   const {
     tabs,
     activeTabId,
-    warnings,
     lastError,
     createNewTab,
     createRecoveredTab,
@@ -148,12 +146,18 @@ export default function App() {
     reloadTabContent,
     updatePathAfterRename,
     rebasePathsAfterWorkspaceMove,
-    setWarnings,
     setLastError,
   } = useDocumentStore();
 
   const activeTab = useMemo(
     () => tabs.find((t) => t.id === activeTabId) ?? tabs[0],
+    [tabs, activeTabId],
+  );
+
+  // Derive warnings from the active document so switching tabs, loading files,
+  // or editing content always reflects the current tab instead of stale global state.
+  const warnings = useMemo(
+    () => getActiveTabWarnings(tabs, activeTabId),
     [tabs, activeTabId],
   );
 
@@ -723,8 +727,6 @@ export default function App() {
       try {
         setLastError(null);
         const result = await fileService.readMarkdownFileWithMeta(targetPath);
-        const validation = markdownAdapter.validate(result.content);
-        setWarnings(validation.warnings);
         // Selecting a document already inside the sidebar tree, restoring a
         // session, or following a same-root search result must not move the
         // sidebar. Only genuine "open a new document" actions re-anchor it.
@@ -739,7 +741,7 @@ export default function App() {
         return false;
       }
     },
-    [addRecentFile, openOrActivateFile, setLastError, setWarnings, setSidebarRootFromDocument],
+    [addRecentFile, openOrActivateFile, setLastError, setSidebarRootFromDocument],
   );
 
   const handleOpenLink = useCallback(
@@ -927,31 +929,26 @@ export default function App() {
     if (currentContent !== undefined) {
       switchTab(activeTab.id, currentContent);
     }
-    setWarnings([]);
     createNewTab('');
-  }, [activeTab.id, createNewTab, setWarnings, switchTab]);
+  }, [activeTab.id, createNewTab, switchTab]);
 
   const handleLoadSample = useCallback(() => {
-    const validation = markdownAdapter.validate(PHASE0_SAMPLE_MARKDOWN);
-    setWarnings(validation.warnings);
     setActiveContent(PHASE0_SAMPLE_MARKDOWN);
     markActiveDirty(true);
-  }, [markActiveDirty, setActiveContent, setWarnings]);
+  }, [markActiveDirty, setActiveContent]);
 
   const handleOpen = useCallback(async () => {
     try {
       setLastError(null);
       const result = await fileService.openMarkdownFile();
       if (!result) return;
-      const validation = markdownAdapter.validate(result.content);
-      setWarnings(validation.warnings);
       setSidebarRootFromDocument(result.filePath);
       openOrActivateFile(result.filePath, result.content, result.mtime);
       addRecentFile(result.filePath);
     } catch (error) {
       setLastError(error instanceof Error ? error.message : '打开文件失败');
     }
-  }, [addRecentFile, openOrActivateFile, setLastError, setWarnings, setSidebarRootFromDocument]);
+  }, [addRecentFile, openOrActivateFile, setLastError, setSidebarRootFromDocument]);
 
   const handleOpenWorkspace = useCallback(async () => {
     try {
@@ -1283,18 +1280,15 @@ export default function App() {
       try {
         setLastError(null);
         const currentContent = editorRef.current?.getMarkdown() ?? activeTab.content;
-        // The Remark adapter validates source syntax; Crepe owns the actual
-        // Markdown <-> ProseMirror conversion when the WYSIWYG instance mounts.
-        // Keep the original source unchanged here to avoid accidental normalization.
-        const validation = markdownAdapter.validate(currentContent);
-
-        setWarnings(validation.warnings);
+        // Crepe owns the actual Markdown <-> ProseMirror conversion when the
+        // WYSIWYG instance mounts. Keep the original source unchanged here to
+        // avoid accidental normalization.
         setActiveMode(targetMode, currentContent);
       } catch (error) {
         setLastError(error instanceof Error ? error.message : '模式切换失败');
       }
     },
-    [activeTab.content, activeTab.mode, setActiveMode, setLastError, setWarnings],
+    [activeTab.content, activeTab.mode, setActiveMode, setLastError],
   );
 
   const handleEditorChange = useCallback(
