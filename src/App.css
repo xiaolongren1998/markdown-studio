@@ -584,6 +584,172 @@ body,
   min-height: 100%;
 }
 
+/* Slash menu: floating card style */
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu {
+  width: 272px;
+  max-width: calc(100vw - 32px);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-floating);
+  font-family: inherit;
+  overflow: hidden;
+  animation: slash-menu-fade-in 140ms ease-out;
+}
+
+@keyframes slash-menu-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wysiwyg-editor-host .milkdown .milkdown-slash-menu {
+    animation: none;
+  }
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .tab-group {
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .tab-group ul {
+  padding: 0;
+  gap: 4px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .tab-group ul li {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--text-secondary);
+  background: transparent;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .tab-group ul li:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .tab-group ul li.selected {
+  background: color-mix(in srgb, var(--accent-color) 14%, transparent);
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups {
+  padding: 6px 8px 8px;
+  max-height: min(420px, 55vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups::-webkit-scrollbar {
+  width: 6px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-secondary) 30%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-secondary) 50%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group h6 {
+  display: none;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group ul {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group + .menu-group::before {
+  height: 1px;
+  margin: 6px 6px;
+  background: color-mix(in srgb, var(--border-color) 70%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: var(--text-primary);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li:hover,
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li.hover {
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li.active {
+  background: color-mix(in srgb, var(--accent-color) 20%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li.hover::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li .milkdown-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text-secondary) 10%, transparent);
+  color: var(--text-secondary);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li .milkdown-icon svg {
+  width: 16px;
+  height: 16px;
+  color: inherit;
+  fill: currentColor;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li:hover .milkdown-icon,
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li.hover .milkdown-icon {
+  background: color-mix(in srgb, var(--accent-color) 16%, transparent);
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li > span:not(.milkdown-icon) {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: inherit;
+}
+
 .wysiwyg-editor-host .milkdown-block-handle {
   z-index: 30;
 }

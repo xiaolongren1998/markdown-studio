@@ -16,6 +16,14 @@ import { getProseMirrorDocumentDiff } from './proseMirrorDocumentDiff';
 import { htmlBreakPlugin } from './htmlBreaks';
 import { createCodeBlockCopyFeedback } from './codeBlockCopyFeedback';
 import { createBlockPointerDrag } from './blockDrag';
+import {
+  crepeBlockEditLocale,
+  crepeCodeMirrorLocale,
+  crepeImageBlockLocale,
+  crepeLinkTooltipLocale,
+  crepePlaceholderLocale,
+  crepeToolbarLocale,
+} from './crepeLocale';
 import '@milkdown/crepe/theme/common/style.css';
 import '@milkdown/crepe/theme/frame.css';
 
@@ -436,14 +444,19 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           [Crepe.Feature.Table]: true,
         },
         featureConfigs: {
+          [Crepe.Feature.BlockEdit]: crepeBlockEditLocale,
+          [Crepe.Feature.Placeholder]: crepePlaceholderLocale,
+          [Crepe.Feature.Toolbar]: crepeToolbarLocale,
+          [Crepe.Feature.LinkTooltip]: crepeLinkTooltipLocale,
           [Crepe.Feature.Table]: {
             selectCellOnClick: false,
           },
           [Crepe.Feature.CodeMirror]: {
-            copyText: '复制',
+            ...crepeCodeMirrorLocale,
             onCopy: () => copyFeedback.onCopy(),
           },
           [Crepe.Feature.ImageBlock]: {
+            ...crepeImageBlockLocale,
             onUpload: async (file: File) => {
               if (onUploadImageRef.current) {
                 return onUploadImageRef.current(file);

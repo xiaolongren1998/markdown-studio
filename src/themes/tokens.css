@@ -3,6 +3,7 @@
   color-scheme: light;
   --bg-primary: #ffffff;
   --bg-secondary: #f7f8fa;
+  --bg-elevated: #ffffff;
   --bg-hover: #eef0f4;
   --text-primary: #202124;
   --text-secondary: #6b7280;
@@ -16,12 +17,14 @@
   --error-bg: #fef2f2;
   --error-text: #b91c1c;
   --code-bg: #f3f4f6;
+  --shadow-floating: 0 16px 40px rgb(15 23 42 / 14%), 0 2px 8px rgb(15 23 42 / 8%);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
   --bg-primary: #111318;
   --bg-secondary: #191c23;
+  --bg-elevated: #1e222b;
   --bg-hover: #232732;
   --text-primary: #e6e8ef;
   --text-secondary: #9ca3af;
@@ -35,6 +38,7 @@
   --error-bg: #2c1618;
   --error-text: #f87171;
   --code-bg: #1e222b;
+  --shadow-floating: 0 18px 44px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 32%);
 }
 
 /* Align Milkdown Crepe surface with active theme */
