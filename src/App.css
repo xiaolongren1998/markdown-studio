@@ -584,6 +584,81 @@ body,
   min-height: 100%;
 }
 
+.wysiwyg-editor-host .milkdown-block-handle {
+  z-index: 30;
+}
+
+.wysiwyg-editor-host .milkdown-block-handle .operation-item:not(.add) {
+  cursor: grab;
+  touch-action: none;
+}
+
+.wysiwyg-editor-host .milkdown-block-handle .operation-item:not(.add):hover {
+  background: var(--bg-hover);
+}
+
+.wysiwyg-editor-host .milkdown-block-handle .operation-item:not(.add):hover svg {
+  fill: var(--text-primary);
+}
+
+.wysiwyg-editor-host[data-block-dragging='true'] .milkdown-block-handle .operation-item:not(.add),
+.wysiwyg-editor-host[data-block-dragging='true'] .milkdown-block-handle .operation-item:not(.add):hover {
+  cursor: grabbing;
+}
+
+.wysiwyg-editor-host[data-block-dragging='true'] .milkdown-block-handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wysiwyg-editor-host[data-block-dragging='true'],
+.wysiwyg-editor-host[data-block-dragging='true'] * {
+  cursor: grabbing !important;
+}
+
+.wysiwyg-editor-host .block-drag-source {
+  opacity: 0.25;
+}
+
+.milkdown.block-drag-preview {
+  position: fixed;
+  z-index: 900;
+  padding: 8px 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.94;
+  border: 1px solid color-mix(in srgb, var(--accent-color) 22%, var(--border-color));
+  border-radius: 8px;
+  background: var(--bg-primary);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.16);
+}
+
+.milkdown.block-drag-preview .ProseMirror {
+  padding: 0;
+  outline: none;
+}
+
+.block-drop-indicator {
+  position: fixed;
+  z-index: 901;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-color);
+  pointer-events: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-color) 18%, transparent);
+}
+
+.block-drop-indicator::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-color);
+}
+
 .wysiwyg-editor-host .copy-button {
   transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }

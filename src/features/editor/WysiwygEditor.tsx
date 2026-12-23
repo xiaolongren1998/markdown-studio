@@ -15,6 +15,7 @@ import { collectWysiwygMatches } from './wysiwygSearch';
 import { getProseMirrorDocumentDiff } from './proseMirrorDocumentDiff';
 import { htmlBreakPlugin } from './htmlBreaks';
 import { createCodeBlockCopyFeedback } from './codeBlockCopyFeedback';
+import { createBlockPointerDrag } from './blockDrag';
 import '@milkdown/crepe/theme/common/style.css';
 import '@milkdown/crepe/theme/frame.css';
 
@@ -409,6 +410,18 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       latestMarkdownRef.current = initialDocument;
       outlineHeadingCountRef.current = 0;
       const copyFeedback = createCodeBlockCopyFeedback({ root });
+      const blockDrag = createBlockPointerDrag({
+        root,
+        getView: () => {
+          const crepe = crepeRef.current;
+          if (!crepe) return null;
+          try {
+            return crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+          } catch {
+            return null;
+          }
+        },
+      });
 
       const crepe = new Crepe({
         root,
@@ -585,6 +598,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           crepeRef.current = null;
         }
         copyFeedback.destroy();
+        blockDrag.destroy();
         crepe.destroy();
       };
     }, [readOnly, readOnly ? undefined : docVersion]);
