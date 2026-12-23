@@ -91,8 +91,6 @@ export function MenuBar({
 
   return (
     <div ref={barRef} className="menu-bar" role="menubar" aria-label="主菜单">
-      <span className="menu-brand">Markdown Studio</span>
-
       <div className="menu-item-wrapper">
         <button
           type="button"
