@@ -51,6 +51,10 @@
   --crepe-color-on-surface-variant: var(--text-secondary);
   --crepe-color-outline: var(--border-color);
   --crepe-color-primary: var(--accent-color);
+  --crepe-color-secondary: var(--bg-hover);
+  --crepe-color-on-secondary: var(--text-primary);
+  --crepe-color-hover: var(--bg-hover);
+  --crepe-color-selected: color-mix(in srgb, var(--accent-color) 24%, var(--bg-secondary));
   --crepe-color-inline-code: var(--accent-color);
   --crepe-color-inline-area: var(--code-bg);
   background: var(--bg-primary) !important;

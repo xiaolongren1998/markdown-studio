@@ -24,6 +24,7 @@ import {
   crepePlaceholderLocale,
   crepeToolbarLocale,
 } from './crepeLocale';
+import { tableColumnMenuIcon, tableRowMenuIcon } from './crepeTableIcons';
 import '@milkdown/crepe/theme/common/style.css';
 import '@milkdown/crepe/theme/frame.css';
 
@@ -450,6 +451,8 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           [Crepe.Feature.LinkTooltip]: crepeLinkTooltipLocale,
           [Crepe.Feature.Table]: {
             selectCellOnClick: false,
+            colDragHandleIcon: tableColumnMenuIcon,
+            rowDragHandleIcon: tableRowMenuIcon,
           },
           [Crepe.Feature.CodeMirror]: {
             ...crepeCodeMirrorLocale,
