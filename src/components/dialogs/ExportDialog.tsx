@@ -78,7 +78,7 @@ export function ExportDialog({
             <span>导出格式</span>
             <select value={format} onChange={(e) => setFormat(e.target.value as 'html' | 'pdf')}>
               <option value="html">HTML（独立网页文件）</option>
-              <option value="pdf">PDF（打印导出）</option>
+              <option value="pdf">PDF（直接保存文件）</option>
             </select>
           </label>
 
@@ -138,7 +138,7 @@ export function ExportDialog({
               disabled={exporting}
               onClick={() => void handleConfirm()}
             >
-              {exporting ? '处理中...' : format === 'html' ? '导出 HTML' : '打开 PDF 打印'}
+              {exporting ? '处理中...' : format === 'html' ? '导出 HTML' : '导出 PDF'}
             </button>
           </div>
         </div>

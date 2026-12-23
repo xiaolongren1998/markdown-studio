@@ -51,6 +51,38 @@ describe('exporter & mermaid helpers', () => {
     expect(html).toContain('<svg data-test="mermaid"></svg>');
   });
 
+  it('resolves local image sources into self-contained data URLs before sanitization', async () => {
+    const seen: string[] = [];
+    const html = await markdownToHtmlFragment(
+      [
+        '![相对图](./assets/pic.png)',
+        '',
+        '![绝对图](C:/Users/demo/pic.jpg)',
+        '',
+        '<img src="./assets/raw.png" alt="raw">',
+        '',
+        '![远程图](https://example.com/remote.png)',
+      ].join('\n'),
+      async (src) => {
+        seen.push(src);
+        if (src.startsWith('http')) return null;
+        return `data:image/png;base64,RESOLVED${seen.length}`;
+      },
+    );
+
+    expect(seen).toEqual([
+      './assets/pic.png',
+      'C:/Users/demo/pic.jpg',
+      './assets/raw.png',
+      'https://example.com/remote.png',
+    ]);
+    expect(html).toContain('src="data:image/png;base64,RESOLVED1"');
+    expect(html).toContain('src="data:image/png;base64,RESOLVED2"');
+    expect(html).toContain('src="data:image/png;base64,RESOLVED3"');
+    expect(html).not.toContain('C:/Users/demo/pic.jpg');
+    expect(html).toContain('src="https://example.com/remote.png"');
+  });
+
   it('extracts mermaid blocks with line numbers', () => {
     const md = `# 标题\n\n\`\`\`mermaid\ngraph TD\n  A-->B\n\`\`\`\n`;
     const blocks = extractMermaidBlocks(md);

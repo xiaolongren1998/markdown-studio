@@ -1,5 +1,6 @@
 mod fs_commands;
 mod image_commands;
+mod pdf_export;
 mod recovery_commands;
 mod settings;
 mod workspace_image_assets;
@@ -10,8 +11,9 @@ use fs_commands::{
 };
 use image_commands::{
     copy_document_assets_for_save_as, copy_image_to_assets, download_remote_image_to_assets,
-    save_image_bytes,
+    read_image_as_data_url, save_image_bytes,
 };
+use pdf_export::export_html_to_pdf;
 use recovery_commands::{
     append_app_log, delete_recovery_snapshot, list_recovery_snapshots, save_recovery_snapshot,
 };
@@ -244,9 +246,11 @@ pub fn run() {
             get_file_mtime,
             get_file_metadata,
             save_image_bytes,
+            read_image_as_data_url,
             copy_image_to_assets,
             copy_document_assets_for_save_as,
             download_remote_image_to_assets,
+            export_html_to_pdf,
             scan_workspace_image_assets,
             snapshot_workspace_markdown_documents,
             preflight_workspace_image_rename,

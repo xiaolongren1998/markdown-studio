@@ -2107,7 +2107,10 @@ export default function App() {
         onExportHtml={async (opts) => {
           try {
             const current = editorRef.current?.getMarkdown() ?? activeTab.content;
-            await exportService.exportHtml(current, activeTab.fileName, opts);
+            await exportService.exportHtml(current, activeTab.fileName, opts, {
+              documentPath: activeTab.filePath,
+              workspacePath: lastWorkspace,
+            });
           } catch (error) {
             setLastError(error instanceof Error ? error.message : '导出 HTML 失败');
           }
@@ -2115,13 +2118,16 @@ export default function App() {
         onExportPdf={async (opts) => {
           try {
             const current = editorRef.current?.getMarkdown() ?? activeTab.content;
-            await exportService.exportPdfViaPrint(current, {
+            await exportService.exportPdf(current, activeTab.fileName, {
               title: opts.title,
               theme: 'light',
               includeFrontMatter: opts.includeFrontMatter,
               pageSize: opts.pageSize,
               marginMm: opts.marginMm,
               showPageHeader: opts.showPageHeader,
+            }, {
+              documentPath: activeTab.filePath,
+              workspacePath: lastWorkspace,
             });
           } catch (error) {
             setLastError(error instanceof Error ? error.message : '导出 PDF 失败');

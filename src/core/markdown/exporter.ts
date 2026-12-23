@@ -12,6 +12,8 @@ import rehypeStringify from 'rehype-stringify';
 export type ExportTheme = 'light' | 'dark' | 'paper';
 export type PdfPageSize = 'A4' | 'Letter';
 
+export type ImageSrcResolver = (src: string) => Promise<string | null> | string | null;
+
 export interface ExportOptions {
   title: string;
   theme: ExportTheme;
@@ -19,6 +21,7 @@ export interface ExportOptions {
   pageSize?: PdfPageSize;
   marginMm?: number;
   showPageHeader?: boolean;
+  resolveImageSrc?: ImageSrcResolver;
   renderMermaid?: (code: string, theme: 'default' | 'dark') => Promise<{ svg?: string; error?: string }>;
 }
 
@@ -37,18 +40,54 @@ const sanitizeSchema: Parameters<typeof rehypeSanitize>[0] = {
     span: [...(defaultSchema.attributes?.span ?? []), 'className'],
     div: [...(defaultSchema.attributes?.div ?? []), 'className'],
   },
+  protocols: {
+    ...defaultSchema.protocols,
+    // Local images are converted to data URLs before sanitization so HTML/PDF
+    // exports stay self-contained. Keep this limited to resource URLs.
+    src: [...(defaultSchema.protocols?.src ?? []), 'data'],
+  },
 };
 
-const htmlProcessor = unified()
-  .use(remarkParse)
-  .use(remarkGfm)
-  .use(remarkFrontmatter, ['yaml'])
-  .use(remarkMath)
-  .use(remarkRehype, { allowDangerousHtml: true })
-  .use(rehypeRaw)
-  .use(rehypeSanitize, sanitizeSchema)
-  .use(rehypeKatex)
-  .use(rehypeStringify);
+interface HastNode {
+  type?: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+}
+
+function rehypeResolveImages(options: { resolveImageSrc?: ImageSrcResolver }) {
+  return async (tree: HastNode): Promise<void> => {
+    const resolveImageSrc = options.resolveImageSrc;
+    if (!resolveImageSrc) return;
+
+    const tasks: Promise<void>[] = [];
+    const walk = (node: HastNode) => {
+      if (
+        node.type === 'element' &&
+        node.tagName === 'img' &&
+        node.properties &&
+        typeof node.properties.src === 'string'
+      ) {
+        const properties = node.properties;
+        const originalSrc = properties.src;
+        if (typeof originalSrc !== 'string') {
+          node.children?.forEach(walk);
+          return;
+        }
+        tasks.push(
+          Promise.resolve(resolveImageSrc(originalSrc))
+            .then((resolved) => {
+              if (resolved) properties.src = resolved;
+            })
+            .catch(() => undefined),
+        );
+      }
+      node.children?.forEach(walk);
+    };
+    walk(tree);
+    await Promise.all(tasks);
+  };
+}
 
 export function extractFrontMatter(markdown: string): ParsedFrontMatter {
   const normalized = markdown.replace(/\r\n/g, '\n');
@@ -77,8 +116,22 @@ export function extractFrontMatter(markdown: string): ParsedFrontMatter {
   };
 }
 
-export async function markdownToHtmlFragment(markdown: string): Promise<string> {
-  const file = await htmlProcessor.process(markdown);
+export async function markdownToHtmlFragment(
+  markdown: string,
+  resolveImageSrc?: ImageSrcResolver,
+): Promise<string> {
+  const processor = unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkFrontmatter, ['yaml'])
+    .use(remarkMath)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(rehypeRaw)
+    .use(rehypeResolveImages, { resolveImageSrc })
+    .use(rehypeSanitize, sanitizeSchema)
+    .use(rehypeKatex)
+    .use(rehypeStringify);
+  const file = await processor.process(markdown);
   return String(file);
 }
 
@@ -291,7 +344,7 @@ export async function buildStandaloneHtml(
   const pageSize = options.pageSize ?? 'A4';
   const marginMm = options.marginMm ?? 18;
 
-  let fragment = await markdownToHtmlFragment(fm.body);
+  let fragment = await markdownToHtmlFragment(fm.body, options.resolveImageSrc);
   fragment = await replaceMermaidBlocks(fragment, options.theme, options.renderMermaid);
 
   const metaEntries = Object.entries(fm.fields);
