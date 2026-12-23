@@ -414,6 +414,21 @@ pre code { background: none; border: 0; padding: 0; font-size: inherit; }
 .timeline .when { font-size: 12px; color: var(--text-muted); font-family: var(--mono); }
 .timeline h3 { margin: 4px 0 6px; }
 .timeline p { color: var(--text-soft); font-size: 14px; margin: 0; }
+.timeline .change-group { margin-top: 14px; }
+.timeline .change-group h4 { margin: 0 0 6px; font-size: 13px; color: var(--accent-text); }
+.timeline .change-group ul { margin: 0 0 12px; padding-left: 18px; }
+.timeline .change-group li {
+  position: static;
+  padding: 0;
+  border-left: 0;
+  margin-bottom: 6px;
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.timeline .change-group li::before { display: none; }
+.timeline .change-group strong { color: var(--text); font-weight: 600; }
+.timeline .change-group + p { margin-top: 6px; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 900px) {
