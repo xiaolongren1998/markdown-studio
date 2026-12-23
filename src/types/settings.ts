@@ -20,6 +20,7 @@ export interface AppSettings {
   autoSaveDelay: number;
   defaultFontSize: number;
   lastWorkspace: string;
+  sidebarRoot: string;
   recentFiles: string[];
   openFiles: string[];
   activeFilePath: string | null;
@@ -38,6 +39,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoSaveDelay: 1500,
   defaultFontSize: 16,
   lastWorkspace: '',
+  sidebarRoot: '',
   recentFiles: [],
   openFiles: [],
   activeFilePath: null,

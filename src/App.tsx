@@ -8,28 +8,37 @@ import { findMatchIndexOnLine } from './features/search/workspaceSearchNavigatio
 import { isFileMonitorSnapshotCurrent, shouldFlagExternalModification } from './features/file-monitor/fileMonitor';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import { WysiwygEditor, type EditorHandle } from './features/editor/WysiwygEditor';
 import { SourceEditor } from './features/source-editor/SourceEditor';
 import { MenuBar } from './components/menu-bar/MenuBar';
 import { Toolbar } from './components/toolbar/Toolbar';
 import { TabBar } from './components/tabs/TabBar';
 import { FindReplaceBar } from './components/search/FindReplaceBar';
-import { SidebarPanel } from './components/sidebar/SidebarPanel';
+import { SidebarPanel, type SidebarPanelHandle } from './components/sidebar/SidebarPanel';
 import { OutlinePanel } from './components/outline/OutlinePanel';
 import { StatusBar } from './components/status-bar/StatusBar';
 import { ResizeHandle } from './components/layout/ResizeHandle';
 import { ShortcutsDialog } from './components/dialogs/ShortcutsDialog';
+import { AppDialogHost } from './components/dialogs/AppDialogHost';
+import { appDialog } from './components/dialogs/appDialogStore';
+import { ContextMenu } from './components/context-menu/ContextMenu';
+import { buildAppContextMenuItems, type ContextMenuTarget, type ContextMenuTargetInfo, type EditCommand } from './components/context-menu/appContextMenu';
+import type { ContextMenuState } from './components/context-menu/contextMenuModel';
+import { copyTextToClipboard } from './utils/clipboard';
 import { ExportDialog } from './components/dialogs/ExportDialog';
 import { MermaidPreviewModal } from './components/preview/MermaidPreviewModal';
-import { markdownAdapter } from './core/markdown/adapter';
 import { analyzeMarkdown, type OutlineItem } from './core/markdown/outline';
+import { findOutlineItemByAnchor } from './core/markdown/headingAnchor';
+import { hasFileExtension, resolveDocumentLink } from './services/link-service/documentLink';
+import { normalizeNewFileName, validateEntryName } from './features/workspace/entryName';
 import { createFindMatchCounter, findMatches, replaceAllMatchesFromRanges, replaceSingleMatch } from './core/markdown/search';
 import { fileService, type FileMetadata, type FileTreeNode, type WorkspaceContentMatch } from './services/file-service/fileService';
 import { imageService, type WorkspaceMarkdownUpdate } from './services/image-service/imageService';
 import { resolveLocalImagePath } from './services/image-service/imagePath';
 import { exportService } from './services/export-service/exportService';
 import { recoveryService } from './services/recovery-service/recoveryService';
-import { useDocumentStore } from './stores/documentStore';
+import { useDocumentStore, getActiveTabWarnings } from './stores/documentStore';
 import { flushSettingsSave, resolveSystemTheme, useSettingsStore } from './stores/settingsStore';
 import type { EditorMode } from './core/document/types';
 import type { ThemeMode } from './types/settings';
@@ -121,7 +130,6 @@ export default function App() {
   const {
     tabs,
     activeTabId,
-    warnings,
     lastError,
     createNewTab,
     createRecoveredTab,
@@ -138,12 +146,18 @@ export default function App() {
     reloadTabContent,
     updatePathAfterRename,
     rebasePathsAfterWorkspaceMove,
-    setWarnings,
     setLastError,
   } = useDocumentStore();
 
   const activeTab = useMemo(
     () => tabs.find((t) => t.id === activeTabId) ?? tabs[0],
+    [tabs, activeTabId],
+  );
+
+  // Derive warnings from the active document so switching tabs, loading files,
+  // or editing content always reflects the current tab instead of stale global state.
+  const warnings = useMemo(
+    () => getActiveTabWarnings(tabs, activeTabId),
     [tabs, activeTabId],
   );
 
@@ -165,6 +179,7 @@ export default function App() {
     outlineWidth,
     editorMaxWidth,
     lastWorkspace,
+    sidebarRoot,
     recentFiles,
     openFiles,
     activeFilePath,
@@ -179,7 +194,8 @@ export default function App() {
     resizeOutlineBy,
     setEditorMaxWidth,
     setLastWorkspace,
-    setWorkspaceRootFromDocument,
+    setSidebarRoot,
+    setSidebarRootFromDocument,
     addRecentFile,
     clearRecentFiles,
     setOpenFiles,
@@ -192,6 +208,7 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [exportOpen, setExportOpen] = useState<boolean>(false);
   const [mermaidOpen, setMermaidOpen] = useState<boolean>(false);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [focusMode, setFocusMode] = useState<boolean>(false);
   const [typewriterMode, setTypewriterMode] = useState<boolean>(false);
   const [findOpen, setFindOpen] = useState<boolean>(false);
@@ -207,8 +224,14 @@ export default function App() {
     readyRevision: number;
     requiresReadySignal: boolean;
   } | null>(null);
+  const [pendingLinkAnchor, setPendingLinkAnchor] = useState<{
+    tabId: string;
+    anchor: string;
+    readyRevision: number;
+  } | null>(null);
 
   const previousFindTabIdRef = useRef(activeTab.id);
+  const sidebarPanelRef = useRef<SidebarPanelHandle | null>(null);
   const editorRef = useRef<EditorHandle | null>(null);
   const splitPreviewEditorRef = useRef<EditorHandle | null>(null);
   const splitScrollSyncRef = useRef<ReturnType<typeof createBidirectionalScrollSync> | null>(null);
@@ -250,9 +273,12 @@ export default function App() {
         await recoveryService.log('info', `startup recovery check found ${snapshots.length} snapshot(s)`);
         for (const snapshot of snapshots) {
           await recoveryService.log('info', `recovery prompt shown; id=${snapshot.id}; name=${snapshot.fileName}; chars=${snapshot.content.length}`);
-          const shouldRestore = window.confirm(
-            `发现未正常关闭时保存的恢复内容：「${snapshot.fileName}」。\n更新时间：${new Date(snapshot.updatedAt).toLocaleString()}\n是否恢复？`,
-          );
+          const shouldRestore = await appDialog.confirm({
+            title: '恢复未保存内容',
+            message: `发现未正常关闭时保存的恢复内容：「${snapshot.fileName}」。\n更新时间：${new Date(snapshot.updatedAt).toLocaleString()}\n是否恢复？`,
+            confirmLabel: '恢复',
+            cancelLabel: '不恢复',
+          });
           await recoveryService.log('info', `recovery prompt answer; id=${snapshot.id}; restore=${shouldRestore}`);
           if (shouldRestore) {
             const restoredTabId = createRecoveredTab(snapshot.content, snapshot.fileName);
@@ -357,7 +383,10 @@ export default function App() {
         const message = error instanceof Error ? error.message : String(error);
         await recoveryService.log('error', `close protection failed: ${message}`);
         setLastError(message);
-        window.alert(`恢复快照未能安全写入，程序暂未退出。请检查磁盘空间或权限后重试。\\n\\n${message}`);
+        await appDialog.alert({
+          title: '无法安全退出',
+          message: `恢复快照未能安全写入，程序暂未退出。请检查磁盘空间或权限后重试。\n\n${message}`,
+        });
       });
     }).then((fn) => {
       if (disposed) fn();
@@ -386,29 +415,31 @@ export default function App() {
   }, [theme, setResolvedTheme]);
 
   const refreshWorkspaceTree = useCallback(
-    async (rootPath?: string) => {
-      const target = rootPath ?? lastWorkspace;
+    async (rootPath?: string): Promise<boolean> => {
+      const target = rootPath ?? sidebarRoot;
       if (!target || !fileService.isDesktop()) {
         setWorkspaceTree([]);
-        return;
+        return false;
       }
       try {
         const tree = await fileService.listWorkspaceTree(target);
         setWorkspaceTree(tree);
+        return true;
       } catch (error) {
         const message = error instanceof Error ? error.message : '读取工作目录失败';
         setWorkspaceTree([]);
         setLastError(`工作目录无法访问（可能已被移动或重命名）：${message}。请点击文件管理器顶部的目录名称，重新选择该目录。`);
+        return false;
       }
     },
-    [lastWorkspace, setLastError],
+    [sidebarRoot, setLastError],
   );
 
   useEffect(() => {
-    if (hydrated && lastWorkspace) {
-      void refreshWorkspaceTree(lastWorkspace);
+    if (hydrated && sidebarRoot) {
+      void refreshWorkspaceTree(sidebarRoot);
     }
-  }, [hydrated, lastWorkspace, refreshWorkspaceTree]);
+  }, [hydrated, sidebarRoot, refreshWorkspaceTree]);
 
   useEffect(() => {
     splitScrollSyncRef.current?.cancel();
@@ -674,14 +705,34 @@ export default function App() {
     pendingWorkspaceNavigation,
   ]);
 
+  // A relative link may point at another document with a heading anchor.
+  // Wait until the target tab's editor is ready before scrolling to it.
+  useEffect(() => {
+    const pending = pendingLinkAnchor;
+    if (!pending) return;
+    if (pending.tabId !== activeTab.id) return;
+    if (editorReadyRevision <= pending.readyRevision) return;
+    const item = findOutlineItemByAnchor(outlineItems, pending.anchor);
+    if (item && editorRef.current) {
+      editorRef.current.scrollToHeading?.(item.line, item.text);
+    }
+    setPendingLinkAnchor(null);
+  }, [activeTab.id, editorReadyRevision, outlineItems, pendingLinkAnchor]);
+
   const openFileByPath = useCallback(
-    async (targetPath: string): Promise<boolean> => {
+    async (
+      targetPath: string,
+      options: { updateSidebarRoot?: boolean } = {},
+    ): Promise<boolean> => {
       try {
         setLastError(null);
         const result = await fileService.readMarkdownFileWithMeta(targetPath);
-        const validation = markdownAdapter.validate(result.content);
-        setWarnings(validation.warnings);
-        setWorkspaceRootFromDocument(result.filePath);
+        // Selecting a document already inside the sidebar tree, restoring a
+        // session, or following a same-root search result must not move the
+        // sidebar. Only genuine "open a new document" actions re-anchor it.
+        if (options.updateSidebarRoot !== false) {
+          setSidebarRootFromDocument(result.filePath);
+        }
         openOrActivateFile(result.filePath, result.content, result.mtime);
         addRecentFile(result.filePath);
         return true;
@@ -690,7 +741,58 @@ export default function App() {
         return false;
       }
     },
-    [addRecentFile, openOrActivateFile, setLastError, setWarnings, setWorkspaceRootFromDocument],
+    [addRecentFile, openOrActivateFile, setLastError, setSidebarRootFromDocument],
+  );
+
+  const handleOpenLink = useCallback(
+    async (href: string) => {
+      const resolved = resolveDocumentLink(href, activeTab.filePath);
+      if (resolved.kind === 'invalid') {
+        setLastError(resolved.reason);
+        return;
+      }
+      if (resolved.kind === 'external') {
+        try {
+          await openUrl(resolved.url);
+        } catch (error) {
+          setLastError(error instanceof Error ? error.message : '打开外部链接失败');
+        }
+        return;
+      }
+
+      let targetPath = resolved.path;
+      let metadata = await fileService.getFileMetadataStrict(targetPath);
+      if (!metadata && !hasFileExtension(targetPath)) {
+        // A bare destination such as `[guide](guide)` conventionally means `guide.md`.
+        const withExtension = `${targetPath}.md`;
+        const extensionMetadata = await fileService.getFileMetadataStrict(withExtension);
+        if (extensionMetadata) {
+          targetPath = withExtension;
+          metadata = extensionMetadata;
+        }
+      }
+      if (!metadata) {
+        setLastError(`链接目标文件不存在：${targetPath}`);
+        return;
+      }
+
+      const previousTabId = activeTab.id;
+      const opened = await openFileByPath(targetPath, { updateSidebarRoot: false });
+      if (!opened || !resolved.anchor) return;
+      const targetTabId = useDocumentStore.getState().activeTabId;
+      if (targetTabId === previousTabId) {
+        // Same tab: the editor is already mounted, so no ready signal is coming.
+        const item = findOutlineItemByAnchor(outlineItems, resolved.anchor);
+        if (item) editorRef.current?.scrollToHeading?.(item.line, item.text);
+        return;
+      }
+      setPendingLinkAnchor({
+        tabId: targetTabId,
+        anchor: resolved.anchor,
+        readyRevision: editorReadyRevision,
+      });
+    },
+    [activeTab.filePath, activeTab.id, editorReadyRevision, openFileByPath, outlineItems, setLastError],
   );
 
   // Restore the previous file-backed tab session only after crash recovery has
@@ -714,7 +816,7 @@ export default function App() {
     void (async () => {
       const unavailable: string[] = [];
       for (const path of paths) {
-        const opened = await openFileByPath(path);
+        const opened = await openFileByPath(path, { updateSidebarRoot: false });
         if (!opened) unavailable.push(path);
       }
 
@@ -726,7 +828,9 @@ export default function App() {
         const alreadyOpen = useDocumentStore.getState().tabs.find(
           (tab) => tab.filePath && normalize(tab.filePath) === normalize(requestedPath),
         );
-        const opened = await openFileByPath(alreadyOpen?.filePath ?? requestedPath);
+        const opened = await openFileByPath(alreadyOpen?.filePath ?? requestedPath, {
+          updateSidebarRoot: false,
+        });
         if (!opened) {
           launchFailures.push(requestedPath);
           continue;
@@ -743,6 +847,13 @@ export default function App() {
         : restoredActiveTab;
       if (activeTab) {
         state.switchTab(activeTab.id);
+        // A file-association launch re-anchors the sidebar once on the launched
+        // document. A plain launch keeps the persisted root; only fall back to
+        // the active document when no root was recorded yet.
+        // Never let each restored tab re-anchor it in sequence.
+        if (activeTab.filePath && (launchTabId || !sidebarRoot)) {
+          setSidebarRootFromDocument(activeTab.filePath);
+        }
       }
 
       const messages: string[] = [];
@@ -768,6 +879,8 @@ export default function App() {
     openFileByPath,
     openFiles,
     setLastError,
+    setSidebarRootFromDocument,
+    sidebarRoot,
     startupRecoveryComplete,
   ]);
 
@@ -780,8 +893,8 @@ export default function App() {
   }, [activeTabId, hydrated, sessionRestoreComplete, setOpenFiles, tabs]);
 
   const handleSearchWorkspaceContent = useCallback(
-    (query: string) => fileService.searchWorkspaceContent(lastWorkspace, query, false),
-    [lastWorkspace],
+    (query: string) => fileService.searchWorkspaceContent(sidebarRoot, query, false),
+    [sidebarRoot],
   );
 
   const handleSelectWorkspaceSearchResult = useCallback(
@@ -790,7 +903,7 @@ export default function App() {
       const previousTabId = previousState.activeTabId;
       const previousTab = previousState.tabs.find((tab) => tab.id === previousTabId);
       const previousEditorVersion = previousTab?.editorVersion;
-      const opened = await openFileByPath(result.filePath);
+      const opened = await openFileByPath(result.filePath, { updateSidebarRoot: false });
       if (!opened) return;
       const targetState = useDocumentStore.getState();
       const targetTabId = targetState.activeTabId;
@@ -816,31 +929,26 @@ export default function App() {
     if (currentContent !== undefined) {
       switchTab(activeTab.id, currentContent);
     }
-    setWarnings([]);
     createNewTab('');
-  }, [activeTab.id, createNewTab, setWarnings, switchTab]);
+  }, [activeTab.id, createNewTab, switchTab]);
 
   const handleLoadSample = useCallback(() => {
-    const validation = markdownAdapter.validate(PHASE0_SAMPLE_MARKDOWN);
-    setWarnings(validation.warnings);
     setActiveContent(PHASE0_SAMPLE_MARKDOWN);
     markActiveDirty(true);
-  }, [markActiveDirty, setActiveContent, setWarnings]);
+  }, [markActiveDirty, setActiveContent]);
 
   const handleOpen = useCallback(async () => {
     try {
       setLastError(null);
       const result = await fileService.openMarkdownFile();
       if (!result) return;
-      const validation = markdownAdapter.validate(result.content);
-      setWarnings(validation.warnings);
-      setWorkspaceRootFromDocument(result.filePath);
+      setSidebarRootFromDocument(result.filePath);
       openOrActivateFile(result.filePath, result.content, result.mtime);
       addRecentFile(result.filePath);
     } catch (error) {
       setLastError(error instanceof Error ? error.message : '打开文件失败');
     }
-  }, [addRecentFile, openOrActivateFile, setLastError, setWarnings, setWorkspaceRootFromDocument]);
+  }, [addRecentFile, openOrActivateFile, setLastError, setSidebarRootFromDocument]);
 
   const handleOpenWorkspace = useCallback(async () => {
     try {
@@ -871,11 +979,12 @@ export default function App() {
       }
 
       setLastWorkspace(dir);
+      setSidebarRoot(dir);
       await refreshWorkspaceTree(dir);
     } catch (error) {
       setLastError(error instanceof Error ? error.message : '打开工作目录失败');
     }
-  }, [lastWorkspace, rebasePathsAfterWorkspaceMove, refreshWorkspaceTree, setLastError, setLastWorkspace, setTabExternalModified]);
+  }, [lastWorkspace, rebasePathsAfterWorkspaceMove, refreshWorkspaceTree, setLastError, setLastWorkspace, setSidebarRoot, setTabExternalModified]);
 
   const handleSave = useCallback(async () => {
     const snapshot = useDocumentStore.getState().tabs.find((tab) => tab.id === activeTab.id);
@@ -915,14 +1024,14 @@ export default function App() {
             await recoveryService.remove(tabId);
           }
           addRecentFile(saved.filePath);
-          if (lastWorkspace) void refreshWorkspaceTree(lastWorkspace);
+          if (sidebarRoot) void refreshWorkspaceTree(sidebarRoot);
         }
       }
     } catch (error) {
       if (isExternalModificationError(error)) setTabExternalModified(tabId, true);
       setLastError(error instanceof Error ? error.message : String(error) || '保存文件失败');
     }
-  }, [activeTab.id, addRecentFile, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, setTabExternalModified]);
+  }, [activeTab.id, addRecentFile, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, setTabExternalModified, sidebarRoot]);
 
   const handleSaveAs = useCallback(async () => {
     const snapshot = useDocumentStore.getState().tabs.find((tab) => tab.id === activeTab.id);
@@ -947,12 +1056,12 @@ export default function App() {
           await recoveryService.remove(tabId);
         }
         addRecentFile(saved.filePath);
-        if (lastWorkspace) void refreshWorkspaceTree(lastWorkspace);
+        if (sidebarRoot) void refreshWorkspaceTree(sidebarRoot);
       }
     } catch (error) {
       setLastError(error instanceof Error ? error.message : '另存为失败');
     }
-  }, [activeTab.id, addRecentFile, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError]);
+  }, [activeTab.id, addRecentFile, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, sidebarRoot]);
 
   // Debounced document auto-save. Unsaved documents and externally modified files are skipped.
   useEffect(() => {
@@ -1024,26 +1133,37 @@ export default function App() {
 
   const handleCloseTab = useCallback(
     (targetTabId: string) => {
-      const target = tabs.find((t) => t.id === targetTabId);
-      if (target?.dirty && !window.confirm(`「${target.fileName}」有未保存修改，确定关闭吗？`)) {
-        return;
-      }
-      if (target) void recoveryService.remove(targetTabId).catch(() => undefined);
-      closeTab(targetTabId);
+      void (async () => {
+        const target = tabs.find((t) => t.id === targetTabId);
+        if (target?.dirty) {
+          const confirmed = await appDialog.confirm({
+            title: '关闭未保存文档',
+            message: `「${target.fileName}」有未保存修改，确定关闭吗？`,
+            confirmLabel: '关闭',
+            danger: true,
+          });
+          if (!confirmed) return;
+        }
+        if (target) void recoveryService.remove(targetTabId).catch(() => undefined);
+        closeTab(targetTabId);
+      })();
     },
     [closeTab, tabs],
   );
 
-  const handleCreateFile = useCallback(
-    async (parentDir: string) => {
-      const rawName = window.prompt('请输入新文件名（例如 notes.md）：', 'untitled.md');
-      if (!rawName?.trim()) return;
-      const fileName = rawName.trim().endsWith('.md') ? rawName.trim() : `${rawName.trim()}.md`;
-      const targetPath = joinPath(parentDir, fileName);
+  const handleCommitCreateFile = useCallback(
+    async (parentDir: string, name: string) => {
+      const invalid = validateEntryName(name);
+      if (invalid) {
+        setLastError(invalid);
+        return;
+      }
+      const targetPath = joinPath(parentDir, normalizeNewFileName(name));
       try {
+        setLastError(null);
         await fileService.createMarkdownFile(targetPath);
         await refreshWorkspaceTree();
-        await openFileByPath(targetPath);
+        await openFileByPath(targetPath, { updateSidebarRoot: false });
       } catch (error) {
         setLastError(error instanceof Error ? error.message : '创建文件失败');
       }
@@ -1051,12 +1171,16 @@ export default function App() {
     [openFileByPath, refreshWorkspaceTree, setLastError],
   );
 
-  const handleCreateFolder = useCallback(
-    async (parentDir: string) => {
-      const rawName = window.prompt('请输入新文件夹名称：');
-      if (!rawName?.trim()) return;
-      const targetPath = joinPath(parentDir, rawName.trim());
+  const handleCommitCreateFolder = useCallback(
+    async (parentDir: string, name: string) => {
+      const invalid = validateEntryName(name);
+      if (invalid) {
+        setLastError(invalid);
+        return;
+      }
+      const targetPath = joinPath(parentDir, name);
       try {
+        setLastError(null);
         await fileService.createDirectory(targetPath);
         await refreshWorkspaceTree();
       } catch (error) {
@@ -1066,12 +1190,17 @@ export default function App() {
     [refreshWorkspaceTree, setLastError],
   );
 
-  const handleRenameEntry = useCallback(
-    async (node: FileTreeNode) => {
-      const nextName = window.prompt('请输入新名称：', node.name);
-      if (!nextName?.trim() || nextName.trim() === node.name) return;
-      const newPath = joinPath(parentDirOf(node.path), nextName.trim());
+  const handleCommitRenameEntry = useCallback(
+    async (node: FileTreeNode, nextName: string) => {
+      const invalid = validateEntryName(nextName);
+      if (invalid) {
+        setLastError(invalid);
+        return;
+      }
+      if (nextName === node.name) return;
+      const newPath = joinPath(parentDirOf(node.path), nextName);
       try {
+        setLastError(null);
         await fileService.renameEntry(node.path, newPath);
         updatePathAfterRename(node.path, newPath, node.isDir);
         await refreshWorkspaceTree();
@@ -1091,9 +1220,12 @@ export default function App() {
       const detail = affectedTabs.length
         ? `\n\n将同时关闭 ${affectedTabs.length} 个已打开的文档，其中 ${dirtyCount} 个存在未保存修改。`
         : '';
-      const confirmed = window.confirm(
-        `确定要删除${node.isDir ? '文件夹' : '文件'}「${node.name}」吗？此操作不可撤销。${detail}`,
-      );
+      const confirmed = await appDialog.confirm({
+        title: `删除${node.isDir ? '文件夹' : '文件'}`,
+        message: `确定要删除${node.isDir ? '文件夹' : '文件'}「${node.name}」吗？此操作不可撤销。${detail}`,
+        confirmLabel: '删除',
+        danger: true,
+      });
       if (!confirmed) return;
       try {
         await fileService.deleteEntry(node.path);
@@ -1148,18 +1280,15 @@ export default function App() {
       try {
         setLastError(null);
         const currentContent = editorRef.current?.getMarkdown() ?? activeTab.content;
-        // The Remark adapter validates source syntax; Crepe owns the actual
-        // Markdown <-> ProseMirror conversion when the WYSIWYG instance mounts.
-        // Keep the original source unchanged here to avoid accidental normalization.
-        const validation = markdownAdapter.validate(currentContent);
-
-        setWarnings(validation.warnings);
+        // Crepe owns the actual Markdown <-> ProseMirror conversion when the
+        // WYSIWYG instance mounts. Keep the original source unchanged here to
+        // avoid accidental normalization.
         setActiveMode(targetMode, currentContent);
       } catch (error) {
         setLastError(error instanceof Error ? error.message : '模式切换失败');
       }
     },
-    [activeTab.content, activeTab.mode, setActiveMode, setLastError, setWarnings],
+    [activeTab.content, activeTab.mode, setActiveMode, setLastError],
   );
 
   const handleEditorChange = useCallback(
@@ -1445,6 +1574,177 @@ export default function App() {
     editorRef.current?.redo?.();
   }, []);
 
+  const handleEditCommand = useCallback((command: EditCommand) => {
+    if (command === 'undo' && editorRef.current?.undo) {
+      editorRef.current.undo();
+      return;
+    }
+    if (command === 'redo' && editorRef.current?.redo) {
+      editorRef.current.redo();
+      return;
+    }
+    document.execCommand(command);
+  }, []);
+
+  const handleCloseTabs = useCallback(
+    (shouldClose: (tab: { id: string; dirty: boolean }) => boolean) => {
+      const targets = tabs.filter(shouldClose);
+      if (targets.length === 0) return;
+      const dirtyCount = targets.filter((tab) => tab.dirty).length;
+      void (async () => {
+        if (dirtyCount > 0) {
+          const confirmed = await appDialog.confirm({
+            title: '关闭未保存文档',
+            message: `有 ${dirtyCount} 个文档存在未保存修改，确定关闭选中的 ${targets.length} 个标签页吗？`,
+            confirmLabel: '关闭',
+            danger: true,
+          });
+          if (!confirmed) return;
+        }
+        for (const tab of targets) {
+          void recoveryService.remove(tab.id).catch(() => undefined);
+          closeTab(tab.id);
+        }
+      })();
+    },
+    [closeTab, tabs],
+  );
+
+  const handleRevealInSidebar = useCallback(
+    (filePath: string) => {
+      const parent = parentDirOf(filePath);
+      if (parent) {
+        setSidebarRoot(parent);
+        void refreshWorkspaceTree(parent);
+      }
+      const matchingTab = tabs.find((tab) => tab.filePath?.toLowerCase() === filePath.toLowerCase());
+      if (matchingTab && matchingTab.id !== activeTabId) {
+        switchTab(matchingTab.id, editorRef.current?.getMarkdown());
+      }
+    },
+    [activeTabId, refreshWorkspaceTree, setSidebarRoot, switchTab, tabs],
+  );
+
+  const handleCopyText = useCallback((text: string) => {
+    void copyTextToClipboard(text).catch(() => setLastError('复制到剪贴板失败'));
+  }, [setLastError]);
+
+  useEffect(() => {
+    const onContextMenu = (event: MouseEvent) => {
+      event.preventDefault();
+      setContextMenu(null);
+
+      const target = event.target instanceof Element ? event.target : null;
+      let host: Element | null = target;
+      let kind: ContextMenuTarget = 'global';
+      while (host) {
+        const declared = host.getAttribute('data-context-menu') as ContextMenuTarget | null;
+        if (declared) {
+          kind = declared;
+          break;
+        }
+        host = host.parentElement;
+      }
+      // Search/find/dialog inputs need clipboard actions rather than the
+      // surrounding panel's menu, while the editor keeps its richer menu.
+      if (
+        target?.closest('input, textarea, [contenteditable="true"]') &&
+        (kind === 'global' || kind === 'tree-blank' || kind === 'tab-blank')
+      ) {
+        kind = 'text-input';
+        host = null;
+      }
+
+      const path = host?.getAttribute('data-node-path') ?? null;
+      const info: ContextMenuTargetInfo = {
+        target: kind,
+        node: path
+          ? {
+              path,
+              name: host?.getAttribute('data-node-name') ?? '',
+              isDir: host?.getAttribute('data-node-is-dir') === 'true',
+            }
+          : undefined,
+        tabId: host?.getAttribute('data-tab-id') ?? undefined,
+        href: target?.closest('a[href]')?.getAttribute('href') ?? null,
+        assetPath: host?.getAttribute('data-asset-path') ?? undefined,
+        assetName: host?.getAttribute('data-asset-name') ?? undefined,
+        assetReferenced: host?.getAttribute('data-asset-referenced') === 'true',
+      };
+
+      const items = buildAppContextMenuItems(
+        info,
+        {
+          mode: activeTab.mode,
+          sidebarRoot,
+          activeFilePath: activeTab.filePath,
+          tabs,
+        },
+        {
+          onOpenFile: (filePath) => void openFileByPath(filePath),
+          onOpenFileDialog: () => void handleOpen(),
+          onCreateFile: (dir) => sidebarPanelRef.current?.startCreateFile(dir),
+          onCreateFolder: (dir) => sidebarPanelRef.current?.startCreateFolder(dir),
+          onRenameEntry: (node) => sidebarPanelRef.current?.startRename(node),
+          onDeleteEntry: (node) => void handleDeleteEntry(node),
+          onRenameImage: (path) => sidebarPanelRef.current?.startImageRename(path),
+          onDeleteImage: (path, fileName) => sidebarPanelRef.current?.deleteImageAsset(path, fileName),
+          onImportImage: () => sidebarPanelRef.current?.importImageAsset(),
+          onRefreshImages: () => sidebarPanelRef.current?.refreshImageAssets(),
+          onRefreshWorkspace: () => void refreshWorkspaceTree(),
+          onOpenWorkspace: () => void handleOpenWorkspace(),
+          onRevealInSidebar: handleRevealInSidebar,
+          onCloseTab: handleCloseTab,
+          onCloseOtherTabs: (tabId) => handleCloseTabs((tab) => tab.id !== tabId),
+          onCloseAllTabs: () => handleCloseTabs(() => true),
+          onNewTab: handleNew,
+          onOpenLink: (href) => void handleOpenLink(href),
+          onEditCommand: handleEditCommand,
+          onOpenFind: () => setFindOpen(true),
+          onInsertImage: () => void handleInsertImage(),
+          onSave: () => void handleSave(),
+          onSaveAs: () => void handleSaveAs(),
+          onExport: () => setExportOpen(true),
+          onSwitchMode: (mode) => void handleSwitchMode(mode),
+          onToggleSidebar: toggleSidebar,
+          onToggleOutline: toggleOutline,
+          onToggleFocusMode: () => setFocusMode((v) => !v),
+          onShowShortcuts: () => setShortcutsOpen(true),
+          onCopyText: handleCopyText,
+        },
+      );
+      if (items.length > 0) {
+        setContextMenu({ x: event.clientX, y: event.clientY, items });
+      }
+    };
+
+    window.addEventListener('contextmenu', onContextMenu);
+    return () => window.removeEventListener('contextmenu', onContextMenu);
+  }, [
+    activeTab.filePath,
+    activeTab.mode,
+    handleCloseTab,
+    handleCloseTabs,
+    handleCopyText,
+    handleDeleteEntry,
+    handleEditCommand,
+    handleInsertImage,
+    handleNew,
+    handleOpen,
+    handleOpenLink,
+    handleOpenWorkspace,
+    handleRevealInSidebar,
+    handleSave,
+    handleSaveAs,
+    handleSwitchMode,
+    openFileByPath,
+    refreshWorkspaceTree,
+    sidebarRoot,
+    tabs,
+    toggleOutline,
+    toggleSidebar,
+  ]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isImeComposition(event)) return;
@@ -1632,13 +1932,14 @@ export default function App() {
         {!focusMode && showSidebar && (
           <>
             <SidebarPanel
+              ref={sidebarPanelRef}
               width={sidebarWidth}
-              workspacePath={lastWorkspace}
+              workspacePath={sidebarRoot}
               tree={workspaceTree}
               activeFilePath={activeTab.filePath}
               activeMarkdown={activeTab.content}
               openDocuments={tabs
-                .filter((tab) => tab.filePath && isSameOrDescendantPath(tab.filePath, lastWorkspace))
+                .filter((tab) => tab.filePath && isSameOrDescendantPath(tab.filePath, sidebarRoot))
                 .map((tab) => ({
                   path: tab.filePath as string,
                   dirty: tab.dirty,
@@ -1664,13 +1965,13 @@ export default function App() {
                 }
               }}
               onOpenWorkspace={() => void handleOpenWorkspace()}
-              onRefreshWorkspace={() => void refreshWorkspaceTree()}
-              onSelectFile={(p) => void openFileByPath(p)}
+              onRefreshWorkspace={() => refreshWorkspaceTree()}
+              onSelectFile={(p) => void openFileByPath(p, { updateSidebarRoot: false })}
               onSelectSearchResult={(result, query) => void handleSelectWorkspaceSearchResult(result, query)}
               onSearchWorkspaceContent={handleSearchWorkspaceContent}
-              onCreateFile={(dir) => void handleCreateFile(dir)}
-              onCreateFolder={(dir) => void handleCreateFolder(dir)}
-              onRenameEntry={(node) => void handleRenameEntry(node)}
+              onCommitCreateFile={handleCommitCreateFile}
+              onCommitCreateFolder={handleCommitCreateFolder}
+              onCommitRenameEntry={handleCommitRenameEntry}
               onDeleteEntry={(node) => void handleDeleteEntry(node)}
               onClose={toggleSidebar}
             />
@@ -1708,6 +2009,7 @@ export default function App() {
 
           <main
             className={`editor-workspace ${typewriterMode ? 'typewriter-mode' : ''}`}
+            data-context-menu="editor"
             onPaste={(e) => void handleWorkspacePaste(e)}
           >
             {activeTab.mode === 'wysiwyg' && (
@@ -1721,6 +2023,7 @@ export default function App() {
                 onUploadImage={handleUploadWysiwygImage}
                 onImportRemoteImage={handleImportRemoteImage}
                 proxyImageUrl={proxyImageUrl}
+                onOpenLink={(href) => void handleOpenLink(href)}
                 onChange={handleEditorChange}
               />
             )}
@@ -1733,6 +2036,7 @@ export default function App() {
                 theme={resolvedTheme}
                 typewriterMode={typewriterMode}
                 findActive={findOpen}
+                onOpenLink={(href) => void handleOpenLink(href)}
                 onReady={handleEditorReady}
                 onChange={handleEditorChange}
               />
@@ -1748,6 +2052,7 @@ export default function App() {
                     theme={resolvedTheme}
                     typewriterMode={typewriterMode}
                     findActive={findOpen}
+                    onOpenLink={(href) => void handleOpenLink(href)}
                     onReady={handleEditorReady}
                     onChange={handleEditorChange}
                     onScrollProgress={handleSourceScrollProgress}
@@ -1759,6 +2064,7 @@ export default function App() {
                     initialValue={splitPreviewMarkdown}
                     docVersion={activeTab.editorVersion}
                     proxyImageUrl={proxyImageUrl}
+                    onOpenLink={(href) => void handleOpenLink(href)}
                     onScrollProgress={handlePreviewScrollProgress}
                     readOnly
                   />
@@ -1801,7 +2107,10 @@ export default function App() {
         onExportHtml={async (opts) => {
           try {
             const current = editorRef.current?.getMarkdown() ?? activeTab.content;
-            await exportService.exportHtml(current, activeTab.fileName, opts);
+            await exportService.exportHtml(current, activeTab.fileName, opts, {
+              documentPath: activeTab.filePath,
+              workspacePath: lastWorkspace,
+            });
           } catch (error) {
             setLastError(error instanceof Error ? error.message : '导出 HTML 失败');
           }
@@ -1809,13 +2118,16 @@ export default function App() {
         onExportPdf={async (opts) => {
           try {
             const current = editorRef.current?.getMarkdown() ?? activeTab.content;
-            await exportService.exportPdfViaPrint(current, {
+            await exportService.exportPdf(current, activeTab.fileName, {
               title: opts.title,
               theme: 'light',
               includeFrontMatter: opts.includeFrontMatter,
               pageSize: opts.pageSize,
               marginMm: opts.marginMm,
               showPageHeader: opts.showPageHeader,
+            }, {
+              documentPath: activeTab.filePath,
+              workspacePath: lastWorkspace,
             });
           } catch (error) {
             setLastError(error instanceof Error ? error.message : '导出 PDF 失败');
@@ -1830,6 +2142,9 @@ export default function App() {
         theme={resolvedTheme}
         onClose={() => setMermaidOpen(false)}
       />
+
+      <ContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} />
+      <AppDialogHost />
     </div>
   );
 }

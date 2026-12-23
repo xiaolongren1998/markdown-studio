@@ -1,5 +1,6 @@
 mod fs_commands;
 mod image_commands;
+mod pdf_export;
 mod recovery_commands;
 mod settings;
 mod workspace_image_assets;
@@ -10,8 +11,9 @@ use fs_commands::{
 };
 use image_commands::{
     copy_document_assets_for_save_as, copy_image_to_assets, download_remote_image_to_assets,
-    save_image_bytes,
+    read_image_as_data_url, save_image_bytes,
 };
+use pdf_export::export_html_to_pdf;
 use recovery_commands::{
     append_app_log, delete_recovery_snapshot, list_recovery_snapshots, save_recovery_snapshot,
 };
@@ -69,6 +71,30 @@ pub(crate) fn replace_file(temp_path: &Path, target_path: &Path) -> Result<(), S
 pub(crate) fn replace_file(temp_path: &Path, target_path: &Path) -> Result<(), String> {
     fs::rename(temp_path, target_path).map_err(|error| error.to_string())
 }
+/// Strip Windows extended-length (`\\?\`) prefixes for user-facing path text.
+/// Only display/copy/return values go through this; internal filesystem checks
+/// keep using canonical paths so prefix-sensitive comparisons stay valid.
+fn strip_verbatim_prefix(text: &str) -> Option<String> {
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return Some(format!(r"\\{}", rest));
+    }
+    if let Some(rest) = text.strip_prefix(r"\\?\") {
+        return Some(rest.to_string());
+    }
+    None
+}
+
+pub(crate) fn portable_path(path: &Path) -> String {
+    let text = path.to_string_lossy().into_owned();
+    #[cfg(windows)]
+    {
+        if let Some(portable) = strip_verbatim_prefix(&text) {
+            return portable;
+        }
+    }
+    text
+}
+
 const LAUNCH_FILE_EXTENSIONS: [&str; 4] = ["md", "markdown", "mdown", "txt"];
 
 /// Pick the Markdown documents out of a process argument list. Windows file
@@ -220,9 +246,11 @@ pub fn run() {
             get_file_mtime,
             get_file_metadata,
             save_image_bytes,
+            read_image_as_data_url,
             copy_image_to_assets,
             copy_document_assets_for_save_as,
             download_remote_image_to_assets,
+            export_html_to_pdf,
             scan_workspace_image_assets,
             snapshot_workspace_markdown_documents,
             preflight_workspace_image_rename,
@@ -391,5 +419,40 @@ mod launch_path_tests {
     fn returns_empty_without_a_requested_document() {
         assert!(filter_launch_paths(Vec::<&str>::new()).is_empty());
         assert!(filter_launch_paths(["--flag", "--other"]).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod portable_path_tests {
+    use super::{portable_path, strip_verbatim_prefix};
+    use std::path::Path;
+
+    #[test]
+    fn strips_windows_drive_and_unc_verbatim_prefixes() {
+        assert_eq!(
+            strip_verbatim_prefix(r"\\?\C:\Users\demo\assets\image.png").as_deref(),
+            Some(r"C:\Users\demo\assets\image.png")
+        );
+        assert_eq!(
+            strip_verbatim_prefix(r"\\?\UNC\server\share\image.png").as_deref(),
+            Some(r"\\server\share\image.png")
+        );
+        assert_eq!(strip_verbatim_prefix(r"C:\Users\demo\image.png"), None);
+        assert_eq!(strip_verbatim_prefix("/home/demo/image.png"), None);
+    }
+
+    #[test]
+    fn only_strips_prefix_on_windows() {
+        let _ = Path::new(r"C:\Users\demo\image.png");
+        #[cfg(windows)]
+        assert_eq!(
+            portable_path(Path::new(r"\\?\C:\Users\demo\assets\image.png")),
+            r"C:\Users\demo\assets\image.png"
+        );
+        #[cfg(not(windows))]
+        assert_eq!(
+            portable_path(Path::new("/home/demo/assets/image.png")),
+            "/home/demo/assets/image.png"
+        );
     }
 }

@@ -1,3 +1,4 @@
+use crate::portable_path;
 use serde::Serialize;
 use std::fs;
 use std::path::Path;
@@ -224,7 +225,7 @@ fn search_workspace_dir(
             }
 
             result.matches.push(WorkspaceContentMatch {
-                file_path: path.to_string_lossy().to_string(),
+                file_path: portable_path(&path),
                 file_name: file_name.clone(),
                 line_number: index + 1,
                 line_preview: line_preview(line),

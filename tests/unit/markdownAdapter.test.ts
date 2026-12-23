@@ -60,6 +60,46 @@ describe('RemarkMarkdownAdapter', () => {
     expect(out).toContain('# 一级标题');
   });
 
+  it('does not warn for supported <br> tags', () => {
+    const validation = markdownAdapter.validate(
+      '第一行<br>第二行\n\n第三行<br/>第四行\n\n第五行<br />第六行\n\n| a | b |\n|---|---|\n| <br> | 文本 |',
+    );
+
+    expect(validation.valid).toBe(true);
+    expect(validation.specialNodes).not.toContain('html');
+    expect(validation.warnings.some((warning) => warning.includes('原始 HTML'))).toBe(false);
+  });
+
+  it('does not warn for generic angle brackets such as Promise<string>', () => {
+    const validation = markdownAdapter.validate(
+      '返回 Promise<string>；接收 Array<number>；映射 Map<string, number>；嵌套 Promise<Array<string>>；自定义 foo<T>。',
+    );
+
+    expect(validation.valid).toBe(true);
+    expect(validation.specialNodes).not.toContain('html');
+    expect(validation.warnings.some((warning) => warning.includes('原始 HTML'))).toBe(false);
+  });
+
+  it('still warns for real raw HTML tags and comments', () => {
+    const samples = [
+      '<details><summary>折叠详情</summary></details>',
+      '<h2>标题</h2>',
+      '文本 <strong>加粗</strong>',
+      '<!-- comment -->',
+      '<br class="highlighted">',
+      'line<br>文本 <em>强调</em>',
+    ];
+
+    for (const sample of samples) {
+      const validation = markdownAdapter.validate(sample);
+      expect(validation.specialNodes, sample).toContain('html');
+      expect(
+        validation.warnings.some((warning) => warning.includes('原始 HTML')),
+        sample,
+      ).toBe(true);
+    }
+  });
+
   it('detects frontmatter, math, and raw HTML in complex document without dropping them', async () => {
     const complex = loadFixture('complex-document.md');
     const validation = markdownAdapter.validate(complex);

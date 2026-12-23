@@ -14,6 +14,17 @@ import { getHeadingScrollAnchor, getScrollTopForHeadingAnchor, type HeadingScrol
 import { collectWysiwygMatches } from './wysiwygSearch';
 import { getProseMirrorDocumentDiff } from './proseMirrorDocumentDiff';
 import { htmlBreakPlugin } from './htmlBreaks';
+import { createCodeBlockCopyFeedback } from './codeBlockCopyFeedback';
+import { createBlockPointerDrag } from './blockDrag';
+import {
+  crepeBlockEditLocale,
+  crepeCodeMirrorLocale,
+  crepeImageBlockLocale,
+  crepeLinkTooltipLocale,
+  crepePlaceholderLocale,
+  crepeToolbarLocale,
+} from './crepeLocale';
+import { tableColumnMenuIcon, tableRowMenuIcon } from './crepeTableIcons';
 import '@milkdown/crepe/theme/common/style.css';
 import '@milkdown/crepe/theme/frame.css';
 
@@ -45,6 +56,7 @@ interface WysiwygEditorProps {
   onUploadImage?: (file: File) => Promise<string>;
   onImportRemoteImage?: (url: string) => Promise<string>;
   proxyImageUrl?: (url: string) => Promise<string> | string;
+  onOpenLink?: (href: string) => void;
   onChange?: (markdown: string) => void;
   onReady?: () => void;
   onScrollProgress?: (progress: number, anchor?: HeadingScrollAnchor | null) => void;
@@ -73,6 +85,26 @@ function centerActiveCaretInScrollContainer(container: HTMLElement | null): void
   if (Math.abs(targetOffset) > 12) {
     scrollParent.scrollBy({ top: targetOffset, behavior: 'smooth' });
   }
+}
+
+function createDocumentLinkClickPlugin(
+  getOnOpenLink: () => ((href: string) => void) | undefined,
+) {
+  return $prose(() => new Plugin({
+    props: {
+      handleClick: (view, pos, event) => {
+        if (!event.ctrlKey && !event.metaKey) return false;
+        const $pos = view.state.doc.resolve(Math.min(pos, view.state.doc.content.size));
+        const linkMark = [...$pos.marks(), ...($pos.nodeAfter?.marks ?? [])]
+          .find((mark) => mark.type.name === 'link');
+        const href = linkMark?.attrs.href;
+        if (typeof href !== 'string' || !href) return false;
+        event.preventDefault();
+        getOnOpenLink()?.(href);
+        return true;
+      },
+    },
+  }));
 }
 
 const searchHighlightKey = new PluginKey<DecorationSet>('markdownStudioSearchHighlights');
@@ -168,6 +200,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       onUploadImage,
       onImportRemoteImage,
       proxyImageUrl,
+      onOpenLink,
       onChange,
       onReady,
       onScrollProgress,
@@ -188,8 +221,10 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     const onImportRemoteImageRef = useRef(onImportRemoteImage);
     const replayingPasteRef = useRef(false);
     const proxyImageUrlRef = useRef(proxyImageUrl);
+    const onOpenLinkRef = useRef(onOpenLink);
     const typewriterRef = useRef(typewriterMode);
 
+    onOpenLinkRef.current = onOpenLink;
     onChangeRef.current = onChange;
     onReadyRef.current = onReady;
     onScrollProgressRef.current = onScrollProgress;
@@ -383,6 +418,19 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       const initialDocument = initialValueRef.current;
       latestMarkdownRef.current = initialDocument;
       outlineHeadingCountRef.current = 0;
+      const copyFeedback = createCodeBlockCopyFeedback({ root });
+      const blockDrag = createBlockPointerDrag({
+        root,
+        getView: () => {
+          const crepe = crepeRef.current;
+          if (!crepe) return null;
+          try {
+            return crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+          } catch {
+            return null;
+          }
+        },
+      });
 
       const crepe = new Crepe({
         root,
@@ -397,10 +445,21 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           [Crepe.Feature.Table]: true,
         },
         featureConfigs: {
+          [Crepe.Feature.BlockEdit]: crepeBlockEditLocale,
+          [Crepe.Feature.Placeholder]: crepePlaceholderLocale,
+          [Crepe.Feature.Toolbar]: crepeToolbarLocale,
+          [Crepe.Feature.LinkTooltip]: crepeLinkTooltipLocale,
           [Crepe.Feature.Table]: {
             selectCellOnClick: false,
+            colDragHandleIcon: tableColumnMenuIcon,
+            rowDragHandleIcon: tableRowMenuIcon,
+          },
+          [Crepe.Feature.CodeMirror]: {
+            ...crepeCodeMirrorLocale,
+            onCopy: () => copyFeedback.onCopy(),
           },
           [Crepe.Feature.ImageBlock]: {
+            ...crepeImageBlockLocale,
             onUpload: async (file: File) => {
               if (onUploadImageRef.current) {
                 return onUploadImageRef.current(file);
@@ -419,6 +478,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
 
       crepe.editor.use(htmlBreakPlugin);
       crepe.editor.use(searchHighlightPlugin);
+      crepe.editor.use(createDocumentLinkClickPlugin(() => onOpenLinkRef.current));
 
       // Browser context-menu image copies often provide an HTML fragment plus
       // an image file in ClipboardData.files. Enable Milkdown's HTML-file
@@ -553,6 +613,8 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
         if (crepeRef.current === crepe) {
           crepeRef.current = null;
         }
+        copyFeedback.destroy();
+        blockDrag.destroy();
         crepe.destroy();
       };
     }, [readOnly, readOnly ? undefined : docVersion]);

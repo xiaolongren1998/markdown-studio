@@ -1,3 +1,4 @@
+use base64::Engine as _;
 use serde::Serialize;
 use std::fs::{self, File, OpenOptions};
 use std::io::Read;
@@ -15,6 +16,19 @@ pub struct SavedImageResult {
 
 const ALLOWED_IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "svg"];
 const MAX_REMOTE_IMAGE_BYTES: usize = 20 * 1024 * 1024;
+const MAX_EMBEDDED_IMAGE_BYTES: u64 = 50 * 1024 * 1024;
+
+fn image_mime_for_extension(ext: &str) -> Option<&'static str> {
+    match ext {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        "avif" => Some("image/avif"),
+        "svg" => Some("image/svg+xml"),
+        _ => None,
+    }
+}
 
 fn sanitize_stem(raw: &str) -> String {
     let cleaned: String = raw
@@ -121,6 +135,34 @@ pub fn save_image_bytes(
         markdown_path: md_path,
         absolute_path: abs_str,
     })
+}
+
+/// Read a local image referenced by Markdown and encode it as a data URL for
+/// standalone HTML/PDF export. The UI resolves the Markdown destination to an
+/// absolute path before calling this command.
+#[tauri::command]
+pub fn read_image_as_data_url(path: String) -> Result<String, String> {
+    let file_path = Path::new(&path);
+    if !file_path.is_file() {
+        return Err(format!("图片文件不存在: {}", path));
+    }
+
+    let ext = file_path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let mime = image_mime_for_extension(&ext)
+        .ok_or_else(|| format!("不支持的图片格式: .{}", ext))?;
+
+    let metadata = fs::metadata(file_path).map_err(|error| format!("读取图片信息失败: {}", error))?;
+    if metadata.len() > MAX_EMBEDDED_IMAGE_BYTES {
+        return Err("图片超过 50 MB，无法内嵌导出".to_string());
+    }
+
+    let bytes = fs::read(file_path).map_err(|error| format!("读取图片失败: {}", error))?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Ok(format!("data:{};base64,{}", mime, encoded))
 }
 
 fn is_allowed_remote_image_url(url: &reqwest::Url) -> bool {
@@ -569,7 +611,10 @@ pub fn copy_document_assets_for_save_as(
 mod remote_image_import_tests {
     use super::{
         copy_image_assets_directory, extension_for_image_content_type, is_allowed_remote_image_url,
+        read_image_as_data_url,
     };
+    use base64::Engine as _;
+    use std::fs;
 
     fn test_dir(label: &str) -> std::path::PathBuf {
         use std::sync::atomic::{AtomicU64, Ordering};
@@ -675,6 +720,40 @@ mod remote_image_import_tests {
                 parsed.host_str()
             );
         }
+    }
+
+    #[test]
+    fn reads_supported_local_image_as_data_url() {
+        let temp = std::env::temp_dir().join(format!(
+            "markdown-studio-export-test-{}.png",
+            std::process::id()
+        ));
+        let bytes = [0x89_u8, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+        fs::write(&temp, bytes).unwrap();
+
+        let data = read_image_as_data_url(temp.to_string_lossy().into_owned()).unwrap();
+        assert!(data.starts_with("data:image/png;base64,"));
+        let encoded = data.strip_prefix("data:image/png;base64,").unwrap();
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .unwrap();
+        assert_eq!(decoded, bytes);
+
+        std::fs::remove_file(&temp).unwrap();
+    }
+
+    #[test]
+    fn rejects_unsupported_image_extension_for_export() {
+        let temp = std::env::temp_dir().join(format!(
+            "markdown-studio-export-test-{}.txt",
+            std::process::id()
+        ));
+        fs::write(&temp, b"not an image").unwrap();
+
+        let error = read_image_as_data_url(temp.to_string_lossy().into_owned()).unwrap_err();
+        assert!(error.contains("不支持的图片格式"));
+
+        std::fs::remove_file(&temp).unwrap();
     }
 
     #[test]

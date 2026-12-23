@@ -12,6 +12,7 @@ import { getScrollProgress, setScrollProgress } from '../editor/bidirectionalScr
 import { getHeadingScrollAnchor, getScrollTopForHeadingAnchor, type HeadingScrollAnchor } from '../editor/headingScrollSync';
 import { extractOutline } from '../../core/markdown/outline';
 import { shouldRefreshOutline } from './outlineRefresh';
+import { getLinkHrefAtPosition } from './linkAtPosition';
 
 interface SourceEditorProps {
   initialValue: string;
@@ -19,6 +20,7 @@ interface SourceEditorProps {
   theme: 'light' | 'dark';
   typewriterMode?: boolean;
   findActive?: boolean;
+  onOpenLink?: (href: string) => void;
   onChange?: (markdown: string) => void;
   onScrollProgress?: (progress: number, anchor?: HeadingScrollAnchor | null) => void;
   onReady?: () => void;
@@ -80,7 +82,7 @@ const lightThemeExtension = EditorView.theme({
 });
 
 export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
-  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, onChange, onScrollProgress, onReady }, ref) {
+  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, onOpenLink, onChange, onScrollProgress, onReady }, ref) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
     const themeCompartmentRef = useRef<Compartment>(new Compartment());
@@ -90,11 +92,13 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
     const initialValueRef = useRef(initialValue);
     initialValueRef.current = initialValue;
     const onChangeRef = useRef(onChange);
+    const onOpenLinkRef = useRef(onOpenLink);
     const onScrollProgressRef = useRef(onScrollProgress);
     const onReadyRef = useRef(onReady);
     const suppressScrollEventRef = useRef(false);
     const typewriterRef = useRef(typewriterMode);
     onChangeRef.current = onChange;
+    onOpenLinkRef.current = onOpenLink;
     onScrollProgressRef.current = onScrollProgress;
     onReadyRef.current = onReady;
     typewriterRef.current = typewriterMode;
@@ -239,6 +243,18 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
           selectionMatchesCompartmentRef.current.of(findActive ? [] : highlightSelectionMatches()),
           EditorView.lineWrapping,
           markdownShortcutKeymap,
+          EditorView.domEventHandlers({
+            mousedown: (event, view) => {
+              if (!event.ctrlKey && !event.metaKey) return false;
+              const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
+              if (position === null) return false;
+              const href = getLinkHrefAtPosition(view.state, position);
+              if (!href) return false;
+              event.preventDefault();
+              onOpenLinkRef.current?.(href);
+              return true;
+            },
+          }),
           keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
           themeCompartment.of(theme === 'dark' ? oneDark : lightThemeExtension),
           EditorView.updateListener.of((update) => {

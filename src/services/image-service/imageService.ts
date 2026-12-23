@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
+import { resolveLocalImagePath } from './imagePath';
 
 export interface SavedImageResult {
   markdownPath: string;
@@ -78,6 +79,11 @@ const IMAGE_FILTERS = [
 
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+function parentDirectory(filePath: string): string {
+  const index = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
+  return index > 0 ? filePath.slice(0, index) : '';
 }
 
 export const imageService = {
@@ -235,6 +241,27 @@ export const imageService = {
       docPath,
       workspacePath: workspacePath || null,
     });
+  },
+
+  async resolveImageForExport(
+    url: string,
+    documentPath: string | null,
+    workspacePath: string,
+  ): Promise<string | null> {
+    if (!isTauriRuntime()) {
+      return null;
+    }
+    const baseDir = documentPath ? parentDirectory(documentPath) : workspacePath;
+    const absolutePath = resolveLocalImagePath(url, baseDir);
+    if (!absolutePath) {
+      return null;
+    }
+    try {
+      return await invoke<string>('read_image_as_data_url', { path: absolutePath });
+    } catch {
+      // Leave the original source untouched when a referenced image cannot be read.
+      return null;
+    }
   },
 
   async pickAndImportImage(

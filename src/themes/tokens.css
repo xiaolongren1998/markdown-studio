@@ -3,6 +3,7 @@
   color-scheme: light;
   --bg-primary: #ffffff;
   --bg-secondary: #f7f8fa;
+  --bg-elevated: #ffffff;
   --bg-hover: #eef0f4;
   --text-primary: #202124;
   --text-secondary: #6b7280;
@@ -11,15 +12,19 @@
   --accent-contrast: #ffffff;
   --warning-bg: #fffbeb;
   --warning-text: #92400e;
+  --success-bg: #ecfdf5;
+  --success-text: #047857;
   --error-bg: #fef2f2;
   --error-text: #b91c1c;
   --code-bg: #f3f4f6;
+  --shadow-floating: 0 16px 40px rgb(15 23 42 / 14%), 0 2px 8px rgb(15 23 42 / 8%);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
   --bg-primary: #111318;
   --bg-secondary: #191c23;
+  --bg-elevated: #1e222b;
   --bg-hover: #232732;
   --text-primary: #e6e8ef;
   --text-secondary: #9ca3af;
@@ -28,9 +33,12 @@
   --accent-contrast: #111318;
   --warning-bg: #2a2211;
   --warning-text: #fbbf24;
+  --success-bg: #102a22;
+  --success-text: #34d399;
   --error-bg: #2c1618;
   --error-text: #f87171;
   --code-bg: #1e222b;
+  --shadow-floating: 0 18px 44px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 32%);
 }
 
 /* Align Milkdown Crepe surface with active theme */
@@ -43,6 +51,10 @@
   --crepe-color-on-surface-variant: var(--text-secondary);
   --crepe-color-outline: var(--border-color);
   --crepe-color-primary: var(--accent-color);
+  --crepe-color-secondary: var(--bg-hover);
+  --crepe-color-on-secondary: var(--text-primary);
+  --crepe-color-hover: var(--bg-hover);
+  --crepe-color-selected: color-mix(in srgb, var(--accent-color) 24%, var(--bg-secondary));
   --crepe-color-inline-code: var(--accent-color);
   --crepe-color-inline-area: var(--code-bg);
   background: var(--bg-primary) !important;

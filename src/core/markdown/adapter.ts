@@ -27,13 +27,79 @@ function normalizeLineEndings(markdown: string): string {
   return markdown.replace(/\r\n/g, '\n');
 }
 
-function collectNodeTypes(nodes: RootContent[], found: Set<string>): void {
+const HTML_BREAK_TAG_PATTERN = /<br\s*\/?\s*>/gi;
+const GENERIC_ANGLE_TAG_PATTERN = /^<([A-Za-z][A-Za-z0-9_$]*)>$/;
+const IDENTIFIER_CHAR_PATTERN = /[A-Za-z0-9_$]/;
+
+const HTML_TAG_NAMES = new Set([
+  'a', 'abbr', 'acronym', 'address', 'applet', 'area', 'article', 'aside', 'audio',
+  'b', 'base', 'basefont', 'bdi', 'bdo', 'bgsound', 'big', 'blink', 'blockquote',
+  'body', 'br', 'button', 'canvas', 'caption', 'center', 'cite', 'code', 'col',
+  'colgroup', 'data', 'datalist', 'dd', 'del', 'details', 'dfn', 'dialog', 'dir',
+  'div', 'dl', 'dt', 'em', 'embed', 'fieldset', 'figcaption', 'figure', 'font',
+  'footer', 'form', 'frame', 'frameset', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'head', 'header', 'hgroup', 'hr', 'html', 'i', 'iframe', 'img', 'input', 'ins',
+  'isindex', 'kbd', 'keygen', 'label', 'legend', 'li', 'link', 'listing', 'main',
+  'map', 'mark', 'marquee', 'menu', 'menuitem', 'meta', 'meter', 'nav', 'nobr',
+  'noembed', 'noframes', 'noscript', 'object', 'ol', 'optgroup', 'option', 'output',
+  'p', 'param', 'picture', 'plaintext', 'pre', 'progress', 'q', 'rb', 'rp', 'rt',
+  'rtc', 'ruby', 's', 'samp', 'script', 'search', 'section', 'select', 'slot',
+  'small', 'source', 'spacer', 'span', 'strike', 'strong', 'style', 'sub', 'summary',
+  'sup', 'svg', 'table', 'tbody', 'td', 'template', 'textarea', 'tfoot', 'th',
+  'thead', 'time', 'title', 'tr', 'track', 'tt', 'u', 'ul', 'var', 'video', 'wbr',
+  'xmp',
+]);
+
+interface HtmlNodeInfo {
+  value: string;
+  offset: number;
+}
+
+function collectStructure(
+  nodes: RootContent[],
+  foundTypes: Set<string>,
+  htmlNodes: HtmlNodeInfo[],
+): void {
   for (const node of nodes) {
-    found.add(node.type);
+    foundTypes.add(node.type);
+    if (node.type === 'html' && typeof node.value === 'string') {
+      htmlNodes.push({ value: node.value, offset: node.position?.start.offset ?? -1 });
+    }
     if ('children' in node && Array.isArray(node.children)) {
-      collectNodeTypes(node.children as RootContent[], found);
+      collectStructure(node.children as RootContent[], foundTypes, htmlNodes);
     }
   }
+}
+
+/**
+ * Milkdown's htmlBreakPlugin converts supported <br> tags into real breaks,
+ * so they should not trigger the raw HTML warning.
+ */
+function isBreakOnlyHtml(value: string): boolean {
+  return value.replace(HTML_BREAK_TAG_PATTERN, '').trim() === '';
+}
+
+/**
+ * TypeScript-like generics (e.g. Promise<string>) are parsed by remark as an
+ * inline html node. Treat an attached, bare, non-HTML tag as generic syntax
+ * rather than authored raw HTML; real HTML tags, comments and custom elements
+ * still produce the warning.
+ */
+function isGenericAngleBracket(value: string, offset: number, source: string): boolean {
+  const match = GENERIC_ANGLE_TAG_PATTERN.exec(value);
+  if (!match) return false;
+  const tagName = match[1].toLowerCase();
+  if (HTML_TAG_NAMES.has(tagName)) return false;
+  if (offset <= 0) return false;
+  return IDENTIFIER_CHAR_PATTERN.test(source[offset - 1] ?? '');
+}
+
+function hasRawHtmlContent(htmlNodes: HtmlNodeInfo[], source: string): boolean {
+  return htmlNodes.some(({ value, offset }) => {
+    if (isBreakOnlyHtml(value)) return false;
+    if (isGenericAngleBracket(value, offset, source)) return false;
+    return true;
+  });
 }
 
 const processor = unified()
@@ -76,13 +142,14 @@ export class RemarkMarkdownAdapter implements MarkdownAdapter {
     try {
       const ast = processor.parse(normalized) as Root;
       const nodeTypes = new Set<string>();
-      collectNodeTypes(ast.children, nodeTypes);
+      const htmlNodes: HtmlNodeInfo[] = [];
+      collectStructure(ast.children, nodeTypes, htmlNodes);
 
       if (nodeTypes.has('yaml')) {
         specialNodes.add('yaml');
         warnings.push('检测到 YAML Front Matter：切换模式时请注意核对元数据保留情况。');
       }
-      if (nodeTypes.has('html')) {
+      if (hasRawHtmlContent(htmlNodes, normalized)) {
         specialNodes.add('html');
         warnings.push('检测到原始 HTML 节点：请确认切回 WYSIWYG 后未被静默丢弃。');
       }

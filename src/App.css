@@ -114,6 +114,101 @@ body,
   background: var(--border-color);
 }
 
+/* Context Menu */
+.context-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 214px;
+  max-width: 300px;
+  max-height: calc(100vh - 16px);
+  padding: 4px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
+  user-select: none;
+}
+
+.context-menu-heading {
+  padding: 5px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.context-menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border-color);
+}
+
+.context-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.context-menu-item:hover:not(:disabled),
+.context-menu-item.active:not(:disabled) {
+  background: var(--accent-color);
+  color: var(--accent-contrast);
+}
+
+.context-menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.context-menu-item.danger:not(:disabled):hover,
+.context-menu-item.danger:not(:disabled).active {
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.context-menu-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.context-menu-item-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-menu-item-shortcut {
+  flex: 0 0 auto;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.context-menu-item:hover:not(:disabled) .context-menu-item-shortcut,
+.context-menu-item.active:not(:disabled) .context-menu-item-shortcut {
+  color: inherit;
+  opacity: 0.8;
+}
+
 /* Toolbar */
 .toolbar {
   display: flex;
@@ -262,10 +357,10 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   border: none;
-  border-radius: 4px;
+  border-radius: 5px;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -274,6 +369,16 @@ body,
 .panel-close-btn:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+
+.panel-close-btn[data-refreshing='true'] svg {
+  animation: sidebar-refresh-spin 0.9s linear infinite;
+}
+
+@keyframes sidebar-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .panel-body {
@@ -330,6 +435,34 @@ body,
 
 .secondary-btn:hover {
   background: var(--bg-hover);
+}
+
+.danger-btn {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 5px;
+  background: var(--error-text);
+  color: #ffffff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.danger-btn:hover {
+  filter: brightness(1.08);
+}
+
+.inline-edit-input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 2px 6px;
+  border: 1px solid var(--accent-color);
+  border-radius: 3px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
 }
 
 /* Outline */
@@ -449,6 +582,784 @@ body,
 
 .wysiwyg-editor-host .milkdown {
   min-height: 100%;
+}
+
+/* Slash menu: floating card style */
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu {
+  width: 272px;
+  max-width: calc(100vw - 32px);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-floating);
+  font-family: inherit;
+  overflow: hidden;
+  animation: floating-menu-fade-in 140ms ease-out;
+}
+
+@keyframes floating-menu-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wysiwyg-editor-host .milkdown .milkdown-slash-menu,
+  .wysiwyg-editor-host .milkdown .milkdown-toolbar {
+    animation: none;
+  }
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .tab-group {
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .tab-group ul {
+  padding: 0;
+  gap: 4px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .tab-group ul li {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--text-secondary);
+  background: transparent;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .tab-group ul li:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .tab-group ul li.selected {
+  background: color-mix(in srgb, var(--accent-color) 14%, transparent);
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups {
+  padding: 6px 8px 8px;
+  max-height: min(420px, 55vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups::-webkit-scrollbar {
+  width: 6px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-secondary) 30%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-secondary) 50%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group h6 {
+  display: none;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group ul {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group + .menu-group::before {
+  height: 1px;
+  margin: 6px 6px;
+  background: color-mix(in srgb, var(--border-color) 70%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: var(--text-primary);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li:hover,
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li.hover {
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li.active {
+  background: color-mix(in srgb, var(--accent-color) 20%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li.hover::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li .milkdown-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text-secondary) 10%, transparent);
+  color: var(--text-secondary);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li .milkdown-icon svg {
+  width: 16px;
+  height: 16px;
+  color: inherit;
+  fill: currentColor;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li:hover .milkdown-icon,
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li.hover .milkdown-icon {
+  background: color-mix(in srgb, var(--accent-color) 16%, transparent);
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-slash-menu .menu-groups .menu-group li > span:not(.milkdown-icon) {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: inherit;
+}
+
+/* Selection toolbar: floating card with clear affordances */
+.wysiwyg-editor-host .milkdown .milkdown-toolbar {
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-floating);
+  animation: floating-menu-fade-in 120ms ease-out;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: color-mix(in srgb, var(--border-color) 70%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 5px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item:active {
+  background: color-mix(in srgb, var(--accent-color) 20%, transparent);
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-color) 70%, transparent);
+  outline-offset: 1px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item.active {
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item.active:hover {
+  background: color-mix(in srgb, var(--accent-color) 18%, transparent);
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item .milkdown-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: inherit;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item .milkdown-icon svg {
+  width: 18px;
+  height: 18px;
+  color: inherit;
+  fill: currentColor;
+}
+
+.wysiwyg-editor-host .milkdown-block-handle {
+  z-index: 30;
+}
+
+.wysiwyg-editor-host .milkdown-block-handle .operation-item:not(.add) {
+  cursor: grab;
+  touch-action: none;
+}
+
+.wysiwyg-editor-host .milkdown-block-handle .operation-item:not(.add):hover {
+  background: var(--bg-hover);
+}
+
+.wysiwyg-editor-host .milkdown-block-handle .operation-item:not(.add):hover svg {
+  fill: var(--text-primary);
+}
+
+.wysiwyg-editor-host[data-block-dragging='true'] .milkdown-block-handle .operation-item:not(.add),
+.wysiwyg-editor-host[data-block-dragging='true'] .milkdown-block-handle .operation-item:not(.add):hover {
+  cursor: grabbing;
+}
+
+.wysiwyg-editor-host[data-block-dragging='true'] .milkdown-block-handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wysiwyg-editor-host[data-block-dragging='true'],
+.wysiwyg-editor-host[data-block-dragging='true'] * {
+  cursor: grabbing !important;
+}
+
+.wysiwyg-editor-host .block-drag-source {
+  opacity: 0.25;
+}
+
+.milkdown.block-drag-preview {
+  position: fixed;
+  z-index: 900;
+  padding: 8px 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.94;
+  border: 1px solid color-mix(in srgb, var(--accent-color) 22%, var(--border-color));
+  border-radius: 8px;
+  background: var(--bg-primary);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.16);
+}
+
+.milkdown.block-drag-preview .ProseMirror {
+  padding: 0;
+  outline: none;
+}
+
+.block-drop-indicator {
+  position: fixed;
+  z-index: 901;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-color);
+  pointer-events: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-color) 18%, transparent);
+}
+
+.block-drop-indicator::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-color);
+}
+
+/* Code block header actions */
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .tools-button-group {
+  gap: 4px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .language-button,
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .tools-button-group > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--border-color) 80%, transparent);
+  border-radius: 6px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 0.2s ease-in-out, background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .language-button {
+  padding-right: 6px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .language-button .expand-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .language-button .expand-icon svg,
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .tools-button-group > button svg {
+  width: 14px;
+  height: 14px;
+  color: inherit;
+  fill: currentColor;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .tools-button-group > button:first-child,
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .tools-button-group > button:last-child {
+  border-radius: 6px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .language-button:hover,
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .tools-button-group > button:not([data-copy-state]):hover {
+  border-color: color-mix(in srgb, var(--accent-color) 35%, var(--border-color));
+  background: color-mix(in srgb, var(--accent-color) 14%, var(--bg-elevated));
+  color: var(--text-primary);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .language-button:active,
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .tools-button-group > button:not([data-copy-state]):active {
+  border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color));
+  background: color-mix(in srgb, var(--accent-color) 22%, var(--bg-elevated));
+  color: var(--text-primary);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .language-button:focus-visible,
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .tools-button-group > button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-color) 70%, transparent);
+  outline-offset: 1px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .tools-button-group > button.copy-button[data-copy-state='copied'],
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .tools-button-group > button.copy-button[data-copy-state='copied']:hover {
+  border-color: color-mix(in srgb, var(--success-text) 55%, var(--border-color));
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .tools-button-group > button.copy-button[data-copy-state='failed'],
+.wysiwyg-editor-host .milkdown .milkdown-code-block .tools .tools-button-group > button.copy-button[data-copy-state='failed']:hover {
+  border-color: color-mix(in srgb, var(--error-text) 55%, var(--border-color));
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .list-wrapper {
+  width: 248px;
+  padding: 8px 0;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-floating);
+  overflow: hidden;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .search-box {
+  margin: 0 8px 8px;
+  padding: 6px 8px;
+  gap: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .search-box:has(input:focus) {
+  border-color: color-mix(in srgb, var(--accent-color) 60%, var(--border-color));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-color) 20%, transparent);
+  outline: none;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .search-box .search-input {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-primary);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .search-box .search-input::placeholder {
+  color: var(--text-secondary);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .search-box .clear-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  transition: background-color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .search-box .clear-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .search-box .clear-icon:hover {
+  background: color-mix(in srgb, var(--accent-color) 14%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .language-list {
+  height: auto;
+  max-height: min(360px, 50vh);
+  padding: 0 4px 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .language-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .language-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .language-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-secondary) 30%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .language-list::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-secondary) 50%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .language-list-item {
+  margin: 0 2px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .language-list-item[aria-selected='true'] {
+  color: var(--accent-color);
+  font-weight: 600;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .language-list-item:hover,
+.wysiwyg-editor-host .milkdown .milkdown-code-block .language-list-item:focus-visible {
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .language-list-item[aria-selected='true']:hover,
+.wysiwyg-editor-host .milkdown .milkdown-code-block .language-list-item[aria-selected='true']:focus-visible {
+  color: var(--accent-color);
+  background: color-mix(in srgb, var(--accent-color) 14%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-code-block .language-list-item.no-result:hover {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.wysiwyg-editor-host .copy-button .copy-feedback-icon {
+  margin-right: 4px;
+  font-weight: 700;
+}
+
+/* Table row/column action handles and selection */
+.wysiwyg-editor-host .milkdown .milkdown-table-block .selectedCell::after {
+  background-color: color-mix(in srgb, var(--accent-color) 16%, transparent);
+  opacity: 1;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .cell-handle[data-role] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .cell-handle[data-role] .milkdown-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: inherit;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .cell-handle[data-role] .milkdown-icon svg {
+  width: 16px;
+  height: 16px;
+  color: inherit;
+  fill: currentColor;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .cell-handle[data-role]:hover {
+  border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color));
+  background: color-mix(in srgb, var(--accent-color) 14%, var(--bg-elevated));
+  color: var(--accent-color);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent-color) 22%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .cell-handle[data-role]:active {
+  border-color: color-mix(in srgb, var(--accent-color) 55%, var(--border-color));
+  background: color-mix(in srgb, var(--accent-color) 22%, var(--bg-elevated));
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .cell-handle[data-role]:has(.button-group:hover) {
+  border-color: var(--border-color);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .cell-handle[data-role]:has(.button-group[data-show='true']) {
+  border-color: color-mix(in srgb, var(--accent-color) 55%, var(--border-color));
+  background: color-mix(in srgb, var(--accent-color) 16%, var(--bg-elevated));
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .cell-handle .button-group {
+  top: -44px;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-floating);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .cell-handle .button-group button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .cell-handle .button-group button:hover {
+  border-radius: 7px;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .cell-handle .button-group button:active {
+  background: color-mix(in srgb, var(--accent-color) 20%, transparent);
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .cell-handle .button-group button svg {
+  width: 16px;
+  height: 16px;
+  color: inherit;
+  fill: currentColor;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .cell-handle .button-group button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-color) 70%, transparent);
+  outline-offset: 1px;
+}
+
+/* Task list markers and checkboxes */
+.wysiwyg-editor-host .milkdown .milkdown-list-item-block li .label-wrapper {
+  border-radius: 6px;
+  color: var(--text-secondary);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-list-item-block li .label-wrapper svg {
+  fill: var(--text-secondary);
+  transition: fill 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-list-item-block li .label-wrapper .label.checked svg {
+  fill: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-list-item-block li .label-wrapper .label.readonly {
+  opacity: 0.6;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-list-item-block li .label-wrapper:has(.checked:not(.readonly)),
+.wysiwyg-editor-host .milkdown .milkdown-list-item-block li .label-wrapper:has(.unchecked:not(.readonly)) {
+  cursor: pointer;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-list-item-block li .label-wrapper:has(.checked:not(.readonly)):hover,
+.wysiwyg-editor-host .milkdown .milkdown-list-item-block li .label-wrapper:has(.unchecked:not(.readonly)):hover {
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-list-item-block li .label-wrapper:has(.unchecked:not(.readonly)):hover svg {
+  fill: var(--accent-color);
+}
+
+/* Link preview and edit popovers */
+.wysiwyg-editor-host .milkdown .milkdown-link-preview > .link-preview,
+.wysiwyg-editor-host .milkdown .milkdown-link-edit > .link-edit {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-floating);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-link-preview > .link-preview > .link-icon,
+.wysiwyg-editor-host .milkdown .milkdown-link-preview > .link-preview > .button,
+.wysiwyg-editor-host .milkdown .milkdown-link-edit > .link-edit > .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-link-preview > .link-preview > .link-icon svg,
+.wysiwyg-editor-host .milkdown .milkdown-link-preview > .link-preview > .button svg,
+.wysiwyg-editor-host .milkdown .milkdown-link-edit > .link-edit > .button svg {
+  width: 16px;
+  height: 16px;
+  color: inherit;
+  fill: currentColor;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-link-preview > .link-preview > .link-icon:hover,
+.wysiwyg-editor-host .milkdown .milkdown-link-preview > .link-preview > .button:hover,
+.wysiwyg-editor-host .milkdown .milkdown-link-edit > .link-edit > .button:hover {
+  background: color-mix(in srgb, var(--accent-color) 14%, transparent);
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-link-edit > .link-edit > .input-area {
+  color: var(--text-primary);
+  caret-color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-link-edit > .link-edit > .input-area::placeholder {
+  color: var(--text-secondary);
+}
+
+/* Image placeholders and upload/edit icons */
+.wysiwyg-editor-host .milkdown .empty-image-inline .image-icon svg,
+.wysiwyg-editor-host .milkdown .image-edit .image-icon svg {
+  fill: var(--text-secondary);
+}
+
+.wysiwyg-editor-host .milkdown .empty-image-inline .link-importer .placeholder,
+.wysiwyg-editor-host .milkdown .image-edit .link-importer .placeholder {
+  color: var(--text-secondary);
+}
+
+/* Table line add buttons */
+.wysiwyg-editor-host .milkdown .milkdown-table-block .line-handle[data-role] .add-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .line-handle[data-role] .add-button svg {
+  width: 14px;
+  height: 14px;
+  color: inherit;
+  fill: currentColor;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .line-handle[data-role] .add-button:hover {
+  border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color));
+  background: color-mix(in srgb, var(--accent-color) 14%, var(--bg-elevated));
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-table-block .line-handle[data-role] .add-button:active {
+  border-color: color-mix(in srgb, var(--accent-color) 55%, var(--border-color));
+  background: color-mix(in srgb, var(--accent-color) 22%, var(--bg-elevated));
+  color: var(--accent-color);
+}
+
+/* Editor caret, drop indicator and selection clarity */
+.wysiwyg-editor-host .milkdown .ProseMirror-focused {
+  --prosemirror-virtual-cursor-color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .crepe-drop-cursor {
+  background-color: color-mix(in srgb, var(--accent-color) 45%, transparent);
+  opacity: 0.8;
+}
+
+.wysiwyg-editor-host .milkdown .ProseMirror blockquote::before {
+  background: color-mix(in srgb, var(--accent-color) 55%, transparent);
 }
 
 .source-editor-host {
@@ -611,6 +1522,41 @@ body,
 
 .modal-body {
   padding: 16px;
+}
+
+.app-dialog-backdrop {
+  z-index: 1100;
+}
+
+.app-dialog-card {
+  width: 460px;
+}
+
+.app-dialog-message {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-primary);
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.app-dialog-message p {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.app-dialog-message p:last-child {
+  margin-bottom: 0;
+}
+
+.app-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-secondary);
 }
 
 .shortcut-list {
@@ -792,11 +1738,11 @@ body,
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -937,7 +1883,7 @@ body,
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 26px;
+  height: 30px;
   padding-right: 6px;
   border-radius: 4px;
   font-size: 12px;
@@ -995,10 +1941,10 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
   border: none;
-  border-radius: 3px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -1396,6 +2342,12 @@ body,
   flex: 1;
   min-width: 0;
 }
+.image-asset-info .inline-edit-input {
+  width: 100%;
+  height: 22px;
+  font-size: 11px;
+}
+
 .image-asset-name {
   overflow: hidden;
   color: var(--text-primary);

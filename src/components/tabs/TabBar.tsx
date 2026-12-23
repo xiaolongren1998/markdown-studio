@@ -17,7 +17,7 @@ export function TabBar({
   onNewTab,
 }: TabBarProps) {
   return (
-    <div className="tab-bar" role="tablist" aria-label="文档标签页">
+    <div className="tab-bar" role="tablist" aria-label="文档标签页" data-context-menu="tab-blank">
       <div className="tab-list">
         {tabs.map((tab) => {
           const isActive = tab.id === activeTabId;
@@ -28,6 +28,8 @@ export function TabBar({
               aria-selected={isActive}
               className={`tab-item ${isActive ? 'active' : ''}`}
               title={tab.filePath ?? tab.fileName}
+              data-context-menu="tab"
+              data-tab-id={tab.id}
               onClick={() => onSelectTab(tab.id)}
               onMouseDown={(e) => {
                 if (e.button === 1) {
