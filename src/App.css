@@ -594,10 +594,10 @@ body,
   box-shadow: var(--shadow-floating);
   font-family: inherit;
   overflow: hidden;
-  animation: slash-menu-fade-in 140ms ease-out;
+  animation: floating-menu-fade-in 140ms ease-out;
 }
 
-@keyframes slash-menu-fade-in {
+@keyframes floating-menu-fade-in {
   from {
     opacity: 0;
   }
@@ -607,7 +607,8 @@ body,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wysiwyg-editor-host .milkdown .milkdown-slash-menu {
+  .wysiwyg-editor-host .milkdown .milkdown-slash-menu,
+  .wysiwyg-editor-host .milkdown .milkdown-toolbar {
     animation: none;
   }
 }
@@ -748,6 +749,84 @@ body,
   font-weight: 500;
   line-height: 20px;
   color: inherit;
+}
+
+/* Selection toolbar: floating card with clear affordances */
+.wysiwyg-editor-host .milkdown .milkdown-toolbar {
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-floating);
+  animation: floating-menu-fade-in 120ms ease-out;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: color-mix(in srgb, var(--border-color) 70%, transparent);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 5px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item:active {
+  background: color-mix(in srgb, var(--accent-color) 20%, transparent);
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-color) 70%, transparent);
+  outline-offset: 1px;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item.active {
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item.active:hover {
+  background: color-mix(in srgb, var(--accent-color) 18%, transparent);
+  color: var(--accent-color);
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item .milkdown-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: inherit;
+}
+
+.wysiwyg-editor-host .milkdown .milkdown-toolbar .toolbar-item .milkdown-icon svg {
+  width: 18px;
+  height: 18px;
+  color: inherit;
+  fill: currentColor;
 }
 
 .wysiwyg-editor-host .milkdown-block-handle {
