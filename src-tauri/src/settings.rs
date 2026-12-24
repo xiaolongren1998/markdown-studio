@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
@@ -39,6 +40,22 @@ pub struct AppSettings {
     pub auto_save: bool,
     pub auto_save_delay: u32,
     pub default_font_size: u32,
+    #[serde(default = "default_editor_line_height")]
+    pub editor_line_height: f64,
+    #[serde(default = "default_typography_preset")]
+    pub typography_preset: String,
+    #[serde(default = "default_body_font_family")]
+    pub body_font_family: String,
+    #[serde(default = "default_code_font_family")]
+    pub code_font_family: String,
+    #[serde(default = "default_paragraph_spacing")]
+    pub paragraph_spacing: f64,
+    #[serde(default)]
+    pub keybindings: HashMap<String, String>,
+    #[serde(default)]
+    pub custom_themes: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub active_theme_id: Option<String>,
     #[serde(default)]
     pub last_workspace: String,
     #[serde(default)]
@@ -50,6 +67,27 @@ pub struct AppSettings {
     #[serde(default)]
     pub active_file_path: Option<String>,
     pub window: WindowState,
+}
+
+fn default_editor_line_height() -> f64 {
+    1.8
+}
+
+fn default_typography_preset() -> String {
+    "default".to_string()
+}
+
+fn default_body_font_family() -> String {
+    "'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', 'PingFang SC', sans-serif"
+        .to_string()
+}
+
+fn default_code_font_family() -> String {
+    "'Cascadia Code', 'JetBrains Mono', Consolas, monospace".to_string()
+}
+
+fn default_paragraph_spacing() -> f64 {
+    1.0
 }
 
 impl Default for AppSettings {
@@ -65,6 +103,14 @@ impl Default for AppSettings {
             auto_save: true,
             auto_save_delay: 1500,
             default_font_size: 16,
+            editor_line_height: default_editor_line_height(),
+            typography_preset: default_typography_preset(),
+            body_font_family: default_body_font_family(),
+            code_font_family: default_code_font_family(),
+            paragraph_spacing: default_paragraph_spacing(),
+            keybindings: HashMap::new(),
+            custom_themes: Vec::new(),
+            active_theme_id: None,
             last_workspace: String::new(),
             sidebar_root: String::new(),
             recent_files: Vec::new(),
@@ -117,9 +163,42 @@ pub fn save_settings(app: AppHandle, settings: AppSettings) -> Result<(), String
     Ok(())
 }
 
+const MAX_SETTINGS_FILE_BYTES: u64 = 1024 * 1024;
+
+#[tauri::command]
+pub fn read_settings_file(path: String) -> Result<String, String> {
+    let file_path = PathBuf::from(&path);
+    if !file_path.exists() {
+        return Err(format!("设置文件不存在: {}", path));
+    }
+    let metadata = fs::metadata(&file_path).map_err(|e| format!("读取设置文件信息失败: {}", e))?;
+    if metadata.len() > MAX_SETTINGS_FILE_BYTES {
+        return Err("设置文件过大，无法导入（最大 1 MB）".to_string());
+    }
+    fs::read_to_string(&file_path).map_err(|e| format!("读取设置文件失败: {}", e))
+}
+
+#[tauri::command]
+pub fn write_settings_file(path: String, content: String) -> Result<(), String> {
+    let file_path = PathBuf::from(&path);
+    if let Some(parent) = file_path.parent() {
+        if !parent.as_os_str().is_empty() && !parent.exists() {
+            fs::create_dir_all(parent).map_err(|e| format!("创建导出目录失败: {}", e))?;
+        }
+    }
+    let temp_path = file_path.with_extension("json.tmp");
+    fs::write(&temp_path, content.as_bytes()).map_err(|e| format!("写入导出文件失败: {}", e))?;
+    fs::rename(&temp_path, &file_path).map_err(|e| {
+        let _ = fs::remove_file(&temp_path);
+        format!("保存导出文件失败: {}", e)
+    })?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::AppSettings;
+    use std::fs;
 
     const LEGACY_SETTINGS: &str = r#"{
         "theme": "dark",
@@ -151,6 +230,85 @@ mod tests {
         assert_eq!(settings.last_workspace, "D:/notes");
         assert_eq!(settings.sidebar_root, "");
         assert_eq!(settings.editor_max_width, 0);
+        assert_eq!(settings.editor_line_height, 1.8);
+        assert_eq!(settings.typography_preset, "default");
+        assert_eq!(settings.paragraph_spacing, 1.0);
+        assert!(settings.body_font_family.contains("Microsoft YaHei"));
+        assert!(settings.code_font_family.contains("Cascadia Code"));
+        assert!(settings.keybindings.is_empty());
+        assert!(settings.custom_themes.is_empty());
+        assert!(settings.active_theme_id.is_none());
+    }
+
+    #[test]
+    fn serializes_and_restores_custom_themes() {
+        let mut settings: AppSettings = serde_json::from_str(LEGACY_SETTINGS).unwrap();
+        settings.custom_themes = vec![serde_json::json!({
+            "id": "ocean",
+            "name": "Ocean",
+            "version": "1.0.0",
+            "base": "both",
+            "variables": {
+                "light": { "--accent-color": "#0ea5e9" },
+                "dark": { "--accent-color": "#38bdf8" }
+            }
+        })];
+        settings.active_theme_id = Some("ocean".to_string());
+
+        let serialized = serde_json::to_string(&settings).unwrap();
+        let restored: AppSettings = serde_json::from_str(&serialized).unwrap();
+
+        assert_eq!(restored.custom_themes.len(), 1);
+        assert_eq!(restored.custom_themes[0]["id"], "ocean");
+        assert_eq!(
+            restored.custom_themes[0]["variables"]["light"]["--accent-color"],
+            "#0ea5e9"
+        );
+        assert_eq!(restored.active_theme_id.as_deref(), Some("ocean"));
+    }
+
+    #[test]
+    fn serializes_and_restores_typography_fields() {
+        let mut settings: AppSettings = serde_json::from_str(LEGACY_SETTINGS).unwrap();
+        settings.typography_preset = "comfortable".to_string();
+        settings.body_font_family = "'Noto Sans CJK SC', sans-serif".to_string();
+        settings.code_font_family = "'Cascadia Code', monospace".to_string();
+        settings.paragraph_spacing = 1.4;
+
+        let serialized = serde_json::to_string(&settings).unwrap();
+        let restored: AppSettings = serde_json::from_str(&serialized).unwrap();
+
+        assert_eq!(restored.typography_preset, "comfortable");
+        assert_eq!(restored.body_font_family, "'Noto Sans CJK SC', sans-serif");
+        assert_eq!(restored.code_font_family, "'Cascadia Code', monospace");
+        assert_eq!(restored.paragraph_spacing, 1.4);
+    }
+
+    #[test]
+    fn serializes_and_restores_keybindings() {
+        let mut settings: AppSettings = serde_json::from_str(LEGACY_SETTINGS).unwrap();
+        settings
+            .keybindings
+            .insert("file.save".to_string(), "Ctrl+Alt+S".to_string());
+
+        let serialized = serde_json::to_string(&settings).unwrap();
+        let restored: AppSettings = serde_json::from_str(&serialized).unwrap();
+
+        assert_eq!(
+            restored.keybindings.get("file.save").map(String::as_str),
+            Some("Ctrl+Alt+S")
+        );
+    }
+
+    #[test]
+    fn serializes_and_restores_editor_line_height() {
+        let mut settings: AppSettings = serde_json::from_str(LEGACY_SETTINGS).unwrap();
+        settings.editor_line_height = 2.1;
+
+        let serialized = serde_json::to_string(&settings).unwrap();
+        let restored: AppSettings = serde_json::from_str(&serialized).unwrap();
+
+        assert_eq!(restored.editor_line_height, 2.1);
     }
 
     #[test]
@@ -164,5 +322,27 @@ mod tests {
 
         assert_eq!(restored.open_files, settings.open_files);
         assert_eq!(restored.active_file_path, settings.active_file_path);
+    }
+
+    #[test]
+    fn writes_and_reads_settings_transfer_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "markdown-studio-settings-transfer-{}",
+            std::process::id()
+        ));
+        let path = dir.join("exported-settings.json");
+        let path_string = path.to_string_lossy().to_string();
+
+        super::write_settings_file(path_string.clone(), "{\"schemaVersion\":1}".to_string())
+            .unwrap();
+        let read = super::read_settings_file(path_string).unwrap();
+        assert_eq!(read, "{\"schemaVersion\":1}");
+
+        let missing = super::read_settings_file(
+            dir.join("missing.json").to_string_lossy().to_string(),
+        );
+        assert!(missing.is_err());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

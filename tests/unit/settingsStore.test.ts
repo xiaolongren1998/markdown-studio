@@ -110,6 +110,181 @@ describe('settingsStore sidebar root', () => {
 });
 
 
+describe('settingsStore editor preferences', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({
+      ...DEFAULT_SETTINGS,
+      hydrated: false,
+      resolvedTheme: 'light',
+    });
+  });
+
+  it('updates default mode, auto save and clamps font size and delay', () => {
+    const store = useSettingsStore.getState();
+    store.setDefaultMode('source');
+    expect(useSettingsStore.getState().defaultMode).toBe('source');
+
+    store.setDefaultFontSize(20);
+    expect(useSettingsStore.getState().defaultFontSize).toBe(20);
+    store.setDefaultFontSize(4);
+    expect(useSettingsStore.getState().defaultFontSize).toBe(12);
+    store.setDefaultFontSize(99);
+    expect(useSettingsStore.getState().defaultFontSize).toBe(24);
+
+    store.setAutoSave(false);
+    expect(useSettingsStore.getState().autoSave).toBe(false);
+
+    store.setAutoSaveDelay(2000);
+    expect(useSettingsStore.getState().autoSaveDelay).toBe(2000);
+    store.setAutoSaveDelay(50);
+    expect(useSettingsStore.getState().autoSaveDelay).toBe(500);
+    store.setAutoSaveDelay(999999);
+    expect(useSettingsStore.getState().autoSaveDelay).toBe(10000);
+  });
+
+  it('clamps editor line height and rounds to two decimals', () => {
+    const store = useSettingsStore.getState();
+    store.setEditorLineHeight(2.05);
+    expect(useSettingsStore.getState().editorLineHeight).toBe(2.05);
+    store.setEditorLineHeight(0.5);
+    expect(useSettingsStore.getState().editorLineHeight).toBe(1.2);
+    store.setEditorLineHeight(9);
+    expect(useSettingsStore.getState().editorLineHeight).toBe(2.4);
+  });
+
+  it('applies typography presets and switches to custom after manual tuning', () => {
+    const store = useSettingsStore.getState();
+    store.setTypographyPreset('comfortable');
+    let state = useSettingsStore.getState();
+    expect(state.typographyPreset).toBe('comfortable');
+    expect(state.defaultFontSize).toBe(17);
+    expect(state.editorLineHeight).toBe(2);
+    expect(state.paragraphSpacing).toBe(1.4);
+
+    store.setParagraphSpacing(9);
+    state = useSettingsStore.getState();
+    expect(state.paragraphSpacing).toBe(2.5);
+    expect(state.typographyPreset).toBe('custom');
+
+    store.setTypographyPreset('compact');
+    state = useSettingsStore.getState();
+    expect(state.typographyPreset).toBe('compact');
+    expect(state.defaultFontSize).toBe(14);
+    expect(state.editorLineHeight).toBe(1.6);
+    expect(state.paragraphSpacing).toBe(0.75);
+
+    store.setDefaultFontSize(15);
+    state = useSettingsStore.getState();
+    expect(state.defaultFontSize).toBe(15);
+    expect(state.typographyPreset).toBe('custom');
+  });
+
+  it('stores, resets single and resets all keybindings', () => {
+    const store = useSettingsStore.getState();
+    store.setKeybinding('file.save', ' Ctrl+Alt+S ');
+    expect(useSettingsStore.getState().keybindings).toEqual({ 'file.save': 'Ctrl+Alt+S' });
+
+    store.setKeybinding('file.open', '');
+    expect(useSettingsStore.getState().keybindings['file.open']).toBe('');
+
+    store.resetKeybinding('file.open');
+    expect(useSettingsStore.getState().keybindings).toEqual({ 'file.save': 'Ctrl+Alt+S' });
+
+    store.resetAllKeybindings();
+    expect(useSettingsStore.getState().keybindings).toEqual({});
+  });
+
+  it('imports portable settings patches while keeping machine/session state', () => {
+    useSettingsStore.setState({
+      ...DEFAULT_SETTINGS,
+      lastWorkspace: 'D:/workspace',
+      recentFiles: ['D:/workspace/a.md'],
+      openFiles: ['D:/workspace/a.md'],
+      activeFilePath: 'D:/workspace/a.md',
+    });
+    useSettingsStore.getState().importSettingsPatch({
+      theme: 'dark',
+      defaultFontSize: 20,
+      keybindings: { 'file.save': 'ctrl+alt+s' },
+    });
+
+    const state = useSettingsStore.getState();
+    expect(state.theme).toBe('dark');
+    expect(state.resolvedTheme).toBe('dark');
+    expect(state.defaultFontSize).toBe(20);
+    expect(state.keybindings).toEqual({ 'file.save': 'Ctrl+Alt+S' });
+    expect(state.lastWorkspace).toBe('D:/workspace');
+    expect(state.recentFiles).toEqual(['D:/workspace/a.md']);
+    expect(state.openFiles).toEqual(['D:/workspace/a.md']);
+    expect(state.activeFilePath).toBe('D:/workspace/a.md');
+  });
+});
+
+
+describe('settingsStore theme packs', () => {
+  const pack = {
+    id: 'ocean',
+    name: 'Ocean',
+    version: '1.0.0',
+    base: 'both' as const,
+    variables: {
+      light: { '--accent-color': '#0ea5e9' },
+      dark: { '--accent-color': '#38bdf8' },
+    },
+  };
+
+  beforeEach(() => {
+    useSettingsStore.setState({
+      ...DEFAULT_SETTINGS,
+      hydrated: false,
+      resolvedTheme: 'light',
+    });
+  });
+
+  it('adds theme packs with unique ids, enables and disables them', () => {
+    const store = useSettingsStore.getState();
+    expect(store.addThemePack(pack)).toBe('ocean');
+    expect(store.addThemePack(pack)).toBe('ocean-2');
+    expect(useSettingsStore.getState().customThemes.map((item) => item.id)).toEqual([
+      'ocean',
+      'ocean-2',
+    ]);
+
+    store.setActiveThemeId('ocean');
+    expect(useSettingsStore.getState().activeThemeId).toBe('ocean');
+
+    store.setActiveThemeId('missing');
+    expect(useSettingsStore.getState().activeThemeId).toBe('ocean');
+
+    store.setActiveThemeId(null);
+    expect(useSettingsStore.getState().activeThemeId).toBeNull();
+  });
+
+  it('falls back to default theme when deleting the active pack', () => {
+    const store = useSettingsStore.getState();
+    const id = store.addThemePack(pack);
+    store.setActiveThemeId(id);
+    store.removeThemePack(id);
+
+    const state = useSettingsStore.getState();
+    expect(state.customThemes).toEqual([]);
+    expect(state.activeThemeId).toBeNull();
+  });
+
+  it('imports theme packs and keeps only valid active theme ids', () => {
+    useSettingsStore.getState().importSettingsPatch({
+      customThemes: [pack],
+      activeThemeId: 'ocean',
+    });
+    expect(useSettingsStore.getState().customThemes).toHaveLength(1);
+    expect(useSettingsStore.getState().activeThemeId).toBe('ocean');
+
+    useSettingsStore.getState().importSettingsPatch({ activeThemeId: 'missing' });
+    expect(useSettingsStore.getState().activeThemeId).toBeNull();
+  });
+});
+
+
 describe('settingsStore document session', () => {
   beforeEach(() => {
     useSettingsStore.setState({

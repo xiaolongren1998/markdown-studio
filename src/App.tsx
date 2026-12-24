@@ -1,11 +1,16 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { isImeComposition } from './utils/keyboard';
+import { isImeComposition, shortcutFromKeyboardEvent } from './utils/keyboard';
+import { resolveCommandForShortcut } from './core/commands/commandRegistry';
 import { createSplitPreviewSyncScheduler } from './features/editor/splitPreviewSync';
 import { createBidirectionalScrollSync } from './features/editor/bidirectionalScrollSync';
 import { areFindResultsCurrent } from './features/search/findResultState';
 import { getActiveMatchIndexForTabChange } from './features/search/tabSearchState';
 import { findMatchIndexOnLine } from './features/search/workspaceSearchNavigation';
 import { isFileMonitorSnapshotCurrent, shouldFlagExternalModification } from './features/file-monitor/fileMonitor';
+import {
+  THEME_PACK_ALLOWED_VARIABLES,
+  resolveThemePackVariables,
+} from './features/theme/themePack';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
@@ -20,6 +25,7 @@ import { OutlinePanel } from './components/outline/OutlinePanel';
 import { StatusBar } from './components/status-bar/StatusBar';
 import { ResizeHandle } from './components/layout/ResizeHandle';
 import { ShortcutsDialog } from './components/dialogs/ShortcutsDialog';
+import { SettingsDialog } from './components/dialogs/SettingsDialog';
 import { AppDialogHost } from './components/dialogs/AppDialogHost';
 import { appDialog } from './components/dialogs/appDialogStore';
 import { ContextMenu } from './components/context-menu/ContextMenu';
@@ -137,6 +143,7 @@ export default function App() {
     switchTab,
     closeTab,
     setActiveMode,
+    applyDefaultModeToUntouchedTab,
     setActiveContent,
     markActiveDirty,
     markTabDirty,
@@ -178,6 +185,12 @@ export default function App() {
     sidebarWidth,
     outlineWidth,
     editorMaxWidth,
+    defaultMode,
+    defaultFontSize,
+    editorLineHeight,
+    bodyFontFamily,
+    codeFontFamily,
+    paragraphSpacing,
     lastWorkspace,
     sidebarRoot,
     recentFiles,
@@ -185,6 +198,9 @@ export default function App() {
     activeFilePath,
     autoSave,
     autoSaveDelay,
+    keybindings,
+    customThemes,
+    activeThemeId,
     hydrate,
     setTheme,
     setResolvedTheme,
@@ -206,6 +222,7 @@ export default function App() {
   const [liveMarkdown, setLiveMarkdown] = useState<string>(activeTab.content);
   const [splitPreviewMarkdown, setSplitPreviewMarkdown] = useState<string>(activeTab.content);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [exportOpen, setExportOpen] = useState<boolean>(false);
   const [mermaidOpen, setMermaidOpen] = useState<boolean>(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -249,6 +266,7 @@ export default function App() {
     });
   }
   const recoveryInitializedRef = useRef(false);
+  const initialDefaultModeAppliedRef = useRef(false);
   const sessionRestoreStartedRef = useRef(false);
   const [startupRecoveryComplete, setStartupRecoveryComplete] = useState(false);
   const [sessionRestoreComplete, setSessionRestoreComplete] = useState(false);
@@ -406,6 +424,23 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', resolvedTheme);
   }, [resolvedTheme]);
+
+  // Theme packs override allow-listed CSS variables on the document root so
+  // every surface (including overlays and scrollbars) picks them up instantly.
+  useEffect(() => {
+    const root = document.documentElement;
+    const activePack = customThemes.find((pack) => pack.id === activeThemeId) ?? null;
+    const variables = resolveThemePackVariables(activePack, resolvedTheme);
+    for (const name of THEME_PACK_ALLOWED_VARIABLES) {
+      if (!(name in variables)) root.style.removeProperty(name);
+    }
+    for (const [name, value] of Object.entries(variables)) {
+      root.style.setProperty(name, value);
+    }
+    return () => {
+      for (const name of THEME_PACK_ALLOWED_VARIABLES) root.style.removeProperty(name);
+    };
+  }, [activeThemeId, customThemes, resolvedTheme]);
 
   useEffect(() => {
     if (theme !== 'system') return;
@@ -894,6 +929,14 @@ export default function App() {
     sidebarRoot,
     startupRecoveryComplete,
   ]);
+
+  // Apply the configured default mode once to the untouched welcome tab after
+  // recovery and session restoration have settled.
+  useEffect(() => {
+    if (!hydrated || !sessionRestoreComplete || initialDefaultModeAppliedRef.current) return;
+    initialDefaultModeAppliedRef.current = true;
+    applyDefaultModeToUntouchedTab(defaultMode);
+  }, [hydrated, sessionRestoreComplete, defaultMode, applyDefaultModeToUntouchedTab]);
 
   // Persist only file-backed tabs; unsaved content is stored by the recovery service.
   useEffect(() => {
@@ -1768,88 +1811,89 @@ export default function App() {
     toggleSidebar,
   ]);
 
+  const commandHandlers = useMemo<Record<string, () => void>>(
+    () => ({
+      'file.new': handleNew,
+      'file.open': () => void handleOpen(),
+      'file.save': () => void handleSave(),
+      'file.saveAs': () => void handleSaveAs(),
+      'file.closeTab': () => handleCloseTab(activeTab.id),
+      'edit.undo': handleEditorUndo,
+      'edit.redo': handleEditorRedo,
+      'edit.find': () => setFindOpen(true),
+      'edit.findNext': () => jumpToMatch(activeMatchIdx + 1),
+      'edit.findPrev': () => jumpToMatch(activeMatchIdx - 1),
+      'edit.toggleMode': () =>
+        void handleSwitchMode(activeTab.mode === 'wysiwyg' ? 'source' : 'wysiwyg'),
+      'view.toggleSidebar': toggleSidebar,
+      'view.toggleOutline': toggleOutline,
+      'view.toggleFocus': () => setFocusMode((v) => !v),
+      'app.settings': () => setSettingsOpen(true),
+    }),
+    [
+      activeMatchIdx,
+      activeTab.id,
+      activeTab.mode,
+      handleCloseTab,
+      handleEditorRedo,
+      handleEditorUndo,
+      handleNew,
+      handleOpen,
+      handleSave,
+      handleSaveAs,
+      handleSwitchMode,
+      jumpToMatch,
+      toggleOutline,
+      toggleSidebar,
+    ],
+  );
+  const commandHandlersRef = useRef(commandHandlers);
+  commandHandlersRef.current = commandHandlers;
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isImeComposition(event)) return;
-      const mod = event.ctrlKey || event.metaKey;
-      if (!mod) return;
-      const key = event.key.toLowerCase();
+      const shortcut = shortcutFromKeyboardEvent(event);
+      if (!shortcut) return;
+      const command = resolveCommandForShortcut(shortcut, keybindings);
+      if (!command) return;
 
-      if (key === 'g' && findOpen) {
-        event.preventDefault();
-        jumpToMatch(activeMatchIdx + (event.shiftKey ? -1 : 1));
-        return;
-      }
+      if ((command.id === 'edit.findNext' || command.id === 'edit.findPrev') && !findOpen) return;
 
-      if (key === 'z' || key === 'y') {
+      if (command.id === 'edit.undo' || command.id === 'edit.redo') {
         if (event.defaultPrevented) return;
         const target = event.target instanceof HTMLElement ? event.target : null;
-        if (!target?.closest('input, textarea, select')) {
-          event.preventDefault();
-          if (key === 'y' || event.shiftKey) handleEditorRedo();
-          else handleEditorUndo();
-        }
-        return;
+        if (target?.closest('input, textarea, select')) return;
       }
 
-      if (key === 's' && event.shiftKey) {
-        event.preventDefault();
-        void handleSaveAs();
-      } else if (key === 's') {
-        event.preventDefault();
-        void handleSave();
-      } else if (key === 'o' && event.shiftKey) {
-        event.preventDefault();
-        toggleOutline();
-      } else if (key === 'o') {
-        event.preventDefault();
-        void handleOpen();
-      } else if (key === 'n') {
-        event.preventDefault();
-        handleNew();
-      } else if (key === 'w') {
-        event.preventDefault();
-        handleCloseTab(activeTab.id);
-      } else if (key === 'f' && event.shiftKey) {
-        event.preventDefault();
-        setFocusMode((v) => !v);
-      } else if (key === 'f' || key === 'h') {
-        event.preventDefault();
-        setFindOpen(true);
-      } else if (key === 'b' && event.shiftKey) {
-        event.preventDefault();
-        toggleSidebar();
-      } else if (event.key === '/') {
-        event.preventDefault();
-        void handleSwitchMode(activeTab.mode === 'wysiwyg' ? 'source' : 'wysiwyg');
-      }
+      event.preventDefault();
+      commandHandlersRef.current[command.id]?.();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    activeTab.id,
-    activeTab.mode,
-    activeMatchIdx,
-    findOpen,
-    jumpToMatch,
-    handleCloseTab,
-    handleEditorRedo,
-    handleEditorUndo,
-    handleNew,
-    handleOpen,
-    handleSave,
-    handleSaveAs,
-    handleSwitchMode,
-    toggleOutline,
-    toggleSidebar,
-  ]);
+  }, [findOpen, keybindings]);
 
   const editorContentMaxWidth = editorMaxWidth > 0 ? `${editorMaxWidth}px` : 'none';
+  const editorStyleVariables = {
+    '--editor-content-max-width': editorContentMaxWidth,
+    '--editor-font-size': `${defaultFontSize}px`,
+    '--editor-line-height': `${editorLineHeight}`,
+    '--editor-font-family': bodyFontFamily,
+    '--editor-code-font-family': codeFontFamily,
+    '--editor-paragraph-spacing': `${paragraphSpacing}`,
+  } as CSSProperties;
+  const exportTypography = {
+    fontSize: defaultFontSize,
+    lineHeight: editorLineHeight,
+    paragraphSpacing,
+    bodyFontFamily,
+    codeFontFamily,
+  };
 
   return (
     <div
       className={`app-shell ${focusMode ? 'focus-mode' : ''}`}
-      style={{ '--editor-content-max-width': editorContentMaxWidth } as CSSProperties}
+      style={editorStyleVariables}
     >
       {focusMode && (
         <button
@@ -1873,6 +1917,7 @@ export default function App() {
             focusMode={focusMode}
             typewriterMode={typewriterMode}
             recentFiles={recentFiles}
+            keybindings={keybindings}
             onNew={handleNew}
             onOpen={() => void handleOpen()}
             onOpenWorkspace={() => void handleOpenWorkspace()}
@@ -1896,6 +1941,7 @@ export default function App() {
             onToggleTypewriterMode={() => setTypewriterMode((v) => !v)}
             onSetTheme={setTheme}
             onShowShortcuts={() => setShortcutsOpen(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
 
           <Toolbar
@@ -1906,6 +1952,7 @@ export default function App() {
             focusMode={focusMode}
             typewriterMode={typewriterMode}
             dirty={activeTab.dirty}
+            keybindings={keybindings}
             onNew={handleNew}
             onOpen={() => void handleOpen()}
             onSave={() => void handleSave()}
@@ -1919,6 +1966,7 @@ export default function App() {
             onToggleFocusMode={() => setFocusMode((v) => !v)}
             onToggleTypewriterMode={() => setTypewriterMode((v) => !v)}
             onCycleTheme={handleCycleTheme}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
         </>
       )}
@@ -2128,13 +2176,18 @@ export default function App() {
 
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
+      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+
       <ExportDialog
         open={exportOpen}
         defaultTitle={activeTab.fileName.replace(/\.(md|markdown|mdown|txt)$/i, '')}
         onExportHtml={async (opts) => {
           try {
             const current = editorRef.current?.getMarkdown() ?? activeTab.content;
-            await exportService.exportHtml(current, activeTab.fileName, opts, {
+            await exportService.exportHtml(current, activeTab.fileName, {
+              ...opts,
+              typography: exportTypography,
+            }, {
               documentPath: activeTab.filePath,
               workspacePath: lastWorkspace,
             });
@@ -2152,6 +2205,7 @@ export default function App() {
               pageSize: opts.pageSize,
               marginMm: opts.marginMm,
               showPageHeader: opts.showPageHeader,
+              typography: exportTypography,
             }, {
               documentPath: activeTab.filePath,
               workspacePath: lastWorkspace,

@@ -51,6 +51,43 @@ describe('exporter & mermaid helpers', () => {
     expect(html).toContain('<svg data-test="mermaid"></svg>');
   });
 
+  it('embeds typography settings in exported HTML and sanitizes font stacks', async () => {
+    const html = await buildStandaloneHtml('# 你好\n\n正文段落。', {
+      title: '排版导出',
+      theme: 'light',
+      typography: {
+        fontSize: 18,
+        lineHeight: 2.1,
+        paragraphSpacing: 1.4,
+        bodyFontFamily: "'Noto Sans CJK SC', sans-serif",
+        codeFontFamily: "'JetBrains Mono', monospace",
+      },
+    });
+    expect(html).toContain("font-family: 'Noto Sans CJK SC', sans-serif");
+    expect(html).toContain('font-size: 18px');
+    expect(html).toContain('line-height: 2.1');
+    expect(html).toContain('margin: 0 0 1.4em');
+    expect(html).toContain("font-family: 'JetBrains Mono', monospace");
+
+    const unsafe = await buildStandaloneHtml('# x', {
+      title: 'x',
+      theme: 'light',
+      typography: {
+        fontSize: 999,
+        lineHeight: 0.1,
+        paragraphSpacing: 99,
+        bodyFontFamily: 'Arial; } body { background: url(x)',
+        codeFontFamily: 'monospace; color: red',
+      },
+    });
+    expect(unsafe).not.toContain('url(x)');
+    expect(unsafe).not.toContain('color: red');
+    expect(unsafe).toContain('font-size: 24px');
+    expect(unsafe).toContain('line-height: 1.2');
+    expect(unsafe).toContain('margin: 0 0 2.5em');
+    expect(unsafe).toContain("font-family: 'Microsoft YaHei UI'");
+  });
+
   it('resolves local image sources into self-contained data URLs before sanitization', async () => {
     const seen: string[] = [];
     const html = await markdownToHtmlFragment(

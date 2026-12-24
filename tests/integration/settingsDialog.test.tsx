@@ -1,0 +1,261 @@
+// @vitest-environment jsdom
+
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { SettingsDialog } from '../../src/components/dialogs/SettingsDialog';
+import { useSettingsStore } from '../../src/stores/settingsStore';
+import { DEFAULT_SETTINGS } from '../../src/types/settings';
+
+const mountedRoots: Root[] = [];
+const mountedContainers: HTMLElement[] = [];
+
+beforeEach(() => {
+  useSettingsStore.setState({
+    ...DEFAULT_SETTINGS,
+    hydrated: false,
+    resolvedTheme: 'light',
+  });
+});
+
+afterEach(async () => {
+  await act(async () => {
+    for (const root of mountedRoots.splice(0)) root.unmount();
+  });
+  for (const container of mountedContainers.splice(0)) container.remove();
+});
+
+async function mountDialog(onClose: () => void) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  mountedContainers.push(container);
+  const root = createRoot(container);
+  mountedRoots.push(root);
+  await act(async () => {
+    root.render(createElement(SettingsDialog, { open: true, onClose }));
+  });
+  return container;
+}
+
+function setNativeInputValue(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  setter?.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+describe('SettingsDialog', () => {
+  it('renders groups and updates settings immediately', async () => {
+    const container = await mountDialog(() => undefined);
+    expect(container.textContent).toContain('外观');
+    expect(container.textContent).toContain('编辑');
+    expect(container.textContent).toContain('文件与保存');
+    expect(container.textContent).toContain('快捷键');
+    expect(container.textContent).toContain('关于');
+
+    const themeSelect = container.querySelector('select') as HTMLSelectElement;
+    await act(async () => {
+      themeSelect.value = 'dark';
+      themeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(useSettingsStore.getState().theme).toBe('dark');
+
+    const fontSizeRange = container.querySelector('input[type="range"]') as HTMLInputElement;
+    await act(async () => {
+      setNativeInputValue(fontSizeRange, '20');
+    });
+    expect(useSettingsStore.getState().defaultFontSize).toBe(20);
+
+    const navButtons = Array.from(container.querySelectorAll('.settings-nav button')) as HTMLButtonElement[];
+    await act(async () => {
+      navButtons[1].click();
+    });
+    const modeSelect = container.querySelector('.settings-pane select') as HTMLSelectElement;
+    await act(async () => {
+      modeSelect.value = 'source';
+      modeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(useSettingsStore.getState().defaultMode).toBe('source');
+  });
+
+  it('closes on Escape', async () => {
+    let closed = 0;
+    await mountDialog(() => {
+      closed += 1;
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(closed).toBe(1);
+  });
+
+  it('records, conflicts, resolves and resets shortcuts', async () => {
+    let closed = 0;
+    const container = await mountDialog(() => {
+      closed += 1;
+    });
+    const navButtons = Array.from(container.querySelectorAll('.settings-nav button')) as HTMLButtonElement[];
+    await act(async () => {
+      navButtons[3].click();
+    });
+
+    const findRow = () =>
+      Array.from(container.querySelectorAll('.settings-shortcut-list li')).find((row) =>
+        row.textContent?.includes('保存文档'),
+      ) as HTMLElement | undefined;
+    const findButton = (row: HTMLElement, label: string) =>
+      Array.from(row.querySelectorAll('button')).find((button) => button.textContent === label) as
+        | HTMLButtonElement
+        | undefined;
+
+    await act(async () => {
+      findButton(findRow()!, '修改')?.click();
+    });
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 's',
+          code: 'KeyS',
+          ctrlKey: true,
+          altKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(useSettingsStore.getState().keybindings['file.save']).toBe('Ctrl+Alt+S');
+
+    // Escape cancels recording without closing the dialog.
+    await act(async () => {
+      findButton(findRow()!, '修改')?.click();
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(closed).toBe(0);
+    expect(container.querySelector('.settings-conflict')).toBeNull();
+
+    // Duplicate binding is detected and blocks until the user resolves it.
+    await act(async () => {
+      findButton(findRow()!, '修改')?.click();
+    });
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'n',
+          code: 'KeyN',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(useSettingsStore.getState().keybindings['file.save']).toBe('Ctrl+Alt+S');
+    expect(container.querySelector('.settings-conflict')?.textContent).toContain('新建文档');
+
+    const resolveButton = container.querySelector(
+      '.settings-conflict-actions .primary-btn',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      resolveButton.click();
+    });
+    expect(useSettingsStore.getState().keybindings['file.save']).toBe('Ctrl+N');
+    expect(useSettingsStore.getState().keybindings['file.new']).toBe('');
+
+    const resetAllButton = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent === '全部重置',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      resetAllButton.click();
+    });
+    expect(useSettingsStore.getState().keybindings).toEqual({});
+  });
+
+  it('applies typography presets and updates the live preview', async () => {
+    const container = await mountDialog(() => undefined);
+    const selects = Array.from(
+      container.querySelectorAll('.settings-pane select'),
+    ) as HTMLSelectElement[];
+    const presetSelect = selects[1];
+    expect(presetSelect.value).toBe('default');
+
+    await act(async () => {
+      presetSelect.value = 'comfortable';
+      presetSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    let state = useSettingsStore.getState();
+    expect(state.typographyPreset).toBe('comfortable');
+    expect(state.defaultFontSize).toBe(17);
+    expect(state.editorLineHeight).toBe(2);
+    expect(state.paragraphSpacing).toBe(1.4);
+    const preview = container.querySelector('.settings-typography-preview') as HTMLElement;
+    expect(preview.style.fontSize).toBe('17px');
+    expect(preview.style.lineHeight).toBe('2');
+
+    const ranges = Array.from(
+      container.querySelectorAll('.settings-pane input[type="range"]'),
+    ) as HTMLInputElement[];
+    await act(async () => {
+      setNativeInputValue(ranges[0], '19');
+    });
+    state = useSettingsStore.getState();
+    expect(state.defaultFontSize).toBe(19);
+    expect(state.typographyPreset).toBe('custom');
+    expect(presetSelect.value).toBe('custom');
+    expect(preview.style.fontSize).toBe('19px');
+  });
+
+  it('manages theme packs and previews the template from the appearance section', async () => {
+    const pack = {
+      id: 'ocean',
+      name: 'Ocean',
+      version: '1.0.0',
+      base: 'both' as const,
+      variables: {
+        light: { '--accent-color': '#0ea5e9' },
+        dark: { '--accent-color': '#38bdf8' },
+      },
+    };
+    useSettingsStore.setState({
+      ...DEFAULT_SETTINGS,
+      customThemes: [pack],
+      activeThemeId: 'ocean',
+    });
+    const container = await mountDialog(() => undefined);
+    expect(container.textContent).toContain('Ocean');
+    expect(container.querySelector('.settings-theme-pack-list li.active')).not.toBeNull();
+
+    const actionButton = (label: string) =>
+      Array.from(container.querySelectorAll('.settings-theme-pack-actions button')).find(
+        (button) => button.textContent === label,
+      ) as HTMLButtonElement | undefined;
+
+    await act(async () => {
+      actionButton('停用')?.click();
+    });
+    expect(useSettingsStore.getState().activeThemeId).toBeNull();
+    expect(actionButton('启用')).toBeTruthy();
+
+    await act(async () => {
+      actionButton('启用')?.click();
+    });
+    expect(useSettingsStore.getState().activeThemeId).toBe('ocean');
+
+    const templateButton = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent === '查看模板',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      templateButton.click();
+    });
+    expect(container.querySelector('.settings-template-preview')?.textContent).toContain(
+      '"variables"',
+    );
+
+    const collapseButton = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent === '收起模板',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      collapseButton.click();
+    });
+    expect(container.querySelector('.settings-template-preview')).toBeNull();
+  });
+});

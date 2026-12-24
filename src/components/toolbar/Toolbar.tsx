@@ -16,8 +16,10 @@ import {
   Sun,
   Moon,
   Monitor,
+  Settings,
 } from 'lucide-react';
 import type { EditorMode } from '../../core/document/types';
+import { getShortcutLabel } from '../../core/commands/commandRegistry';
 import type { ThemeMode } from '../../types/settings';
 
 interface ToolbarProps {
@@ -28,6 +30,7 @@ interface ToolbarProps {
   focusMode: boolean;
   typewriterMode: boolean;
   dirty: boolean;
+  keybindings: Record<string, string>;
   onNew: () => void;
   onOpen: () => void;
   onSave: () => void;
@@ -41,6 +44,7 @@ interface ToolbarProps {
   onToggleFocusMode: () => void;
   onToggleTypewriterMode: () => void;
   onCycleTheme: () => void;
+  onOpenSettings: () => void;
 }
 
 export function Toolbar({
@@ -51,6 +55,7 @@ export function Toolbar({
   focusMode,
   typewriterMode,
   dirty,
+  keybindings,
   onNew,
   onOpen,
   onSave,
@@ -64,9 +69,14 @@ export function Toolbar({
   onToggleFocusMode,
   onToggleTypewriterMode,
   onCycleTheme,
+  onOpenSettings,
 }: ToolbarProps) {
   const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
   const themeLabel = theme === 'light' ? '浅色' : theme === 'dark' ? '深色' : '跟随系统';
+  const shortcut = (commandId: string) => {
+    const label = getShortcutLabel(commandId, keybindings).split(' / ')[0];
+    return label ? ` (${label})` : '';
+  };
 
   return (
     <div className="toolbar" role="toolbar" aria-label="快捷工具栏">
@@ -75,16 +85,16 @@ export function Toolbar({
           type="button"
           className={`icon-btn ${showSidebar ? 'active' : ''}`}
           onClick={onToggleSidebar}
-          title="切换左侧文件栏 (Ctrl+Shift+B)"
+          title={`切换左侧文件栏${shortcut('view.toggleSidebar')}`}
         >
           <PanelLeft size={15} />
         </button>
         <div className="toolbar-sep" />
-        <button type="button" className="icon-btn" onClick={onNew} title="新建文档 (Ctrl+N)">
+        <button type="button" className="icon-btn" onClick={onNew} title={`新建文档${shortcut('file.new')}`}>
           <FilePlus size={15} />
           <span>新建</span>
         </button>
-        <button type="button" className="icon-btn" onClick={onOpen} title="打开文件 (Ctrl+O)">
+        <button type="button" className="icon-btn" onClick={onOpen} title={`打开文件${shortcut('file.open')}`}>
           <FolderOpen size={15} />
           <span>打开</span>
         </button>
@@ -92,7 +102,7 @@ export function Toolbar({
           type="button"
           className={`icon-btn ${dirty ? 'accent-dot' : ''}`}
           onClick={onSave}
-          title="保存文件 (Ctrl+S)"
+          title={`保存文件${shortcut('file.save')}`}
         >
           <Save size={15} />
           <span>保存</span>
@@ -101,7 +111,7 @@ export function Toolbar({
         <button type="button" className="icon-btn" onClick={onInsertImage} title="插入图片到 assets/">
           <ImagePlus size={15} />
         </button>
-        <button type="button" className="icon-btn" onClick={onOpenFind} title="查找与替换 (Ctrl+F)">
+        <button type="button" className="icon-btn" onClick={onOpenFind} title={`查找与替换${shortcut('edit.find')}`}>
           <Search size={15} />
         </button>
         <button type="button" className="icon-btn" onClick={onOpenMermaidPreview} title="Mermaid 图表预览">
@@ -127,7 +137,7 @@ export function Toolbar({
             type="button"
             className={mode === 'source' ? 'active' : ''}
             onClick={() => onSwitchMode('source')}
-            title="Markdown 源码模式 (Ctrl+/)"
+            title={`Markdown 源码模式${shortcut('edit.toggleMode')}`}
           >
             <Code2 size={14} />
             <span>源码</span>
@@ -157,7 +167,7 @@ export function Toolbar({
           type="button"
           className={`icon-btn ${focusMode ? 'active' : ''}`}
           onClick={onToggleFocusMode}
-          title="专注模式 (Ctrl+Shift+F)"
+          title={`专注模式${shortcut('view.toggleFocus')}`}
         >
           <Focus size={15} />
         </button>
@@ -175,9 +185,12 @@ export function Toolbar({
           type="button"
           className={`icon-btn ${showOutline ? 'active' : ''}`}
           onClick={onToggleOutline}
-          title="切换右侧大纲 (Ctrl+Shift+O)"
+          title={`切换右侧大纲${shortcut('view.toggleOutline')}`}
         >
           <PanelRight size={15} />
+        </button>
+        <button type="button" className="icon-btn" onClick={onOpenSettings} title={`设置${shortcut('app.settings')}`}>
+          <Settings size={15} />
         </button>
       </div>
     </div>

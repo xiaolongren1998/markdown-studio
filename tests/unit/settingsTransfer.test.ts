@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildSettingsExport,
+  parseSettingsImport,
+  serializeSettingsExport,
+  SETTINGS_EXPORT_SCHEMA_VERSION,
+  SettingsImportError,
+} from '../../src/services/storage-service/settingsTransfer';
+import { DEFAULT_SETTINGS, type AppSettings } from '../../src/types/settings';
+
+const sampleThemePack = {
+  id: 'ocean',
+  name: 'Ocean',
+  author: 'Tester',
+  version: '1.0.0',
+  base: 'both' as const,
+  variables: {
+    light: { '--accent-color': '#0ea5e9' },
+    dark: { '--accent-color': '#38bdf8' },
+  },
+};
+
+function sampleSettings(): AppSettings {
+  return {
+    ...DEFAULT_SETTINGS,
+    theme: 'dark',
+    defaultMode: 'source',
+    defaultFontSize: 18,
+    editorLineHeight: 2,
+    typographyPreset: 'comfortable' as const,
+    bodyFontFamily: "'Noto Sans CJK SC', sans-serif",
+    codeFontFamily: "'JetBrains Mono', monospace",
+    paragraphSpacing: 1.4,
+    editorMaxWidth: 1200,
+    sidebarWidth: 260,
+    autoSave: false,
+    autoSaveDelay: 2500,
+    keybindings: { 'file.save': 'Ctrl+Alt+S' },
+    customThemes: [sampleThemePack],
+    activeThemeId: 'ocean',
+    lastWorkspace: 'D:/secret-workspace',
+    sidebarRoot: 'D:/secret-root',
+    recentFiles: ['D:/secret-root/a.md'],
+    openFiles: ['D:/secret-root/a.md'],
+    activeFilePath: 'D:/secret-root/a.md',
+    window: { width: 1440, height: 900, x: 10, y: 20, maximized: true },
+  };
+}
+
+describe('settings export', () => {
+  it('exports portable fields and drops machine/session state', () => {
+    const exported = buildSettingsExport(sampleSettings(), {
+      appVersion: '9.9.9',
+      now: new Date('2026-12-24T08:00:00.000Z'),
+    });
+
+    expect(exported.schemaVersion).toBe(SETTINGS_EXPORT_SCHEMA_VERSION);
+    expect(exported.appVersion).toBe('9.9.9');
+    expect(exported.exportedAt).toBe('2026-12-24T08:00:00.000Z');
+    expect(exported.settings.theme).toBe('dark');
+    expect(exported.settings.defaultFontSize).toBe(18);
+    expect(exported.settings.editorLineHeight).toBe(2);
+    expect(exported.settings.typographyPreset).toBe('comfortable');
+    expect(exported.settings.bodyFontFamily).toBe("'Noto Sans CJK SC', sans-serif");
+    expect(exported.settings.codeFontFamily).toBe("'JetBrains Mono', monospace");
+    expect(exported.settings.paragraphSpacing).toBe(1.4);
+    expect(exported.settings.keybindings).toEqual({ 'file.save': 'Ctrl+Alt+S' });
+    expect(exported.settings.customThemes).toEqual([sampleThemePack]);
+    expect(exported.settings.activeThemeId).toBe('ocean');
+
+    const exportedKeys = Object.keys(exported.settings);
+    for (const machineKey of [
+      'lastWorkspace',
+      'sidebarRoot',
+      'recentFiles',
+      'openFiles',
+      'activeFilePath',
+      'window',
+    ]) {
+      expect(exportedKeys).not.toContain(machineKey);
+    }
+    expect(serializeSettingsExport(sampleSettings())).not.toContain('secret-workspace');
+  });
+
+  it('round-trips exported settings through import validation', () => {
+    const raw = serializeSettingsExport(sampleSettings(), {
+      now: new Date('2026-12-24T08:00:00.000Z'),
+    });
+    const parsed = parseSettingsImport(raw);
+
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.settings).toEqual({
+      theme: 'dark',
+      defaultMode: 'source',
+      showSidebar: true,
+      showOutline: true,
+      sidebarWidth: 260,
+      outlineWidth: 220,
+      editorMaxWidth: 1200,
+      autoSave: false,
+      autoSaveDelay: 2500,
+      defaultFontSize: 18,
+      editorLineHeight: 2,
+      typographyPreset: 'comfortable',
+      bodyFontFamily: "'Noto Sans CJK SC', sans-serif",
+      codeFontFamily: "'JetBrains Mono', monospace",
+      paragraphSpacing: 1.4,
+      keybindings: { 'file.save': 'Ctrl+Alt+S' },
+      customThemes: [sampleThemePack],
+      activeThemeId: 'ocean',
+    });
+  });
+});
+
+describe('settings import validation', () => {
+  const wrap = (settings: unknown, schemaVersion: unknown = SETTINGS_EXPORT_SCHEMA_VERSION) =>
+    JSON.stringify({ schemaVersion, exportedAt: '2026-12-24T08:00:00.000Z', settings });
+
+  it('ignores unknown fields and machine-related fields with warnings', () => {
+    const parsed = parseSettingsImport(
+      wrap({
+        theme: 'light',
+        futureField: 'x',
+        lastWorkspace: 'D:/old',
+        window: { width: 1000 },
+        keybindings: { 'file.save': 'Ctrl+Alt+S', 'unknown.command': 'Ctrl+U' },
+      }),
+    );
+
+    expect(parsed.settings.theme).toBe('light');
+    expect(parsed.settings.lastWorkspace).toBeUndefined();
+    expect(parsed.settings.window).toBeUndefined();
+    expect(parsed.settings.keybindings).toEqual({ 'file.save': 'Ctrl+Alt+S' });
+    expect(parsed.warnings).toContain('已忽略未知设置字段：futureField');
+    expect(parsed.warnings).toContain('已忽略机器相关设置：lastWorkspace');
+    expect(parsed.warnings).toContain('已忽略机器相关设置：window');
+    expect(parsed.warnings).toContain('已忽略无效的快捷键绑定：unknown.command');
+  });
+
+  it('rejects malformed JSON and unsupported schema versions', () => {
+    expect(() => parseSettingsImport('{bad')).toThrow(SettingsImportError);
+    expect(() => parseSettingsImport('[]')).toThrow('顶层必须是 JSON 对象');
+    expect(() => parseSettingsImport(JSON.stringify({ settings: {} }))).toThrow('schemaVersion');
+    expect(() => parseSettingsImport(wrap({ theme: 'dark' }, 2))).toThrow('不支持的设置文件版本');
+    expect(() => parseSettingsImport('{"schemaVersion":1}')).toThrow('缺少 settings 对象');
+  });
+
+  it('rejects type mismatches and out-of-range values with clear messages', () => {
+    expect(() => parseSettingsImport(wrap({ theme: 'blue' }))).toThrow('theme');
+    expect(() => parseSettingsImport(wrap({ defaultMode: 'split' }))).toThrow('defaultMode');
+    expect(() => parseSettingsImport(wrap({ autoSave: 'yes' }))).toThrow('autoSave 必须是布尔值');
+    expect(() => parseSettingsImport(wrap({ defaultFontSize: 99 }))).toThrow('defaultFontSize 超出允许范围');
+    expect(() => parseSettingsImport(wrap({ editorLineHeight: 0.5 }))).toThrow('editorLineHeight 超出允许范围');
+    expect(() => parseSettingsImport(wrap({ autoSaveDelay: 10 }))).toThrow('autoSaveDelay 超出允许范围');
+    expect(() => parseSettingsImport(wrap({ editorMaxWidth: 100 }))).toThrow('editorMaxWidth');
+    expect(() => parseSettingsImport(wrap({ typographyPreset: 'fancy' }))).toThrow('typographyPreset');
+    expect(() => parseSettingsImport(wrap({ paragraphSpacing: 9 }))).toThrow('paragraphSpacing 超出允许范围');
+    expect(() => parseSettingsImport(wrap({ bodyFontFamily: 'Arial; background: url(x)' }))).toThrow(
+      'bodyFontFamily 包含不支持的字符',
+    );
+    expect(() => parseSettingsImport(wrap({ codeFontFamily: 123 }))).toThrow('codeFontFamily 必须是字符串');
+    expect(() => parseSettingsImport(wrap({ keybindings: [] }))).toThrow('keybindings 必须是快捷键映射对象');
+    expect(() => parseSettingsImport(wrap({ keybindings: { 'file.save': 1 } }))).toThrow('keybindings.file.save');
+    expect(() => parseSettingsImport(wrap({ customThemes: {} }))).toThrow('customThemes 必须是主题包数组');
+    expect(() => parseSettingsImport(wrap({ customThemes: ['bad'] }))).toThrow('customThemes[0]');
+    expect(() =>
+      parseSettingsImport(
+        wrap({
+          customThemes: [
+            { id: 'ocean', name: 'Ocean', version: '1.0.0', base: 'both', variables: { light: { '--evil': '#fff' } } },
+          ],
+        }),
+      ),
+    ).toThrow('字段 customThemes[0] 无效');
+    expect(() => parseSettingsImport(wrap({ activeThemeId: 1 }))).toThrow('activeThemeId');
+    expect(() => parseSettingsImport(wrap({ futureField: true }))).toThrow('没有可导入的设置项');
+  });
+
+  it('accepts theme packs and warns when the active theme is missing', () => {
+    const parsed = parseSettingsImport(
+      wrap({
+        customThemes: [sampleThemePack],
+        activeThemeId: 'missing',
+      }),
+    );
+    expect(parsed.settings.customThemes).toEqual([sampleThemePack]);
+    expect(parsed.settings.activeThemeId).toBeNull();
+    expect(parsed.warnings).toContain('已忽略不存在的启用主题：missing');
+  });
+});

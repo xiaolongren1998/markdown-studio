@@ -17,7 +17,9 @@ use pdf_export::export_html_to_pdf;
 use recovery_commands::{
     append_app_log, delete_recovery_snapshot, list_recovery_snapshots, save_recovery_snapshot,
 };
-use settings::{load_settings, load_settings_from_disk, save_settings};
+use settings::{
+    load_settings, load_settings_from_disk, read_settings_file, save_settings, write_settings_file,
+};
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
@@ -237,6 +239,8 @@ pub fn run() {
             get_launch_file_paths,
             load_settings,
             save_settings,
+            read_settings_file,
+            write_settings_file,
             list_workspace_tree,
             search_workspace_content,
             create_markdown_file,

@@ -1,5 +1,31 @@
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+export interface ThemePackVariables {
+  light?: Record<string, string>;
+  dark?: Record<string, string>;
+}
+
+export interface ThemePack {
+  id: string;
+  name: string;
+  author?: string;
+  version: string;
+  base: 'light' | 'dark' | 'both';
+  variables: ThemePackVariables;
+}
+
+export const EDITOR_FONT_SIZE_RANGE = { min: 12, max: 24 } as const;
+export const EDITOR_LINE_HEIGHT_RANGE = { min: 1.2, max: 2.4 } as const;
+export const PARAGRAPH_SPACING_RANGE = { min: 0, max: 2.5 } as const;
+export const AUTO_SAVE_DELAY_RANGE = { min: 500, max: 10000 } as const;
+
+export type TypographyPresetId = 'default' | 'comfortable' | 'compact' | 'custom';
+
+export const DEFAULT_BODY_FONT_FAMILY =
+  "'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', 'PingFang SC', sans-serif";
+export const DEFAULT_CODE_FONT_FAMILY =
+  "'Cascadia Code', 'JetBrains Mono', Consolas, monospace";
+
 export interface WindowState {
   width: number;
   height: number;
@@ -19,6 +45,14 @@ export interface AppSettings {
   autoSave: boolean;
   autoSaveDelay: number;
   defaultFontSize: number;
+  editorLineHeight: number;
+  typographyPreset: TypographyPresetId;
+  bodyFontFamily: string;
+  codeFontFamily: string;
+  paragraphSpacing: number;
+  keybindings: Record<string, string>;
+  customThemes: ThemePack[];
+  activeThemeId: string | null;
   lastWorkspace: string;
   sidebarRoot: string;
   recentFiles: string[];
@@ -27,8 +61,7 @@ export interface AppSettings {
   window: WindowState;
 }
 
-export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'system',
+export const DEFAULT_SETTINGS: AppSettings = {  theme: 'system',
   defaultMode: 'wysiwyg',
   showSidebar: true,
   showOutline: true,
@@ -38,6 +71,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoSave: true,
   autoSaveDelay: 1500,
   defaultFontSize: 16,
+  editorLineHeight: 1.8,
+  typographyPreset: 'default',
+  bodyFontFamily: DEFAULT_BODY_FONT_FAMILY,
+  codeFontFamily: DEFAULT_CODE_FONT_FAMILY,
+  paragraphSpacing: 1,
+  keybindings: {},
+  customThemes: [],
+  activeThemeId: null,
   lastWorkspace: '',
   sidebarRoot: '',
   recentFiles: [],

@@ -1,6 +1,26 @@
 import { create } from 'zustand';
-import { settingsService } from '../services/storage-service/settingsService';
-import { DEFAULT_SETTINGS, type AppSettings, type ThemeMode, type WindowState } from '../types/settings';
+import {
+  mergeSettingsWithDefaults,
+  settingsService,
+} from '../services/storage-service/settingsService';
+import {
+  AUTO_SAVE_DELAY_RANGE,
+  DEFAULT_SETTINGS,
+  EDITOR_FONT_SIZE_RANGE,
+  EDITOR_LINE_HEIGHT_RANGE,
+  PARAGRAPH_SPACING_RANGE,
+  type AppSettings,
+  type ThemeMode,
+  type ThemePack,
+  type TypographyPresetId,
+  type WindowState,
+} from '../types/settings';
+import { validateThemePackObject } from '../features/theme/themePack';
+import {
+  getTypographyPreset,
+  matchTypographyPresetIds,
+  type TypographyMetrics,
+} from '../features/typography/typographyPresets';
 
 interface SettingsStore extends AppSettings {
   hydrated: boolean;
@@ -8,6 +28,20 @@ interface SettingsStore extends AppSettings {
   hydrate: () => Promise<void>;
   setTheme: (theme: ThemeMode) => void;
   setResolvedTheme: (resolved: 'light' | 'dark') => void;
+  setDefaultMode: (mode: 'wysiwyg' | 'source') => void;
+  setDefaultFontSize: (size: number) => void;
+  setEditorLineHeight: (height: number) => void;
+  setParagraphSpacing: (spacing: number) => void;
+  setTypographyPreset: (presetId: TypographyPresetId) => void;
+  setAutoSave: (enabled: boolean) => void;
+  setAutoSaveDelay: (delay: number) => void;
+  setKeybinding: (commandId: string, shortcut: string) => void;
+  resetKeybinding: (commandId: string) => void;
+  resetAllKeybindings: () => void;
+  addThemePack: (pack: ThemePack) => string;
+  removeThemePack: (id: string) => void;
+  setActiveThemeId: (id: string | null) => void;
+  importSettingsPatch: (patch: Partial<AppSettings>) => void;
   toggleSidebar: () => void;
   toggleOutline: () => void;
   setSidebarWidth: (width: number) => void;
@@ -38,6 +72,14 @@ function buildPayload(s: SettingsStore): AppSettings {
     autoSave: s.autoSave,
     autoSaveDelay: s.autoSaveDelay,
     defaultFontSize: s.defaultFontSize,
+    editorLineHeight: s.editorLineHeight,
+    typographyPreset: s.typographyPreset,
+    bodyFontFamily: s.bodyFontFamily,
+    codeFontFamily: s.codeFontFamily,
+    paragraphSpacing: s.paragraphSpacing,
+    keybindings: s.keybindings,
+    customThemes: s.customThemes,
+    activeThemeId: s.activeThemeId,
     lastWorkspace: s.lastWorkspace,
     sidebarRoot: s.sidebarRoot,
     recentFiles: s.recentFiles,
@@ -66,6 +108,16 @@ export async function flushSettingsSave(): Promise<void> {
   if (s.hydrated) {
     await settingsService.save(buildPayload(s));
   }
+}
+
+function pickTypographyMetrics(state: TypographyMetrics): TypographyMetrics {
+  return {
+    defaultFontSize: state.defaultFontSize,
+    editorLineHeight: state.editorLineHeight,
+    paragraphSpacing: state.paragraphSpacing,
+    bodyFontFamily: state.bodyFontFamily,
+    codeFontFamily: state.codeFontFamily,
+  };
 }
 
 export function resolveSystemTheme(mode: ThemeMode): 'light' | 'dark' {
@@ -99,6 +151,153 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   },
 
   setResolvedTheme: (resolvedTheme) => set({ resolvedTheme }),
+
+  setDefaultMode: (defaultMode) => {
+    set({ defaultMode: defaultMode === 'source' ? 'source' : 'wysiwyg' });
+    scheduleSave(get);
+  },
+
+  setDefaultFontSize: (size) => {
+    if (!Number.isFinite(size)) return;
+    const clamped = Math.max(
+      EDITOR_FONT_SIZE_RANGE.min,
+      Math.min(EDITOR_FONT_SIZE_RANGE.max, Math.round(size)),
+    );
+    set((state) => ({
+      defaultFontSize: clamped,
+      typographyPreset: matchTypographyPresetIds({
+        ...pickTypographyMetrics(state),
+        defaultFontSize: clamped,
+      }),
+    }));
+    scheduleSave(get);
+  },
+
+  setEditorLineHeight: (height) => {
+    if (!Number.isFinite(height)) return;
+    const clamped = Math.max(
+      EDITOR_LINE_HEIGHT_RANGE.min,
+      Math.min(EDITOR_LINE_HEIGHT_RANGE.max, Math.round(height * 100) / 100),
+    );
+    set((state) => ({
+      editorLineHeight: clamped,
+      typographyPreset: matchTypographyPresetIds({
+        ...pickTypographyMetrics(state),
+        editorLineHeight: clamped,
+      }),
+    }));
+    scheduleSave(get);
+  },
+
+  setParagraphSpacing: (spacing) => {
+    if (!Number.isFinite(spacing)) return;
+    const clamped = Math.max(
+      PARAGRAPH_SPACING_RANGE.min,
+      Math.min(PARAGRAPH_SPACING_RANGE.max, Math.round(spacing * 100) / 100),
+    );
+    set((state) => ({
+      paragraphSpacing: clamped,
+      typographyPreset: matchTypographyPresetIds({
+        ...pickTypographyMetrics(state),
+        paragraphSpacing: clamped,
+      }),
+    }));
+    scheduleSave(get);
+  },
+
+  setTypographyPreset: (presetId) => {
+    const preset = getTypographyPreset(presetId);
+    if (!preset) {
+      set({ typographyPreset: presetId });
+      scheduleSave(get);
+      return;
+    }
+    set({
+      typographyPreset: preset.id,
+      defaultFontSize: preset.defaultFontSize,
+      editorLineHeight: preset.editorLineHeight,
+      paragraphSpacing: preset.paragraphSpacing,
+      bodyFontFamily: preset.bodyFontFamily,
+      codeFontFamily: preset.codeFontFamily,
+    });
+    scheduleSave(get);
+  },
+
+  setAutoSave: (autoSave) => {
+    set({ autoSave });
+    scheduleSave(get);
+  },
+
+  setAutoSaveDelay: (delay) => {
+    if (!Number.isFinite(delay)) return;
+    const clamped = Math.max(
+      AUTO_SAVE_DELAY_RANGE.min,
+      Math.min(AUTO_SAVE_DELAY_RANGE.max, Math.round(delay)),
+    );
+    set({ autoSaveDelay: clamped });
+    scheduleSave(get);
+  },
+
+  setKeybinding: (commandId, shortcut) => {
+    if (!commandId) return;
+    set((state) => ({
+      keybindings: { ...state.keybindings, [commandId]: shortcut.trim() },
+    }));
+    scheduleSave(get);
+  },
+
+  resetKeybinding: (commandId) => {
+    if (!(commandId in get().keybindings)) return;
+    set((state) => {
+      const next = { ...state.keybindings };
+      delete next[commandId];
+      return { keybindings: next };
+    });
+    scheduleSave(get);
+  },
+
+  resetAllKeybindings: () => {
+    set({ keybindings: {} });
+    scheduleSave(get);
+  },
+
+  addThemePack: (pack) => {
+    const existingIds = get().customThemes.map((item) => item.id);
+    const sanitized = validateThemePackObject(pack, existingIds);
+    set((state) => ({ customThemes: [...state.customThemes, sanitized] }));
+    scheduleSave(get);
+    return sanitized.id;
+  },
+
+  removeThemePack: (id) => {
+    const current = get();
+    if (!current.customThemes.some((item) => item.id === id)) return;
+    set({
+      customThemes: current.customThemes.filter((item) => item.id !== id),
+      activeThemeId: current.activeThemeId === id ? null : current.activeThemeId,
+    });
+    scheduleSave(get);
+  },
+
+  setActiveThemeId: (id) => {
+    const current = get();
+    if (id !== null && !current.customThemes.some((item) => item.id === id)) return;
+    if (current.activeThemeId === id) return;
+    set({ activeThemeId: id });
+    scheduleSave(get);
+  },
+
+  importSettingsPatch: (patch) => {
+    const merged = mergeSettingsWithDefaults({
+      ...buildPayload(get()),
+      ...patch,
+    });
+    set({
+      ...merged,
+      resolvedTheme: resolveSystemTheme(merged.theme),
+    });
+    scheduleSave(get);
+  },
 
   toggleSidebar: () => {
     set((state) => ({ showSidebar: !state.showSidebar }));

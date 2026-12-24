@@ -8,11 +8,27 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import rehypeKatex from 'rehype-katex';
 import rehypeStringify from 'rehype-stringify';
+import {
+  DEFAULT_BODY_FONT_FAMILY,
+  DEFAULT_CODE_FONT_FAMILY,
+  EDITOR_FONT_SIZE_RANGE,
+  EDITOR_LINE_HEIGHT_RANGE,
+  PARAGRAPH_SPACING_RANGE,
+} from '../../types/settings';
+import { sanitizeFontFamily } from '../../utils/fontFamily';
 
 export type ExportTheme = 'light' | 'dark' | 'paper';
 export type PdfPageSize = 'A4' | 'Letter';
 
 export type ImageSrcResolver = (src: string) => Promise<string | null> | string | null;
+
+export interface ExportTypography {
+  fontSize: number;
+  lineHeight: number;
+  paragraphSpacing: number;
+  bodyFontFamily: string;
+  codeFontFamily: string;
+}
 
 export interface ExportOptions {
   title: string;
@@ -21,6 +37,7 @@ export interface ExportOptions {
   pageSize?: PdfPageSize;
   marginMm?: number;
   showPageHeader?: boolean;
+  typography?: ExportTypography;
   resolveImageSrc?: ImageSrcResolver;
   renderMermaid?: (code: string, theme: 'default' | 'dark') => Promise<{ svg?: string; error?: string }>;
 }
@@ -183,7 +200,38 @@ async function replaceMermaidBlocks(
   return output;
 }
 
-function getThemeStyles(theme: ExportTheme, pageSize: PdfPageSize, marginMm: number): string {
+function clampExportNumber(value: unknown, min: number, max: number, fallback: number): number {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numeric)) return fallback;
+  return Math.max(min, Math.min(max, numeric));
+}
+
+function getThemeStyles(
+  theme: ExportTheme,
+  pageSize: PdfPageSize,
+  marginMm: number,
+  typography?: ExportTypography,
+): string {
+  const fontSize = clampExportNumber(
+    typography?.fontSize,
+    EDITOR_FONT_SIZE_RANGE.min,
+    EDITOR_FONT_SIZE_RANGE.max,
+    16,
+  );
+  const lineHeight = clampExportNumber(
+    typography?.lineHeight,
+    EDITOR_LINE_HEIGHT_RANGE.min,
+    EDITOR_LINE_HEIGHT_RANGE.max,
+    1.8,
+  );
+  const paragraphSpacing = clampExportNumber(
+    typography?.paragraphSpacing,
+    PARAGRAPH_SPACING_RANGE.min,
+    PARAGRAPH_SPACING_RANGE.max,
+    1,
+  );
+  const bodyFontFamily = sanitizeFontFamily(typography?.bodyFontFamily, DEFAULT_BODY_FONT_FAMILY);
+  const codeFontFamily = sanitizeFontFamily(typography?.codeFontFamily, DEFAULT_CODE_FONT_FAMILY);
   const palette =
     theme === 'dark'
       ? {
@@ -223,13 +271,16 @@ function getThemeStyles(theme: ExportTheme, pageSize: PdfPageSize, marginMm: num
       padding: 32px 20px;
       background: ${palette.bg};
       color: ${palette.text};
-      font-family: 'Microsoft YaHei UI', 'Inter', 'Segoe UI', sans-serif;
-      font-size: 16px;
-      line-height: 1.8;
+      font-family: ${bodyFontFamily};
+      font-size: ${fontSize}px;
+      line-height: ${lineHeight};
     }
     .doc-container {
       max-width: 820px;
       margin: 0 auto;
+    }
+    .doc-container p {
+      margin: 0 0 ${paragraphSpacing}em;
     }
     .doc-meta {
       margin-bottom: 24px;
@@ -255,7 +306,7 @@ function getThemeStyles(theme: ExportTheme, pageSize: PdfPageSize, marginMm: num
       padding: 0.15em 0.4em;
       border-radius: 4px;
       background: ${palette.surface};
-      font-family: 'Cascadia Code', 'JetBrains Mono', monospace;
+      font-family: ${codeFontFamily};
       font-size: 0.9em;
     }
     pre {
@@ -365,7 +416,7 @@ export async function buildStandaloneHtml(
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(docTitle)}</title>
-  <style>${getThemeStyles(options.theme, pageSize, marginMm)}</style>
+  <style>${getThemeStyles(options.theme, pageSize, marginMm, options.typography)}</style>
 </head>
 <body>
   <article class="doc-container">

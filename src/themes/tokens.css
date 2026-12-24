@@ -17,6 +17,13 @@
   --error-bg: #fef2f2;
   --error-text: #b91c1c;
   --code-bg: #f3f4f6;
+  --quote-border: #a7beff;
+  --quote-bg: transparent;
+  --table-header-bg: #f7f8fa;
+  --table-row-alt-bg: #fbfbfc;
+  --selection-bg: #c9d8ff;
+  --search-highlight-bg: #c9d8ff;
+  --search-highlight-active-bg: #9cb8ff;
   --shadow-floating: 0 16px 40px rgb(15 23 42 / 14%), 0 2px 8px rgb(15 23 42 / 8%);
 }
 
@@ -38,6 +45,13 @@
   --error-bg: #2c1618;
   --error-text: #f87171;
   --code-bg: #1e222b;
+  --quote-border: #5a73b8;
+  --quote-bg: transparent;
+  --table-header-bg: #191c23;
+  --table-row-alt-bg: #15181e;
+  --selection-bg: #2c3a5e;
+  --search-highlight-bg: #2c3a5e;
+  --search-highlight-active-bg: #40578a;
   --shadow-floating: 0 18px 44px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 32%);
 }
 
@@ -57,6 +71,30 @@
   --crepe-color-selected: color-mix(in srgb, var(--accent-color) 24%, var(--bg-secondary));
   --crepe-color-inline-code: var(--accent-color);
   --crepe-color-inline-area: var(--code-bg);
+  --crepe-font-default: var(
+    --editor-font-family,
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+    'PingFang SC',
+    sans-serif
+  );
+  --crepe-font-title: var(
+    --editor-font-family,
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+    'PingFang SC',
+    sans-serif
+  );
+  --crepe-font-code: var(
+    --editor-code-font-family,
+    'Cascadia Code',
+    'JetBrains Mono',
+    Consolas,
+    monospace
+  );
+  --crepe-base-font-size: var(--editor-font-size, 16px);
   background: var(--bg-primary) !important;
   color: var(--text-primary) !important;
 }

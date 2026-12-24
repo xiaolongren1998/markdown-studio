@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { EditorMode } from '../../core/document/types';
+import { getShortcutLabel } from '../../core/commands/commandRegistry';
 import type { ThemeMode } from '../../types/settings';
 
 interface MenuBarProps {
@@ -11,6 +12,7 @@ interface MenuBarProps {
   focusMode: boolean;
   typewriterMode: boolean;
   recentFiles: string[];
+  keybindings: Record<string, string>;
   onNew: () => void;
   onOpen: () => void;
   onOpenWorkspace: () => void;
@@ -34,6 +36,7 @@ interface MenuBarProps {
   onToggleTypewriterMode: () => void;
   onSetTheme: (theme: ThemeMode) => void;
   onShowShortcuts: () => void;
+  onOpenSettings: () => void;
 }
 
 type MenuKey = 'file' | 'edit' | 'view' | 'help' | null;
@@ -47,6 +50,7 @@ export function MenuBar({
   focusMode,
   typewriterMode,
   recentFiles,
+  keybindings,
   onNew,
   onOpen,
   onOpenWorkspace,
@@ -70,6 +74,7 @@ export function MenuBar({
   onToggleTypewriterMode,
   onSetTheme,
   onShowShortcuts,
+  onOpenSettings,
 }: MenuBarProps) {
   const [openMenu, setOpenMenu] = useState<MenuKey>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -88,6 +93,7 @@ export function MenuBar({
     setOpenMenu(null);
     action();
   };
+  const shortcut = (commandId: string) => getShortcutLabel(commandId, keybindings);
 
   return (
     <div ref={barRef} className="menu-bar" role="menubar" aria-label="主菜单">
@@ -103,11 +109,11 @@ export function MenuBar({
           <div className="menu-dropdown" role="menu">
             <button type="button" onClick={() => runAndClose(onNew)}>
               <span>新建文档</span>
-              <kbd>Ctrl+N</kbd>
+              <kbd>{shortcut('file.new')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onOpen)}>
               <span>打开文件...</span>
-              <kbd>Ctrl+O</kbd>
+              <kbd>{shortcut('file.open')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onOpenWorkspace)}>
               <span>打开工作目录...</span>
@@ -116,11 +122,11 @@ export function MenuBar({
             <div className="menu-divider" />
             <button type="button" onClick={() => runAndClose(onSave)}>
               <span>保存</span>
-              <kbd>Ctrl+S</kbd>
+              <kbd>{shortcut('file.save')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onSaveAs)}>
               <span>另存为...</span>
-              <kbd>Ctrl+Shift+S</kbd>
+              <kbd>{shortcut('file.saveAs')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onExport)}>
               <span>导出 (HTML / PDF)...</span>
@@ -128,7 +134,7 @@ export function MenuBar({
             </button>
             <button type="button" onClick={() => runAndClose(onCloseTab)}>
               <span>关闭当前标签页</span>
-              <kbd>Ctrl+W</kbd>
+              <kbd>{shortcut('file.closeTab')}</kbd>
             </button>
             {recentFiles.length > 0 && (
               <>
@@ -173,11 +179,11 @@ export function MenuBar({
           <div className="menu-dropdown" role="menu">
             <button type="button" onClick={() => runAndClose(onUndo)}>
               <span>撤销</span>
-              <kbd>Ctrl+Z</kbd>
+              <kbd>{shortcut('edit.undo')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onRedo)}>
               <span>重做</span>
-              <kbd>Ctrl+Y / Ctrl+Shift+Z</kbd>
+              <kbd>{shortcut('edit.redo')}</kbd>
             </button>
             <div className="menu-divider" />
             <button type="button" onClick={() => runAndClose(() => document.execCommand('cut'))}>
@@ -195,11 +201,16 @@ export function MenuBar({
             <div className="menu-divider" />
             <button type="button" onClick={() => runAndClose(onOpenFind)}>
               <span>查找与替换</span>
-              <kbd>Ctrl+F</kbd>
+              <kbd>{shortcut('edit.find')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onInsertImage)}>
               <span>插入图片...</span>
               <kbd />
+            </button>
+            <div className="menu-divider" />
+            <button type="button" onClick={() => runAndClose(onOpenSettings)}>
+              <span>设置...</span>
+              <kbd>{shortcut('app.settings')}</kbd>
             </button>
           </div>
         )}
@@ -220,14 +231,14 @@ export function MenuBar({
               onClick={() => runAndClose(() => onSwitchMode('wysiwyg'))}
             >
               <span>{mode === 'wysiwyg' ? '✓ ' : ''}可视化编辑</span>
-              <kbd>Ctrl+/</kbd>
+              <kbd>{shortcut('edit.toggleMode')}</kbd>
             </button>
             <button
               type="button"
               onClick={() => runAndClose(() => onSwitchMode('source'))}
             >
               <span>{mode === 'source' ? '✓ ' : ''}Markdown 源码</span>
-              <kbd>Ctrl+/</kbd>
+              <kbd>{shortcut('edit.toggleMode')}</kbd>
             </button>
             <button
               type="button"
@@ -239,15 +250,15 @@ export function MenuBar({
             <div className="menu-divider" />
             <button type="button" onClick={() => runAndClose(onToggleSidebar)}>
               <span>{showSidebar ? '✓ ' : ''}显示文件侧边栏</span>
-              <kbd>Ctrl+Shift+B</kbd>
+              <kbd>{shortcut('view.toggleSidebar')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onToggleOutline)}>
               <span>{showOutline ? '✓ ' : ''}显示文档大纲</span>
-              <kbd>Ctrl+Shift+O</kbd>
+              <kbd>{shortcut('view.toggleOutline')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onToggleFocusMode)}>
               <span>{focusMode ? '✓ ' : ''}专注模式</span>
-              <kbd>Ctrl+Shift+F</kbd>
+              <kbd>{shortcut('view.toggleFocus')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onToggleTypewriterMode)}>
               <span>{typewriterMode ? '✓ ' : ''}打字机模式</span>

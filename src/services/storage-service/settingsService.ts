@@ -1,5 +1,21 @@
 import { invoke } from '@tauri-apps/api/core';
-import { DEFAULT_SETTINGS, type AppSettings } from '../../types/settings';
+import {
+  AUTO_SAVE_DELAY_RANGE,
+  DEFAULT_BODY_FONT_FAMILY,
+  DEFAULT_CODE_FONT_FAMILY,
+  DEFAULT_SETTINGS,
+  EDITOR_FONT_SIZE_RANGE,
+  EDITOR_LINE_HEIGHT_RANGE,
+  PARAGRAPH_SPACING_RANGE,
+  type AppSettings,
+} from '../../types/settings';
+import { sanitizeKeybindings } from '../../core/commands/commandRegistry';
+import {
+  normalizeActiveThemeId,
+  sanitizeThemePacks,
+} from '../../features/theme/themePack';
+import { matchTypographyPresetIds } from '../../features/typography/typographyPresets';
+import { sanitizeFontFamily } from '../../utils/fontFamily';
 
 const LOCAL_STORAGE_KEY = 'markdown-studio.settings';
 
@@ -7,30 +23,102 @@ function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numeric)) return fallback;
+  return Math.max(min, Math.min(max, numeric));
+}
+
+/**
+ * Merge persisted settings over defaults and normalize values that may be
+ * missing or out of range in older settings files.
+ */
+export function mergeSettingsWithDefaults(loaded: Partial<AppSettings> | null | undefined): AppSettings {
+  const source = loaded && typeof loaded === 'object' ? loaded : {};
+  const merged: AppSettings = {
+    ...DEFAULT_SETTINGS,
+    ...source,
+    window: {
+      ...DEFAULT_SETTINGS.window,
+      ...(source.window ?? {}),
+    },
+  };
+
+  const defaultFontSize = Math.round(
+    clampNumber(
+      merged.defaultFontSize,
+      EDITOR_FONT_SIZE_RANGE.min,
+      EDITOR_FONT_SIZE_RANGE.max,
+      DEFAULT_SETTINGS.defaultFontSize,
+    ),
+  );
+  const editorLineHeight =
+    Math.round(
+      clampNumber(
+        merged.editorLineHeight,
+        EDITOR_LINE_HEIGHT_RANGE.min,
+        EDITOR_LINE_HEIGHT_RANGE.max,
+        DEFAULT_SETTINGS.editorLineHeight,
+      ) * 100,
+    ) / 100;
+  const paragraphSpacing =
+    Math.round(
+      clampNumber(
+        merged.paragraphSpacing,
+        PARAGRAPH_SPACING_RANGE.min,
+        PARAGRAPH_SPACING_RANGE.max,
+        DEFAULT_SETTINGS.paragraphSpacing,
+      ) * 100,
+    ) / 100;
+  const bodyFontFamily = sanitizeFontFamily(merged.bodyFontFamily, DEFAULT_BODY_FONT_FAMILY);
+  const codeFontFamily = sanitizeFontFamily(merged.codeFontFamily, DEFAULT_CODE_FONT_FAMILY);
+  const customThemes = sanitizeThemePacks(source.customThemes);
+  return {
+    ...merged,
+    defaultMode: merged.defaultMode === 'source' ? 'source' : 'wysiwyg',
+    defaultFontSize,
+    editorLineHeight,
+    typographyPreset: matchTypographyPresetIds({
+      defaultFontSize,
+      editorLineHeight,
+      paragraphSpacing,
+      bodyFontFamily,
+      codeFontFamily,
+    }),
+    bodyFontFamily,
+    codeFontFamily,
+    paragraphSpacing,
+    autoSaveDelay: Math.round(
+      clampNumber(
+        merged.autoSaveDelay,
+        AUTO_SAVE_DELAY_RANGE.min,
+        AUTO_SAVE_DELAY_RANGE.max,
+        DEFAULT_SETTINGS.autoSaveDelay,
+      ),
+    ),
+    keybindings: sanitizeKeybindings(source.keybindings),
+    customThemes,
+    activeThemeId: normalizeActiveThemeId(source.activeThemeId, customThemes),
+  };
+}
+
 export const settingsService = {
   async load(): Promise<AppSettings> {
     if (!isTauriRuntime()) {
       try {
         const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-        if (!raw) return DEFAULT_SETTINGS;
-        return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } as AppSettings;
+        if (!raw) return { ...DEFAULT_SETTINGS };
+        return mergeSettingsWithDefaults(JSON.parse(raw) as Partial<AppSettings>);
       } catch {
-        return DEFAULT_SETTINGS;
+        return { ...DEFAULT_SETTINGS };
       }
     }
 
     try {
-      const loaded = await invoke<AppSettings>('load_settings');
-      return {
-        ...DEFAULT_SETTINGS,
-        ...loaded,
-        window: {
-          ...DEFAULT_SETTINGS.window,
-          ...(loaded.window ?? {}),
-        },
-      };
+      const loaded = await invoke<Partial<AppSettings>>('load_settings');
+      return mergeSettingsWithDefaults(loaded);
     } catch {
-      return DEFAULT_SETTINGS;
+      return { ...DEFAULT_SETTINGS };
     }
   },
 

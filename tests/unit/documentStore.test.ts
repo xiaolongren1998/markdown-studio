@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { INITIAL_WELCOME_MARKDOWN, getActiveTabWarnings, useDocumentStore } from '../../src/stores/documentStore';
+import { useSettingsStore } from '../../src/stores/settingsStore';
+import { DEFAULT_SETTINGS } from '../../src/types/settings';
 
 describe('useDocumentStore multi-tab lifecycle', () => {
   beforeEach(() => {
@@ -130,5 +132,41 @@ describe('useDocumentStore multi-tab lifecycle', () => {
     expect(tab.lastKnownMtime).toBe(2000);
     expect(tab.lastKnownSize).toBe(new TextEncoder().encode('# External').byteLength);
     expect(tab.dirty).toBe(false);
+  });
+
+  it('uses the configured default mode for new and untouched initial tabs', () => {
+    useSettingsStore.setState({ ...DEFAULT_SETTINGS, defaultMode: 'source' });
+    try {
+      const store = useDocumentStore.getState();
+      const id = store.createNewTab('# Mode');
+      const created = useDocumentStore.getState().tabs.find((tab) => tab.id === id);
+      expect(created?.mode).toBe('source');
+
+      useDocumentStore.setState({
+        tabs: [
+          {
+            id: 'doc-1',
+            filePath: null,
+            fileName: '未命名.md',
+            content: INITIAL_WELCOME_MARKDOWN,
+            mode: 'wysiwyg',
+            dirty: false,
+            revision: 1,
+            editorVersion: 1,
+            lastSavedAt: null,
+            lastKnownMtime: null,
+            lastKnownSize: 0,
+            externalModified: false,
+          },
+        ],
+        activeTabId: 'doc-1',
+      });
+      useDocumentStore.getState().applyDefaultModeToUntouchedTab('source');
+      expect(useDocumentStore.getState().tabs[0].mode).toBe('source');
+      expect(useDocumentStore.getState().tabs[0].editorVersion).toBe(2);
+      expect(useDocumentStore.getState().tabs[0].dirty).toBe(false);
+    } finally {
+      useSettingsStore.setState({ ...DEFAULT_SETTINGS });
+    }
   });
 });

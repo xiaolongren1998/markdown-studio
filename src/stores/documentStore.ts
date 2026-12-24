@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { markdownAdapter } from '../core/markdown/adapter';
 import type { DocumentState, EditorMode } from '../core/document/types';
+import { useSettingsStore } from './settingsStore';
 
 export interface TabDocument extends DocumentState {
   content: string;
@@ -21,6 +22,7 @@ interface DocumentStore {
   closeTab: (targetTabId: string) => void;
 
   setActiveMode: (mode: EditorMode, committedContent: string) => void;
+  applyDefaultModeToUntouchedTab: (mode: EditorMode) => void;
   setActiveContent: (content: string) => void;
   markActiveDirty: (dirty?: boolean) => void;
   markTabDirty: (tabId: string, dirty?: boolean) => void;
@@ -56,10 +58,15 @@ export function getActiveTabWarnings(
   return markdownAdapter.validate(activeTab.content).warnings;
 }
 
+function resolveNewTabMode(): EditorMode {
+  return useSettingsStore.getState().defaultMode === 'source' ? 'source' : 'wysiwyg';
+}
+
 function createTab(
   content = '',
   filePath: string | null = null,
   mtime: number | null = null,
+  mode: EditorMode = resolveNewTabMode(),
 ): TabDocument {
   const id = `doc-${nextTabSeq++}`;
   return {
@@ -67,7 +74,7 @@ function createTab(
     filePath,
     fileName: extractFileName(filePath),
     content,
-    mode: 'wysiwyg',
+    mode,
     dirty: false,
     revision: 1,
     editorVersion: 1,
@@ -230,6 +237,24 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
         };
       }),
     })),
+
+  applyDefaultModeToUntouchedTab: (mode) => {
+    const { tabs, activeTabId } = get();
+    if (tabs.length !== 1) return;
+    const tab = tabs[0];
+    if (
+      tab.id !== activeTabId ||
+      tab.filePath !== null ||
+      tab.dirty ||
+      tab.mode === mode ||
+      (tab.content !== INITIAL_WELCOME_MARKDOWN && tab.content !== '')
+    ) {
+      return;
+    }
+    set({
+      tabs: [{ ...tab, mode, editorVersion: tab.editorVersion + 1 }],
+    });
+  },
 
   setActiveContent: (content) =>
     set((state) => ({
