@@ -9,10 +9,11 @@ export function findMatchIndexOnLine(
   query: string,
   lineNumber: number,
   caseSensitive = false,
+  wholeWord = false,
 ): number | null {
   if (!query || !Number.isInteger(lineNumber) || lineNumber < 1) return null;
 
-  const matches = findMatches(markdown, query, caseSensitive);
+  const matches = findMatches(markdown, query, caseSensitive, wholeWord);
   if (matches.length === 0) return null;
 
   let currentLine = 1;

@@ -45,13 +45,13 @@ export interface EditorHandle {
   insertText?: (snippet: string) => void;
   insertImage?: (src: string, alt?: string) => void;
   selectRange?: (from: number, to: number) => void;
-  findTextMatches?: (query: string, caseSensitive?: boolean) => Array<{ from: number; to: number }>;
-  selectTextMatch?: (query: string, caseSensitive: boolean, index: number) => boolean;
-  replaceTextMatch?: (query: string, replacement: string, caseSensitive: boolean, index: number) => boolean;
-  replaceAllTextMatches?: (query: string, replacement: string, caseSensitive: boolean) => number;
+  findTextMatches?: (query: string, caseSensitive?: boolean, wholeWord?: boolean) => Array<{ from: number; to: number }>;
+  selectTextMatch?: (query: string, caseSensitive: boolean, index: number, wholeWord?: boolean) => boolean;
+  replaceTextMatch?: (query: string, replacement: string, caseSensitive: boolean, index: number, wholeWord?: boolean) => boolean;
+  replaceAllTextMatches?: (query: string, replacement: string, caseSensitive: boolean, wholeWord?: boolean) => number;
   replaceRange?: (from: number, to: number, replacement: string, nextSelection?: { from: number; to: number }) => boolean;
   replaceRanges?: (ranges: Array<{ from: number; to: number }>, replacement: string, nextSelection?: { from: number; to: number }) => boolean;
-  setSearchHighlights?: (query: string, caseSensitive: boolean, activeIndex: number) => void;
+  setSearchHighlights?: (query: string, caseSensitive: boolean, activeIndex: number, wholeWord?: boolean) => void;
   scrollToProgress?: (progress: number) => void;
   scrollToHeadingAnchor?: (anchor: HeadingScrollAnchor) => boolean;
 }
@@ -305,17 +305,17 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           if (handled) view.focus();
           return handled;
         },
-        findTextMatches: (query: string, caseSensitive = false) => {
+        findTextMatches: (query: string, caseSensitive = false, wholeWord = false) => {
           const crepe = crepeRef.current;
           if (!crepe) return [];
           const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
-          return collectWysiwygMatches(view.state.doc, query, caseSensitive);
+          return collectWysiwygMatches(view.state.doc, query, caseSensitive, wholeWord);
         },
-        selectTextMatch: (query: string, caseSensitive: boolean, index: number) => {
+        selectTextMatch: (query: string, caseSensitive: boolean, index: number, wholeWord = false) => {
           const crepe = crepeRef.current;
           if (!crepe) return false;
           const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
-          const matches = collectWysiwygMatches(view.state.doc, query, caseSensitive);
+          const matches = collectWysiwygMatches(view.state.doc, query, caseSensitive, wholeWord);
           if (matches.length === 0) return false;
           const match = matches[((index % matches.length) + matches.length) % matches.length];
           const selection = TextSelection.create(view.state.doc, match.from, match.to);
@@ -323,15 +323,21 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           view.focus();
           return true;
         },
-        replaceTextMatch: (query: string, replacement: string, caseSensitive: boolean, index: number) => {
+        replaceTextMatch: (
+          query: string,
+          replacement: string,
+          caseSensitive: boolean,
+          index: number,
+          wholeWord = false,
+        ) => {
           const crepe = crepeRef.current;
           if (!crepe) return false;
           const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
-          const matches = collectWysiwygMatches(view.state.doc, query, caseSensitive);
+          const matches = collectWysiwygMatches(view.state.doc, query, caseSensitive, wholeWord);
           if (matches.length === 0) return false;
           const match = matches[((index % matches.length) + matches.length) % matches.length];
           const transaction = view.state.tr.insertText(replacement, match.from, match.to);
-          const nextMatches = collectWysiwygMatches(transaction.doc, query, caseSensitive);
+          const nextMatches = collectWysiwygMatches(transaction.doc, query, caseSensitive, wholeWord);
           if (nextMatches.length > 0) {
             const next = nextMatches[Math.min(index, nextMatches.length - 1)];
             transaction.setSelection(TextSelection.create(transaction.doc, next.from, next.to));
@@ -343,11 +349,16 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           view.focus();
           return true;
         },
-        replaceAllTextMatches: (query: string, replacement: string, caseSensitive: boolean) => {
+        replaceAllTextMatches: (
+          query: string,
+          replacement: string,
+          caseSensitive: boolean,
+          wholeWord = false,
+        ) => {
           const crepe = crepeRef.current;
           if (!crepe) return 0;
           const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
-          const matches = collectWysiwygMatches(view.state.doc, query, caseSensitive);
+          const matches = collectWysiwygMatches(view.state.doc, query, caseSensitive, wholeWord);
           if (matches.length === 0) return 0;
           let transaction = view.state.tr;
           for (const match of [...matches].reverse()) {
@@ -357,13 +368,18 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           view.focus();
           return matches.length;
         },
-        setSearchHighlights: (query: string, caseSensitive: boolean, activeIndex: number) => {
+        setSearchHighlights: (
+          query: string,
+          caseSensitive: boolean,
+          activeIndex: number,
+          wholeWord = false,
+        ) => {
           const crepe = crepeRef.current;
           if (!crepe) return;
           const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
           const currentDecorations = searchHighlightKey.getState(view.state) ?? DecorationSet.empty;
           if (!query && currentDecorations.find().length === 0) return;
-          const matches = collectWysiwygMatches(view.state.doc, query, caseSensitive);
+          const matches = collectWysiwygMatches(view.state.doc, query, caseSensitive, wholeWord);
           const decorations = matches.map((match, index) =>
             Decoration.inline(match.from, match.to, {
               class: index === activeIndex

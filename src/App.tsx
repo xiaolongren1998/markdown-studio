@@ -215,6 +215,7 @@ export default function App() {
   const [findQuery, setFindQuery] = useState<string>('');
   const [replaceText, setReplaceText] = useState<string>('');
   const [caseSensitive, setCaseSensitive] = useState<boolean>(false);
+  const [wholeWord, setWholeWord] = useState<boolean>(false);
   const [activeMatchIdx, setActiveMatchIdx] = useState<number>(0);
   const [editorReadyRevision, setEditorReadyRevision] = useState(0);
   const [pendingWorkspaceNavigation, setPendingWorkspaceNavigation] = useState<{
@@ -592,10 +593,10 @@ export default function App() {
   const findResultCount = useMemo(() => {
     if (!findOpen || !findQuery) return 0;
     if (activeTab.mode === 'wysiwyg') {
-      return editorRef.current?.findTextMatches?.(findQuery, caseSensitive).length ?? 0;
+      return editorRef.current?.findTextMatches?.(findQuery, caseSensitive, wholeWord).length ?? 0;
     }
     if (deferredFindQuery !== findQuery || deferredMarkdown !== liveMarkdown) return 0;
-    return sourceFindMatchCounter(deferredFindQuery, caseSensitive);
+    return sourceFindMatchCounter(deferredFindQuery, caseSensitive, wholeWord);
   }, [
     activeTab.mode,
     liveMarkdown,
@@ -605,6 +606,7 @@ export default function App() {
     deferredFindQuery,
     sourceFindMatchCounter,
     caseSensitive,
+    wholeWord,
     editorReadyRevision,
   ]);
   useEffect(() => {
@@ -625,11 +627,13 @@ export default function App() {
       findOpen ? findQuery : '',
       caseSensitive,
       activeMatchIdx,
+      wholeWord,
     );
   }, [
     activeTab.mode,
     activeMatchIdx,
     caseSensitive,
+    wholeWord,
     findOpen,
     findQuery,
     findResultCount,
@@ -662,14 +666,20 @@ export default function App() {
     const editor = editorRef.current;
     if (!editor) return;
     const markdown = editor.getMarkdown();
-    const matchIndex = findMatchIndexOnLine(markdown, pending.query, pending.lineNumber, false);
+    const matchIndex = findMatchIndexOnLine(
+      markdown,
+      pending.query,
+      pending.lineNumber,
+      false,
+      wholeWord,
+    );
     if (matchIndex === null) {
       setPendingWorkspaceNavigation(null);
       return;
     }
 
     if (activeTab.mode === 'wysiwyg') {
-      const visibleMatches = editor.findTextMatches?.(pending.query, false) ?? [];
+      const visibleMatches = editor.findTextMatches?.(pending.query, false, wholeWord) ?? [];
       // The Crepe instance becomes searchable only after its ready callback.
       if (visibleMatches.length === 0) {
         setPendingWorkspaceNavigation(null);
@@ -679,10 +689,10 @@ export default function App() {
         setPendingWorkspaceNavigation(null);
         return;
       }
-      const selected = editor.selectTextMatch?.(pending.query, false, matchIndex) ?? false;
+      const selected = editor.selectTextMatch?.(pending.query, false, matchIndex, wholeWord) ?? false;
       if (!selected) return;
     } else {
-      const matches = findMatches(markdown, pending.query, false);
+      const matches = findMatches(markdown, pending.query, false, wholeWord);
       const match = matches[matchIndex];
       if (!match) {
         setPendingWorkspaceNavigation(null);
@@ -697,6 +707,7 @@ export default function App() {
     activeTab.id,
     activeTab.mode,
     caseSensitive,
+    wholeWord,
     editorReadyRevision,
     findOpen,
     findQuery,
@@ -1490,23 +1501,28 @@ export default function App() {
     setActiveMatchIdx(0);
   }, []);
 
+  const handleToggleWholeWord = useCallback(() => {
+    setWholeWord((current) => !current);
+    setActiveMatchIdx(0);
+  }, []);
+
   const jumpToMatch = useCallback(
     (index: number) => {
       const currentMarkdown = editorRef.current?.getMarkdown() ?? liveMarkdown;
       const currentMatches = activeTab.mode === 'wysiwyg'
-        ? editorRef.current?.findTextMatches?.(findQuery, caseSensitive) ?? []
-        : findMatches(currentMarkdown, findQuery, caseSensitive);
+        ? editorRef.current?.findTextMatches?.(findQuery, caseSensitive, wholeWord) ?? []
+        : findMatches(currentMarkdown, findQuery, caseSensitive, wholeWord);
       if (currentMatches.length === 0) return;
       const wrapped = ((index % currentMatches.length) + currentMatches.length) % currentMatches.length;
       setActiveMatchIdx(wrapped);
       if (activeTab.mode === 'wysiwyg') {
-        editorRef.current?.selectTextMatch?.(findQuery, caseSensitive, wrapped);
+        editorRef.current?.selectTextMatch?.(findQuery, caseSensitive, wrapped, wholeWord);
       } else {
         const match = currentMatches[wrapped];
         editorRef.current?.selectRange?.(match.from, match.to);
       }
     },
-    [activeTab.mode, caseSensitive, findQuery, liveMarkdown],
+    [activeTab.mode, caseSensitive, wholeWord, findQuery, liveMarkdown],
   );
 
   const handleReplaceOne = useCallback(() => {
@@ -1516,21 +1532,22 @@ export default function App() {
         replaceText,
         caseSensitive,
         activeMatchIdx,
+        wholeWord,
       );
       if (replaced) {
         markActiveDirty(true);
-        const nextMatches = editorRef.current?.findTextMatches?.(findQuery, caseSensitive) ?? [];
+        const nextMatches = editorRef.current?.findTextMatches?.(findQuery, caseSensitive, wholeWord) ?? [];
         setActiveMatchIdx(nextMatches.length > 0 ? Math.min(activeMatchIdx, nextMatches.length - 1) : 0);
       }
       return;
     }
 
     const current = editorRef.current?.getMarkdown() ?? liveMarkdown;
-    const currentMatches = findMatches(current, findQuery, caseSensitive);
+    const currentMatches = findMatches(current, findQuery, caseSensitive, wholeWord);
     if (currentMatches.length === 0) return;
     const match = currentMatches[activeMatchIdx] ?? currentMatches[0];
     const nextText = replaceSingleMatch(current, match, replaceText);
-    const nextMatches = findMatches(nextText, findQuery, caseSensitive);
+    const nextMatches = findMatches(nextText, findQuery, caseSensitive, wholeWord);
     const nextIndex = nextMatches.length > 0 ? Math.min(activeMatchIdx, nextMatches.length - 1) : 0;
     const replaced = editorRef.current?.replaceRange?.(
       match.from,
@@ -1542,7 +1559,7 @@ export default function App() {
       markActiveDirty(true);
       setActiveMatchIdx(nextIndex);
     }
-  }, [activeTab.mode, activeMatchIdx, caseSensitive, findQuery, liveMarkdown, markActiveDirty, replaceText]);
+  }, [activeTab.mode, activeMatchIdx, caseSensitive, wholeWord, findQuery, liveMarkdown, markActiveDirty, replaceText]);
 
   const handleReplaceAll = useCallback(() => {
     if (activeTab.mode === 'wysiwyg') {
@@ -1550,6 +1567,7 @@ export default function App() {
         findQuery,
         replaceText,
         caseSensitive,
+        wholeWord,
       ) ?? 0;
       if (count > 0) {
         markActiveDirty(true);
@@ -1559,17 +1577,17 @@ export default function App() {
     }
 
     const current = editorRef.current?.getMarkdown() ?? liveMarkdown;
-    const currentMatches = findMatches(current, findQuery, caseSensitive);
+    const currentMatches = findMatches(current, findQuery, caseSensitive, wholeWord);
     const { nextText, count } = replaceAllMatchesFromRanges(current, currentMatches, replaceText);
     if (count > 0) {
-      const nextMatch = findMatches(nextText, findQuery, caseSensitive)[0];
+      const nextMatch = findMatches(nextText, findQuery, caseSensitive, wholeWord)[0];
       const replaced = editorRef.current?.replaceRanges?.(currentMatches, replaceText, nextMatch);
       if (replaced) {
         setActiveMatchIdx(0);
         markActiveDirty(true);
       }
     }
-  }, [activeTab.mode, caseSensitive, findQuery, liveMarkdown, markActiveDirty, replaceText]);
+  }, [activeTab.mode, caseSensitive, wholeWord, findQuery, liveMarkdown, markActiveDirty, replaceText]);
 
   const handleEditorUndo = useCallback(() => {
     editorRef.current?.undo?.();
@@ -2000,11 +2018,13 @@ export default function App() {
             query={findQuery}
             replacement={replaceText}
             caseSensitive={caseSensitive}
+            wholeWord={wholeWord}
             matchCount={findResultsAreCurrent ? findResultCount : 0}
             activeMatchIndex={activeMatchIdx}
             onQueryChange={handleFindQueryChange}
             onReplacementChange={setReplaceText}
             onToggleCaseSensitive={handleToggleCaseSensitive}
+            onToggleWholeWord={handleToggleWholeWord}
             onNext={() => jumpToMatch(activeMatchIdx + 1)}
             onPrev={() => jumpToMatch(activeMatchIdx - 1)}
             onReplaceOne={handleReplaceOne}

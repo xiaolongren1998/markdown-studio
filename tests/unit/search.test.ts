@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { Schema } from '@milkdown/kit/prose/model';
 import {
   createFindMatchCounter,
   createFindMatcher,
   findMatches,
+  isWholeWordMatch,
   replaceAllMatches,
   replaceAllMatchesFromRanges,
   replaceSingleMatch,
 } from '../../src/core/markdown/search';
+import { collectWysiwygMatches } from '../../src/features/editor/wysiwygSearch';
 
 describe('markdown search & replace helpers', () => {
   it('finds case-insensitive and case-sensitive matches', () => {
@@ -114,5 +117,78 @@ describe('createFindMatchCounter', () => {
     expect(counter('beta')).toBe(1);
     expect(counter('ALPHA', true)).toBe(1);
     expect(counter('')).toBe(0);
+  });
+});
+
+describe('whole word matching', () => {
+  it('matches only ASCII word-delimited occurrences', () => {
+    const text = 'cat concatenate category cat.';
+    expect(findMatches(text, 'cat', false, true)).toEqual([
+      { from: 0, to: 3 },
+      { from: 25, to: 28 },
+    ]);
+  });
+
+  it('combines whole word with case sensitivity', () => {
+    const text = 'Cat cat CAT';
+    expect(findMatches(text, 'cat', false, true)).toHaveLength(3);
+    expect(findMatches(text, 'cat', true, true)).toEqual([{ from: 4, to: 7 }]);
+  });
+
+  it('treats digits and underscore as word characters', () => {
+    const text = 'foo foo_bar foo1 bar foo';
+    expect(findMatches(text, 'foo', false, true)).toEqual([
+      { from: 0, to: 3 },
+      { from: 21, to: 24 },
+    ]);
+  });
+
+  it('keeps CJK text matched as ordinary substrings', () => {
+    const text = '一篇测试文档，测试。';
+    expect(findMatches(text, '测试', false, true)).toEqual([
+      { from: 2, to: 4 },
+      { from: 7, to: 9 },
+    ]);
+  });
+
+  it('keeps scanning candidates rejected by a boundary without skipping valid ones', () => {
+    expect(findMatches('xa-a-a', 'a-a', false, true)).toEqual([{ from: 3, to: 6 }]);
+    expect(isWholeWordMatch('xa-a-a', 1, 'a-a')).toBe(false);
+    expect(isWholeWordMatch('xa-a-a', 3, 'a-a')).toBe(true);
+  });
+
+  it('applies whole word to counters, matchers and replaceAllMatches', () => {
+    const text = 'cat concatenate cat';
+    const counter = createFindMatchCounter(text);
+    const matcher = createFindMatcher(text);
+
+    expect(counter('cat', false, true)).toBe(2);
+    expect(counter('cat', false, false)).toBe(3);
+    expect(matcher('cat', false, true)).toEqual(findMatches(text, 'cat', false, true));
+    expect(matcher('cat', false, false)).toEqual(findMatches(text, 'cat', false, false));
+    expect(replaceAllMatches(text, 'cat', 'dog', false, true)).toEqual({
+      nextText: 'dog concatenate dog',
+      count: 2,
+    });
+  });
+
+  it('supports whole word in WYSIWYG block matching and caches both modes separately', () => {
+    const schema = new Schema({
+      nodes: {
+        doc: { content: 'paragraph+' },
+        paragraph: { content: 'text*' },
+        text: {},
+      },
+    });
+    const doc = schema.node('doc', null, [
+      schema.node('paragraph', null, [schema.text('cat concatenate cat')]),
+    ]);
+
+    expect(collectWysiwygMatches(doc, 'cat', false)).toHaveLength(3);
+    expect(collectWysiwygMatches(doc, 'cat', false, true)).toEqual([
+      { from: 1, to: 4 },
+      { from: 17, to: 20 },
+    ]);
+    expect(collectWysiwygMatches(doc, 'cat', false)).toHaveLength(3);
   });
 });

@@ -1,4 +1,5 @@
 import type { Node as ProseMirrorNode } from '@milkdown/kit/prose/model';
+import { isWholeWordMatch } from '../../core/markdown/search';
 
 export interface WysiwygTextMatch {
   from: number;
@@ -45,10 +46,11 @@ export function collectWysiwygMatches(
   doc: ProseMirrorNode,
   query: string,
   caseSensitive: boolean,
+  wholeWord = false,
 ): WysiwygTextMatch[] {
   if (!query) return [];
 
-  const cacheKey = JSON.stringify([query, caseSensitive]);
+  const cacheKey = JSON.stringify([query, caseSensitive, wholeWord]);
   const cached = matchCache.get(doc)?.get(cacheKey);
   if (cached) return cached;
 
@@ -73,18 +75,22 @@ export function collectWysiwygMatches(
     const haystack = caseSensitive ? blockText : blockText.toLocaleLowerCase();
     let offset = haystack.indexOf(needle);
     while (offset !== -1) {
-      const end = offset + query.length;
-      const startIndex = findSegmentIndex(segments, offset, false);
-      const endIndex = findSegmentIndex(segments, end, true);
-      const startSegment = segments[startIndex];
-      const endSegment = segments[endIndex];
-      if (startSegment && endSegment) {
-        matches.push({
-          from: startSegment.docFrom + offset - startSegment.textFrom,
-          to: endSegment.docFrom + end - endSegment.textFrom,
-        });
+      if (!wholeWord || isWholeWordMatch(haystack, offset, needle)) {
+        const end = offset + query.length;
+        const startIndex = findSegmentIndex(segments, offset, false);
+        const endIndex = findSegmentIndex(segments, end, true);
+        const startSegment = segments[startIndex];
+        const endSegment = segments[endIndex];
+        if (startSegment && endSegment) {
+          matches.push({
+            from: startSegment.docFrom + offset - startSegment.textFrom,
+            to: endSegment.docFrom + end - endSegment.textFrom,
+          });
+        }
+        offset = haystack.indexOf(needle, offset + Math.max(1, query.length));
+      } else {
+        offset = haystack.indexOf(needle, offset + 1);
       }
-      offset = haystack.indexOf(needle, offset + Math.max(1, query.length));
     }
   });
 

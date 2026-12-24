@@ -7,11 +7,13 @@ interface FindReplaceBarProps {
   query: string;
   replacement: string;
   caseSensitive: boolean;
+  wholeWord: boolean;
   matchCount: number;
   activeMatchIndex: number;
   onQueryChange: (val: string) => void;
   onReplacementChange: (val: string) => void;
   onToggleCaseSensitive: () => void;
+  onToggleWholeWord: () => void;
   onNext: () => void;
   onPrev: () => void;
   onReplaceOne: () => void;
@@ -24,11 +26,13 @@ export function FindReplaceBar({
   query,
   replacement,
   caseSensitive,
+  wholeWord,
   matchCount,
   activeMatchIndex,
   onQueryChange,
   onReplacementChange,
   onToggleCaseSensitive,
+  onToggleWholeWord,
   onNext,
   onPrev,
   onReplaceOne,
@@ -72,8 +76,18 @@ export function FindReplaceBar({
           className={`find-opt-btn ${caseSensitive ? 'active' : ''}`}
           onClick={onToggleCaseSensitive}
           title="区分大小写"
+          aria-pressed={caseSensitive}
         >
           Aa
+        </button>
+        <button
+          type="button"
+          className={`find-opt-btn ${wholeWord ? 'active' : ''}`}
+          onClick={onToggleWholeWord}
+          title="全字匹配"
+          aria-pressed={wholeWord}
+        >
+          ab
         </button>
         <span className="find-count" aria-live="polite" aria-atomic="true">
           {query ? (matchCount > 0 ? `${activeMatchIndex + 1}/${matchCount}` : '0/0') : ''}
