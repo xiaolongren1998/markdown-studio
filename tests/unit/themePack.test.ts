@@ -9,6 +9,7 @@ import {
   serializeThemePack,
   serializeThemePackTemplate,
   THEME_PACK_ALLOWED_VARIABLES,
+  THEME_PACK_VARIABLE_DOCS,
   ThemePackError,
   validateThemePackObject,
 } from '../../src/features/theme/themePack';
@@ -140,6 +141,29 @@ describe('theme pack validation', () => {
     expect(Object.keys(template.variables.dark ?? {}).every((name) =>
       (THEME_PACK_ALLOWED_VARIABLES as readonly string[]).includes(name),
     )).toBe(true);
+  });
+
+  it('documents every allow-listed variable and embeds the notes in the template', () => {
+    expect(THEME_PACK_VARIABLE_DOCS.map((doc) => doc.name)).toEqual([
+      ...THEME_PACK_ALLOWED_VARIABLES,
+    ]);
+    for (const doc of THEME_PACK_VARIABLE_DOCS) {
+      expect(doc.label.trim()).not.toBe('');
+      expect(doc.affects.trim()).not.toBe('');
+    }
+
+    const parsedTemplate = JSON.parse(serializeThemePackTemplate()) as {
+      _readme?: string;
+      variableNotes?: Record<string, string>;
+    };
+    expect(parsedTemplate._readme).toContain('主题包模板');
+    expect(Object.keys(parsedTemplate.variableNotes ?? {})).toEqual([
+      ...THEME_PACK_ALLOWED_VARIABLES,
+    ]);
+    expect(parsedTemplate.variableNotes?.['--selection-bg']).toContain('选中文本');
+
+    // Notes are informational metadata and must not break import.
+    expect(() => parseThemePack(serializeThemePackTemplate())).not.toThrow();
   });
 });
 

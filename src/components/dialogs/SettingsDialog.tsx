@@ -30,7 +30,10 @@ import {
   TYPOGRAPHY_PRESETS,
   getTypographyPreset,
 } from '../../features/typography/typographyPresets';
-import { serializeThemePackTemplate } from '../../features/theme/themePack';
+import {
+  THEME_PACK_VARIABLE_DOCS,
+  serializeThemePackTemplate,
+} from '../../features/theme/themePack';
 import { themePackService } from '../../services/theme-service/themePackService';
 import { formatShortcutDisplay, isBindableShortcut, shortcutFromKeyboardEvent } from '../../utils/keyboard';
 import { appDialog } from './appDialogStore';
@@ -397,6 +400,11 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
 
   const hasCustomMaxWidth =
     editorMaxWidth !== 0 && editorMaxWidth !== 900 && editorMaxWidth !== 1200 && editorMaxWidth !== 1600;
+  const previewWidthLabel = editorMaxWidth === 0 ? '自适应铺满' : `${editorMaxWidth}px`;
+  const previewWidthPercent =
+    editorMaxWidth <= 0
+      ? 100
+      : Math.min(100, Math.max(45, Math.round((editorMaxWidth / 1600) * 100)));
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -539,27 +547,34 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
                 </label>
 
                 <div className="settings-preview-block">
-                  <span className="settings-preview-label">实时预览</span>
-                  <div
-                    className="settings-typography-preview"
-                    aria-label="排版预览"
-                    style={{
-                      fontFamily: bodyFontFamily,
-                      fontSize: `${defaultFontSize}px`,
-                      lineHeight: editorLineHeight,
-                    }}
-                  >
-                    <p style={{ marginBottom: `${paragraphSpacing}em` }}>
-                      中文排版预览：春江潮水连海平，海上明月共潮生。
-                    </p>
-                    <p style={{ marginBottom: `${paragraphSpacing}em` }}>
-                      正文使用中文字体回退栈，支持{' '}
-                      <code style={{ fontFamily: codeFontFamily }}>inline code</code>{' '}
-                      与段落间距即时调整。
-                    </p>
-                    <pre style={{ fontFamily: codeFontFamily }}>
-                      <code>const greeting = '你好，Markdown Studio';</code>
-                    </pre>
+                  <div className="settings-preview-header">
+                    <span className="settings-preview-label">实时预览</span>
+                    <span className="settings-preview-meta">
+                      正文宽度：{previewWidthLabel}（按比例示意）
+                    </span>
+                  </div>
+                  <div className="settings-typography-preview" aria-label="排版预览">
+                    <div
+                      className="settings-typography-preview-page"
+                      style={{
+                        width: `${previewWidthPercent}%`,
+                        fontFamily: bodyFontFamily,
+                        fontSize: `${defaultFontSize}px`,
+                        lineHeight: editorLineHeight,
+                      }}
+                    >
+                      <p style={{ marginBottom: `${paragraphSpacing}em` }}>
+                        中文排版预览：春江潮水连海平，海上明月共潮生。
+                      </p>
+                      <p style={{ marginBottom: `${paragraphSpacing}em` }}>
+                        正文使用中文字体回退栈，支持{' '}
+                        <code style={{ fontFamily: codeFontFamily }}>inline code</code>{' '}
+                        与段落间距即时调整。
+                      </p>
+                      <pre style={{ fontFamily: codeFontFamily }}>
+                        <code>const greeting = '你好，Markdown Studio';</code>
+                      </pre>
+                    </div>
                   </div>
                 </div>
 
@@ -573,7 +588,21 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
                 <p className="settings-note">
                   主题包只覆盖白名单内的颜色变量，不执行任意 CSS 或脚本；系统深浅色决定明暗基调，主题包按
                   light / dark 覆写变量，缺失的变量回退默认主题。导出 HTML / PDF 仍使用导出对话框中的标准导出主题。
+                  模板与导出 JSON 内含 variableNotes 变量说明，可对照了解每个变量影响的板块。
                 </p>
+                <details className="settings-theme-guide">
+                  <summary>变量说明（修改后会影响哪些板块）</summary>
+                  <ul>
+                    {THEME_PACK_VARIABLE_DOCS.map((doc) => (
+                      <li key={doc.name}>
+                        <code>{doc.name}</code>
+                        <span>
+                          <strong>{doc.label}</strong>：{doc.affects}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
                 <div className="settings-transfer-actions">
                   <button
                     type="button"

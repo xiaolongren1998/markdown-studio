@@ -1994,21 +1994,45 @@ body,
   gap: 6px;
 }
 
+.settings-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .settings-preview-label {
   font-size: 11px;
   font-weight: 600;
   color: var(--text-secondary);
 }
 
+.settings-preview-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
 .settings-typography-preview {
-  padding: 12px 14px;
-  max-height: 220px;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+  max-height: 240px;
   overflow: auto;
   border: 1px solid var(--border-color);
   border-radius: 6px;
   background: var(--bg-secondary);
   color: var(--text-primary);
   word-break: break-word;
+}
+
+.settings-typography-preview-page {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  background: var(--bg-primary);
+  transition: width 160ms ease;
 }
 
 .settings-typography-preview p {
@@ -2096,6 +2120,58 @@ body,
   display: flex;
   gap: 6px;
   flex-shrink: 0;
+}
+
+.settings-theme-guide {
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  font-size: 12px;
+}
+
+.settings-theme-guide summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.settings-theme-guide ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.settings-theme-guide li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.settings-theme-guide code {
+  flex: 0 0 190px;
+  color: var(--accent-color);
+  font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.settings-theme-guide li span {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-theme-guide li strong {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 .settings-template-preview {

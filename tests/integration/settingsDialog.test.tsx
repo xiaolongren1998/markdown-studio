@@ -187,9 +187,9 @@ describe('SettingsDialog', () => {
     expect(state.defaultFontSize).toBe(17);
     expect(state.editorLineHeight).toBe(2);
     expect(state.paragraphSpacing).toBe(1.4);
-    const preview = container.querySelector('.settings-typography-preview') as HTMLElement;
-    expect(preview.style.fontSize).toBe('17px');
-    expect(preview.style.lineHeight).toBe('2');
+    let page = container.querySelector('.settings-typography-preview-page') as HTMLElement;
+    expect(page.style.fontSize).toBe('17px');
+    expect(page.style.lineHeight).toBe('2');
 
     const ranges = Array.from(
       container.querySelectorAll('.settings-pane input[type="range"]'),
@@ -201,7 +201,27 @@ describe('SettingsDialog', () => {
     expect(state.defaultFontSize).toBe(19);
     expect(state.typographyPreset).toBe('custom');
     expect(presetSelect.value).toBe('custom');
-    expect(preview.style.fontSize).toBe('19px');
+    page = container.querySelector('.settings-typography-preview-page') as HTMLElement;
+    expect(page.style.fontSize).toBe('19px');
+
+    const widthSelect = selects[2];
+    expect(widthSelect.value).toBe('0');
+    expect(page.style.width).toBe('100%');
+    await act(async () => {
+      widthSelect.value = '900';
+      widthSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    page = container.querySelector('.settings-typography-preview-page') as HTMLElement;
+    expect(useSettingsStore.getState().editorMaxWidth).toBe(900);
+    expect(page.style.width).toBe('56%');
+    expect(container.querySelector('.settings-preview-meta')?.textContent).toContain('900px');
+
+    await act(async () => {
+      widthSelect.value = '1600';
+      widthSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    page = container.querySelector('.settings-typography-preview-page') as HTMLElement;
+    expect(page.style.width).toBe('100%');
   });
 
   it('manages theme packs and previews the template from the appearance section', async () => {
@@ -223,6 +243,7 @@ describe('SettingsDialog', () => {
     const container = await mountDialog(() => undefined);
     expect(container.textContent).toContain('Ocean');
     expect(container.querySelector('.settings-theme-pack-list li.active')).not.toBeNull();
+    expect(container.querySelector('.settings-theme-guide')?.textContent).toContain('--selection-bg');
 
     const actionButton = (label: string) =>
       Array.from(container.querySelectorAll('.settings-theme-pack-actions button')).find(

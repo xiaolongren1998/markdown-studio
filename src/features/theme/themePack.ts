@@ -30,6 +30,42 @@ export const THEME_PACK_ALLOWED_VARIABLES = [
 
 export type ThemePackVariableName = (typeof THEME_PACK_ALLOWED_VARIABLES)[number];
 
+export interface ThemePackVariableDoc {
+  name: ThemePackVariableName;
+  label: string;
+  affects: string;
+}
+
+/**
+ * Human-readable guide for every allow-listed variable. Shared between the
+ * settings UI guide and the exported template JSON (variableNotes).
+ */
+export const THEME_PACK_VARIABLE_DOCS: ThemePackVariableDoc[] = [
+  { name: '--bg-primary', label: '主背景色', affects: '应用主界面、编辑器正文区、弹窗、下拉菜单与输入框底色。' },
+  { name: '--bg-secondary', label: '次级背景色', affects: '菜单栏、标签栏、状态栏、侧栏、设置导航与页脚等次级区域底色，也是代码块/表格等组件的默认表面色。' },
+  { name: '--bg-elevated', label: '浮层背景色', affects: '悬浮工具条、表格行列手柄、链接预览、弹出控件等浮层背景。' },
+  { name: '--bg-hover', label: '悬停背景色', affects: '菜单项、按钮、列表项、设置导航的悬停态，以及源码编辑器当前行高亮。' },
+  { name: '--text-primary', label: '主文字色', affects: '正文、标题、菜单、按钮与表单控件的主要文字。' },
+  { name: '--text-secondary', label: '次文字色', affects: '说明文字、占位符、状态栏、未选中导航、行号与辅助信息文字。' },
+  { name: '--border-color', label: '边框与分割线', affects: '面板边界、菜单/弹窗边框、输入框、表格边框与各类分割线。' },
+  { name: '--accent-color', label: '强调色', affects: '主按钮、选中态、链接、焦点描边、光标、进度条与表格选区等交互强调元素。' },
+  { name: '--accent-contrast', label: '强调色前景色', affects: '主按钮及强调色背景上的文字与图标颜色，需与强调色保持高对比。' },
+  { name: '--warning-bg', label: '警告背景色', affects: '未保存提示、快捷键冲突、警告提示等警告区域的背景。' },
+  { name: '--warning-text', label: '警告文字色', affects: '警告提示文字、未保存状态文字与警告区域边框。' },
+  { name: '--success-bg', label: '成功背景色', affects: '保存成功、复制成功等成功反馈区域的背景。' },
+  { name: '--success-text', label: '成功文字色', affects: '成功反馈区域的文字与图标颜色。' },
+  { name: '--error-bg', label: '错误背景色', affects: '错误提示、校验失败、Mermaid 语法错误等错误区域的背景。' },
+  { name: '--error-text', label: '错误文字色', affects: '错误提示文字与错误图标颜色。' },
+  { name: '--code-bg', label: '代码背景色', affects: '行内代码、代码块，以及设置页排版预览中的代码区域背景。' },
+  { name: '--quote-border', label: '引用块竖条', affects: '可视化编辑器中 Markdown 引用块左侧竖条的颜色。' },
+  { name: '--quote-bg', label: '引用块背景', affects: '可视化编辑器中 Markdown 引用块的背景色，默认透明。' },
+  { name: '--table-header-bg', label: '表格表头背景', affects: '可视化编辑器中 Markdown 表格表头单元格的背景色。' },
+  { name: '--table-row-alt-bg', label: '表格隔行背景', affects: '可视化编辑器中 Markdown 表格偶数行单元格的背景色。' },
+  { name: '--selection-bg', label: '文本选区背景', affects: '应用界面与源码编辑器、可视化编辑器中选中文本的背景色。' },
+  { name: '--search-highlight-bg', label: '查找匹配高亮', affects: '查找时普通匹配项的高亮背景（可视化编辑器查找与源码编辑器匹配高亮）。' },
+  { name: '--search-highlight-active-bg', label: '当前查找匹配高亮', affects: '查找时当前定位匹配项的高亮背景，需比普通匹配更醒目。' },
+];
+
 const ALLOWED_VARIABLE_SET = new Set<string>(THEME_PACK_ALLOWED_VARIABLES);
 const MAX_VALUE_LENGTH = 120;
 const MAX_THEME_PACK_VARIABLES = THEME_PACK_ALLOWED_VARIABLES.length * 2;
@@ -290,15 +326,23 @@ export function createThemePackTemplate(): ThemePack {
   };
 }
 
+const THEME_PACK_TEMPLATE_README =
+  '这是 Markdown Studio 主题包模板。只需修改 variables.light（浅色基调）与 variables.dark（深色基调）中的颜色值；可删除不需要的变量，缺失项会自动回退默认主题。variableNotes 中的说明仅供参考，导入时会被忽略。';
+
 export function serializeThemePackTemplate(): string {
   const template = createThemePackTemplate();
+  const variableNotes = Object.fromEntries(
+    THEME_PACK_VARIABLE_DOCS.map((doc) => [doc.name, `${doc.label}：${doc.affects}`]),
+  );
   return `${JSON.stringify(
     {
+      _readme: THEME_PACK_TEMPLATE_README,
       schemaVersion: THEME_PACK_SCHEMA_VERSION,
       name: template.name,
       author: template.author,
       version: template.version,
       base: template.base,
+      variableNotes,
       variables: template.variables,
     },
     null,
