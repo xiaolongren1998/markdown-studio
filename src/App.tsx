@@ -1397,6 +1397,11 @@ export default function App() {
     [activeTab.filePath, lastWorkspace],
   );
 
+  const resolveImageDataUrl = useCallback(
+    (url: string) => imageService.resolveImageForExport(url, activeTab.filePath, lastWorkspace),
+    [activeTab.filePath, lastWorkspace],
+  );
+
   const handleWorkspacePaste = useCallback(
     async (event: React.ClipboardEvent<HTMLElement>) => {
       // WYSIWYG mode handles image paste via Crepe ImageBlock.onUpload
@@ -2023,6 +2028,7 @@ export default function App() {
                 onUploadImage={handleUploadWysiwygImage}
                 onImportRemoteImage={handleImportRemoteImage}
                 proxyImageUrl={proxyImageUrl}
+                resolveImageDataUrl={resolveImageDataUrl}
                 onOpenLink={(href) => void handleOpenLink(href)}
                 onChange={handleEditorChange}
               />
@@ -2064,6 +2070,7 @@ export default function App() {
                     initialValue={splitPreviewMarkdown}
                     docVersion={activeTab.editorVersion}
                     proxyImageUrl={proxyImageUrl}
+                    resolveImageDataUrl={resolveImageDataUrl}
                     onOpenLink={(href) => void handleOpenLink(href)}
                     onScrollProgress={handlePreviewScrollProgress}
                     readOnly

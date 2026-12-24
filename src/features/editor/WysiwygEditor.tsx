@@ -1,14 +1,22 @@
 import { forwardRef, memo, useEffect, useImperativeHandle, useRef } from 'react';
 import { Crepe } from '@milkdown/crepe';
-import { editorViewCtx, parserCtx } from '@milkdown/kit/core';
+import { editorViewCtx, parserCtx, serializerCtx } from '@milkdown/kit/core';
 import { Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
-import type { Node as ProseMirrorNode } from '@milkdown/kit/prose/model';
+import { DOMSerializer, type Node as ProseMirrorNode, type Slice } from '@milkdown/kit/prose/model';
 import { redo, undo } from '@milkdown/kit/prose/history';
 import { uploadConfig } from '@milkdown/kit/plugin/upload';
 import { trailingConfig } from '@milkdown/kit/plugin/trailing';
 import { $prose } from '@milkdown/kit/utils';
 import { extractRemoteImageSources, replaceHtmlImageSources } from './remoteImagePaste';
+import {
+  collectClipboardImages,
+  embedHtmlImageSources,
+  imageDataUrlToPngBlob,
+  restoreMarkdownImageSources,
+  writeClipboardWithImage,
+  type ClipboardImageSummary,
+} from './imageClipboardCopy';
 import { getScrollProgress, setScrollProgress } from './bidirectionalScrollSync';
 import { getHeadingScrollAnchor, getScrollTopForHeadingAnchor, type HeadingScrollAnchor } from './headingScrollSync';
 import { collectWysiwygMatches } from './wysiwygSearch';
@@ -56,6 +64,7 @@ interface WysiwygEditorProps {
   onUploadImage?: (file: File) => Promise<string>;
   onImportRemoteImage?: (url: string) => Promise<string>;
   proxyImageUrl?: (url: string) => Promise<string> | string;
+  resolveImageDataUrl?: (url: string) => Promise<string | null>;
   onOpenLink?: (href: string) => void;
   onChange?: (markdown: string) => void;
   onReady?: () => void;
@@ -200,6 +209,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       onUploadImage,
       onImportRemoteImage,
       proxyImageUrl,
+      resolveImageDataUrl,
       onOpenLink,
       onChange,
       onReady,
@@ -221,6 +231,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     const onImportRemoteImageRef = useRef(onImportRemoteImage);
     const replayingPasteRef = useRef(false);
     const proxyImageUrlRef = useRef(proxyImageUrl);
+    const resolveImageDataUrlRef = useRef(resolveImageDataUrl);
     const onOpenLinkRef = useRef(onOpenLink);
     const typewriterRef = useRef(typewriterMode);
 
@@ -231,6 +242,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     onUploadImageRef.current = onUploadImage;
     onImportRemoteImageRef.current = onImportRemoteImage;
     proxyImageUrlRef.current = proxyImageUrl;
+    resolveImageDataUrlRef.current = resolveImageDataUrl;
     typewriterRef.current = typewriterMode;
 
     useImperativeHandle(
@@ -537,6 +549,30 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
         onReadyRef.current?.();
       });
 
+      const replayPasteIntoEditor = (
+        editable: HTMLElement,
+        html: string,
+        plainText: string,
+      ) => {
+        const transfer = new DataTransfer();
+        transfer.setData('text/html', html);
+        if (plainText) transfer.setData('text/plain', plainText);
+
+        replayingPasteRef.current = true;
+        try {
+          editable.focus();
+          editable.dispatchEvent(
+            new ClipboardEvent('paste', {
+              clipboardData: transfer,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        } finally {
+          replayingPasteRef.current = false;
+        }
+      };
+
       // A webpage copy can contain only an HTML <img src="https://…"> and no
       // binary clipboard file. Milkdown can display that URL but cannot save it
       // through ImageBlock.onUpload. Import those HTML-only images before the
@@ -544,8 +580,30 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       const handleRemoteImagePaste = (event: ClipboardEvent) => {
         if (readOnly || replayingPasteRef.current) return;
         const clipboard = event.clipboardData;
+        if (!clipboard) return;
+
+        const html = clipboard.getData('text/html');
+        const plainText = clipboard.getData('text/plain');
+
+        // An in-app image copy embeds data URLs for external paste targets and
+        // keeps the Markdown destination in data-markdown-src. Restore the
+        // original reference before ProseMirror parses the fragment so pasting
+        // back into the editor does not insert a data URL or re-upload a file.
+        if (html) {
+          const restored = restoreMarkdownImageSources(html);
+          if (restored.restored) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const editable = root.querySelector('[contenteditable="true"]') as HTMLElement | null;
+            if (editable) {
+              replayPasteIntoEditor(editable, restored.html, plainText);
+            }
+            return;
+          }
+        }
+
         const importRemoteImage = onImportRemoteImageRef.current;
-        if (!clipboard || !importRemoteImage) return;
+        if (!importRemoteImage || !html) return;
 
         const hasImageFile =
           Array.from(clipboard.files).some((file) => file.type.startsWith('image/')) ||
@@ -554,11 +612,8 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           );
         if (hasImageFile) return;
 
-        const html = clipboard.getData('text/html');
-        if (!html) return;
         const remoteSources = extractRemoteImageSources(html);
         if (remoteSources.length === 0) return;
-        const plainText = clipboard.getData('text/plain');
 
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -578,36 +633,144 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           const editable = root.querySelector('[contenteditable="true"]') as HTMLElement | null;
           if (!editable) return;
 
-          const transfer = new DataTransfer();
-          transfer.setData('text/html', replaceHtmlImageSources(html, replacements));
-          if (plainText) transfer.setData('text/plain', plainText);
+          replayPasteIntoEditor(editable, replaceHtmlImageSources(html, replacements), plainText);
+        })();
+      };
 
-          replayingPasteRef.current = true;
+      interface PendingImageCopy {
+        token: number;
+        slice: Slice;
+        summary: ClipboardImageSummary;
+      }
+      let copySequence = 0;
+      const pendingImageCopies = new WeakMap<Event, PendingImageCopy>();
+
+      const serializeSliceFallback = (slice: Slice): { html: string; text: string } => {
+        try {
+          const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+          const wrap = document.createElement('div');
+          wrap.appendChild(
+            DOMSerializer.fromSchema(view.state.schema).serializeFragment(slice.content),
+          );
+
+          let text = '';
           try {
-            editable.focus();
-            editable.dispatchEvent(
-              new ClipboardEvent('paste', {
-                clipboardData: transfer,
-                bubbles: true,
-                cancelable: true,
-              }),
-            );
-          } finally {
-            replayingPasteRef.current = false;
+            const serializer = crepe.editor.action((ctx) => ctx.get(serializerCtx));
+            const doc = view.state.schema.topNodeType.createAndFill(undefined, slice.content);
+            if (doc) text = serializer(doc);
+          } catch {
+            // Fall back to plain text extraction below.
           }
+          if (!text) {
+            text = slice.content.textBetween(0, slice.content.size, '\n\n');
+          }
+          return { html: wrap.innerHTML, text };
+        } catch {
+          return { html: '', text: '' };
+        }
+      };
+
+      // ProseMirror only writes HTML/text whose <img src> points at the local
+      // Markdown destination (or an in-app asset URL). Capture the selection
+      // before a cut mutates the document, then replace the clipboard with
+      // HTML data URLs plus an image/png representation for external apps.
+      const handleImageCopyStart = (event: Event) => {
+        const token = ++copySequence;
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest('input, textarea, .cm-editor')) return;
+
+        const activeCrepe = crepeRef.current;
+        if (!activeCrepe) return;
+        let view;
+        try {
+          view = activeCrepe.editor.action((ctx) => ctx.get(editorViewCtx));
+        } catch {
+          return;
+        }
+
+        const slice = view.state.selection.content();
+        const summary = collectClipboardImages(slice);
+        if (!summary.hasImages) return;
+        pendingImageCopies.set(event, { token, slice, summary });
+      };
+
+      const handleImageCopyReady = (event: Event) => {
+        const pending = pendingImageCopies.get(event);
+        if (!pending) return;
+        pendingImageCopies.delete(event);
+
+        const clipboard = (event as ClipboardEvent).clipboardData;
+        let html = clipboard?.getData('text/html') ?? '';
+        let plainText = clipboard?.getData('text/plain') ?? '';
+        if (!html || !plainText) {
+          const fallback = serializeSliceFallback(pending.slice);
+          if (!html) html = fallback.html;
+          if (!plainText) plainText = fallback.text;
+        }
+        if (!html) return;
+
+        const { token, summary } = pending;
+        void (async () => {
+          const resolveImageDataUrl = resolveImageDataUrlRef.current;
+          const replacements = new Map<string, string>();
+          for (const source of summary.sources) {
+            if (/^data:image\//i.test(source)) {
+              replacements.set(source, source);
+              continue;
+            }
+            if (!resolveImageDataUrl) continue;
+            try {
+              const dataUrl = await resolveImageDataUrl(source);
+              if (dataUrl && /^data:image\//i.test(dataUrl)) {
+                replacements.set(source, dataUrl);
+              }
+            } catch {
+              // Keep the original destination when the image cannot be read.
+            }
+          }
+
+          // A newer copy/cut or editor teardown supersedes this write.
+          if (token !== copySequence) return;
+          if (replacements.size === 0) return;
+
+          const embedded = embedHtmlImageSources(html, replacements);
+          let png: Blob | null = null;
+          if (summary.imageOnly && summary.sources.length === 1) {
+            const dataUrl = replacements.get(summary.sources[0]);
+            if (dataUrl) {
+              png = await imageDataUrlToPngBlob(dataUrl);
+              if (token !== copySequence) return;
+            }
+          }
+
+          await writeClipboardWithImage({
+            html: embedded.html,
+            plainText,
+            png,
+            imageOnly: summary.imageOnly,
+          });
         })();
       };
 
       const handleCaretActivity = scheduleCaretCenter;
 
       root.addEventListener('paste', handleRemoteImagePaste, true);
+      root.addEventListener('copy', handleImageCopyStart, true);
+      root.addEventListener('cut', handleImageCopyStart, true);
+      root.addEventListener('copy', handleImageCopyReady);
+      root.addEventListener('cut', handleImageCopyReady);
       root.addEventListener('keyup', handleCaretActivity);
       root.addEventListener('mouseup', handleCaretActivity);
 
       return () => {
         disposed = true;
+        copySequence += 1;
         if (caretFrame !== null) cancelAnimationFrame(caretFrame);
         root.removeEventListener('paste', handleRemoteImagePaste, true);
+        root.removeEventListener('copy', handleImageCopyStart, true);
+        root.removeEventListener('cut', handleImageCopyStart, true);
+        root.removeEventListener('copy', handleImageCopyReady);
+        root.removeEventListener('cut', handleImageCopyReady);
         root.removeEventListener('keyup', handleCaretActivity);
         root.removeEventListener('mouseup', handleCaretActivity);
         if (crepeRef.current === crepe) {
