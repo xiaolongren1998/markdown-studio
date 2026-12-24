@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { resolveLocalImagePath } from './imagePath';
+import type { EntryDeleteOutcome } from '../file-service/fileService';
 
 export interface SavedImageResult {
   markdownPath: string;
@@ -169,11 +170,22 @@ export const imageService = {
     });
   },
 
-  async deleteWorkspaceImageAsset(workspacePath: string, imagePath: string): Promise<void> {
+  async moveWorkspaceImageAssetToTrash(workspacePath: string, imagePath: string): Promise<EntryDeleteOutcome> {
     if (!isTauriRuntime()) {
       throw new Error('仅 Tauri 桌面端支持删除工作空间图片资源');
     }
-    return invoke<void>('delete_workspace_image_asset', {
+    return invoke<EntryDeleteOutcome>('move_workspace_image_asset_to_trash', {
+      rootPath: workspacePath,
+      imagePath,
+    });
+  },
+
+  /** Explicit fallback used only after the user confirms permanent deletion. */
+  async deleteWorkspaceImageAsset(workspacePath: string, imagePath: string): Promise<EntryDeleteOutcome> {
+    if (!isTauriRuntime()) {
+      throw new Error('仅 Tauri 桌面端支持删除工作空间图片资源');
+    }
+    return invoke<EntryDeleteOutcome>('delete_workspace_image_asset', {
       rootPath: workspacePath,
       imagePath,
     });

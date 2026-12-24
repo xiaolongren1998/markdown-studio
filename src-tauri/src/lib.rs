@@ -7,7 +7,7 @@ mod workspace_image_assets;
 
 use fs_commands::{
     create_directory, create_markdown_file, delete_entry, get_file_metadata, get_file_mtime,
-    list_workspace_tree, rename_entry, search_workspace_content,
+    list_workspace_tree, move_entry_to_trash, rename_entry, search_workspace_content,
 };
 use image_commands::{
     copy_document_assets_for_save_as, copy_image_to_assets, download_remote_image_to_assets,
@@ -30,9 +30,10 @@ use std::time::UNIX_EPOCH;
 use tauri::{Manager, PhysicalPosition, PhysicalSize, Position, Size};
 use workspace_image_assets::{
     delete_workspace_image_asset, execute_workspace_image_rename,
-    inspect_workspace_image_rename_transactions, preflight_workspace_image_rename,
-    recover_workspace_image_rename_transactions, rename_workspace_image_asset,
-    scan_workspace_image_assets, snapshot_workspace_markdown_documents,
+    inspect_workspace_image_rename_transactions, move_workspace_image_asset_to_trash,
+    preflight_workspace_image_rename, recover_workspace_image_rename_transactions,
+    rename_workspace_image_asset, scan_workspace_image_assets,
+    snapshot_workspace_markdown_documents,
 };
 
 static TEMP_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -246,6 +247,7 @@ pub fn run() {
             create_markdown_file,
             create_directory,
             rename_entry,
+            move_entry_to_trash,
             delete_entry,
             get_file_mtime,
             get_file_metadata,
@@ -261,6 +263,7 @@ pub fn run() {
             execute_workspace_image_rename,
             inspect_workspace_image_rename_transactions,
             recover_workspace_image_rename_transactions,
+            move_workspace_image_asset_to_trash,
             delete_workspace_image_asset,
             rename_workspace_image_asset,
             save_recovery_snapshot,

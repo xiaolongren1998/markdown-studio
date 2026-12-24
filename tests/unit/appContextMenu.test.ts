@@ -112,6 +112,7 @@ describe('buildAppContextMenuItems', () => {
     expect(actions.onCopyText).toHaveBeenCalledWith('C:\\docs\\01 产品需求.md');
     expect(actions.onRenameEntry).toHaveBeenCalledWith(info.node);
     expect(actions.onDeleteEntry).toHaveBeenCalledWith(info.node);
+    expect(findAction(items, 'file-delete').label).toBe('移到回收站');
     expect(actions.onRefreshWorkspace).toHaveBeenCalledTimes(1);
   });
 
@@ -130,6 +131,7 @@ describe('buildAppContextMenuItems', () => {
     expect(actions.onCreateFile).toHaveBeenCalledWith('C:\\docs\\archive');
     expect(actions.onCreateFolder).toHaveBeenCalledWith('C:\\docs\\archive');
     expect(actions.onCopyText).toHaveBeenCalledWith('archive');
+    expect(findAction(items, 'dir-delete').label).toBe('移到回收站');
     expect(items.some((item) => item.id === 'file-copy-link')).toBe(false);
   });
 

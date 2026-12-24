@@ -40,6 +40,7 @@ import { hasFileExtension, resolveDocumentLink } from './services/link-service/d
 import { normalizeNewFileName, validateEntryName } from './features/workspace/entryName';
 import { createFindMatchCounter, findMatches, replaceAllMatchesFromRanges, replaceSingleMatch } from './core/markdown/search';
 import { fileService, type FileMetadata, type FileTreeNode, type WorkspaceContentMatch } from './services/file-service/fileService';
+import { runDeleteEntryFlow } from './services/file-service/fileDeleteFlow';
 import { imageService, type WorkspaceMarkdownUpdate } from './services/image-service/imageService';
 import { resolveLocalImagePath } from './services/image-service/imagePath';
 import { exportService } from './services/export-service/exportService';
@@ -1271,32 +1272,46 @@ export default function App() {
         (tab) => tab.filePath !== null && isSameOrDescendantPath(tab.filePath, node.path),
       );
       const dirtyCount = affectedTabs.filter((tab) => tab.dirty).length;
-      const detail = affectedTabs.length
-        ? `\n\n将同时关闭 ${affectedTabs.length} 个已打开的文档，其中 ${dirtyCount} 个存在未保存修改。`
-        : '';
-      const confirmed = await appDialog.confirm({
-        title: `删除${node.isDir ? '文件夹' : '文件'}`,
-        message: `确定要删除${node.isDir ? '文件夹' : '文件'}「${node.name}」吗？此操作不可撤销。${detail}`,
-        confirmLabel: '删除',
-        danger: true,
-      });
-      if (!confirmed) return;
-      try {
-        await fileService.deleteEntry(node.path);
+      const result = await runDeleteEntryFlow(
+        {
+          name: node.name,
+          path: node.path,
+          isDir: node.isDir,
+          affectedTabCount: affectedTabs.length,
+          dirtyTabCount: dirtyCount,
+        },
+        {
+          confirm: (options) => appDialog.confirm(options),
+          moveToTrash: (path) => fileService.moveEntryToTrash(path),
+          deletePermanently: (path) => fileService.deleteEntryPermanently(path),
+        },
+      );
+      if (result.status === 'cancelled') return;
+      if (result.status === 'failed') {
+        setLastError(result.message);
+        return;
+      }
 
+      try {
         // A directory deletion affects every open document below that directory.
+        // Close tabs first so autosave cannot recreate a removed path.
+        affectedTabs.forEach((tab) => closeTab(tab.id));
         const cleanupResults = await Promise.allSettled(
           affectedTabs.map((tab) => recoveryService.remove(tab.id)),
         );
-        affectedTabs.forEach((tab) => closeTab(tab.id));
 
-        const cleanupFailed = cleanupResults.some((result) => result.status === 'rejected');
+        const cleanupFailed = cleanupResults.some((item) => item.status === 'rejected');
         if (cleanupFailed) {
-          setLastError('文件已删除并关闭相关标签页，但部分恢复快照未能清理；请重启后检查恢复提示。');
+          setLastError(
+            result.status === 'trashed'
+              ? '文件已移到回收站并关闭相关标签页，但部分恢复快照未能清理；请重启后检查恢复提示。'
+              : '文件已永久删除并关闭相关标签页，但部分恢复快照未能清理；请重启后检查恢复提示。',
+          );
         }
         await refreshWorkspaceTree();
+        sidebarPanelRef.current?.refreshImageAssets();
       } catch (error) {
-        setLastError(error instanceof Error ? error.message : '删除失败');
+        setLastError(error instanceof Error ? error.message : '刷新工作区失败');
       }
     },
     [closeTab, refreshWorkspaceTree, setLastError, tabs],

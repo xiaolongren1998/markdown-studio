@@ -1,3 +1,4 @@
+use crate::fs_commands::{EntryDeleteOutcome, move_entry_to_trash};
 use crate::portable_path;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
@@ -1507,60 +1508,82 @@ pub async fn scan_workspace_image_assets(
     Ok(result)
 }
 
+fn resolve_deletable_image(root_path: &str, image_path: &str) -> Result<PathBuf, String> {
+    let root = Path::new(root_path)
+        .canonicalize()
+        .map_err(|e| format!("无法访问工作空间: {}", e))?;
+    let target_input = Path::new(image_path);
+    let target_meta =
+        fs::symlink_metadata(target_input).map_err(|e| format!("读取待删除图片失败: {}", e))?;
+    if target_meta.file_type().is_symlink() || !target_meta.is_file() {
+        return Err("仅允许删除普通图片文件".into());
+    }
+    let target = target_input
+        .canonicalize()
+        .map_err(|e| format!("解析图片路径失败: {}", e))?;
+    if !target.starts_with(&root) {
+        return Err("图片路径不在当前工作空间内".into());
+    }
+    if !has_extension(&target, IMAGE_EXTENSIONS) {
+        return Err("目标文件不是支持的图片格式".into());
+    }
+    let assets_dir = target.strip_prefix(&root).ok().is_some_and(|relative| {
+        relative.components().any(|component| {
+            component
+                .as_os_str()
+                .to_string_lossy()
+                .eq_ignore_ascii_case("assets")
+        })
+    });
+    if !assets_dir {
+        return Err("为避免误删，仅允许通过资源管理删除 assets 目录内的图片".into());
+    }
+
+    let scan = scan_sync(root.to_string_lossy().as_ref())?;
+    if scan.skipped_large_documents > 0 {
+        return Err("工作空间存在超过 5 MiB 的 Markdown 文档，引用扫描不完整，已阻止删除".into());
+    }
+    let asset = scan
+        .assets
+        .iter()
+        .find(|item| Path::new(&item.path) == target)
+        .ok_or_else(|| "图片不在当前工作空间资源清单中".to_string())?;
+    if asset.referenced {
+        return Err(format!(
+            "图片仍可能被 Markdown 文档引用，已阻止删除：{}",
+            asset.reference_documents.join("、")
+        ));
+    }
+    Ok(target)
+}
+
+#[tauri::command]
+pub async fn move_workspace_image_asset_to_trash(
+    root_path: String,
+    image_path: String,
+) -> Result<EntryDeleteOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let target = resolve_deletable_image(&root_path, &image_path)?;
+        Ok(move_entry_to_trash(portable_path(&target)))
+    })
+    .await
+    .map_err(|e| format!("图片删除任务失败: {}", e))?
+}
+
 #[tauri::command]
 pub async fn delete_workspace_image_asset(
     root_path: String,
     image_path: String,
-) -> Result<(), String> {
+) -> Result<EntryDeleteOutcome, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let root = Path::new(&root_path)
-            .canonicalize()
-            .map_err(|e| format!("无法访问工作空间: {}", e))?;
-        let target_input = Path::new(&image_path);
-        let target_meta =
-            fs::symlink_metadata(target_input).map_err(|e| format!("读取待删除图片失败: {}", e))?;
-        if target_meta.file_type().is_symlink() || !target_meta.is_file() {
-            return Err("仅允许删除普通图片文件".into());
-        }
-        let target = target_input
-            .canonicalize()
-            .map_err(|e| format!("解析图片路径失败: {}", e))?;
-        if !target.starts_with(&root) {
-            return Err("图片路径不在当前工作空间内".into());
-        }
-        if !has_extension(&target, IMAGE_EXTENSIONS) {
-            return Err("目标文件不是支持的图片格式".into());
-        }
-        let assets_dir = target.strip_prefix(&root).ok().is_some_and(|relative| {
-            relative.components().any(|component| {
-                component
-                    .as_os_str()
-                    .to_string_lossy()
-                    .eq_ignore_ascii_case("assets")
-            })
-        });
-        if !assets_dir {
-            return Err("为避免误删，仅允许通过资源管理删除 assets 目录内的图片".into());
-        }
-
-        let scan = scan_sync(root.to_string_lossy().as_ref())?;
-        if scan.skipped_large_documents > 0 {
-            return Err(
-                "工作空间存在超过 5 MiB 的 Markdown 文档，引用扫描不完整，已阻止删除".into(),
-            );
-        }
-        let asset = scan
-            .assets
-            .iter()
-            .find(|item| Path::new(&item.path) == target)
-            .ok_or_else(|| "图片不在当前工作空间资源清单中".to_string())?;
-        if asset.referenced {
-            return Err(format!(
-                "图片仍可能被 Markdown 文档引用，已阻止删除：{}",
-                asset.reference_documents.join("、")
-            ));
-        }
-        fs::remove_file(&target).map_err(|e| format!("删除图片失败: {}", e))
+        let target = resolve_deletable_image(&root_path, &image_path)?;
+        fs::remove_file(&target).map_err(|e| format!("删除图片失败: {}", e))?;
+        Ok(EntryDeleteOutcome {
+            status: "permanent".to_string(),
+            path: portable_path(&target),
+            error_kind: None,
+            message: None,
+        })
     })
     .await
     .map_err(|e| format!("图片删除任务失败: {}", e))?
@@ -1667,7 +1690,7 @@ pub async fn rename_workspace_image_asset(
 
 #[cfg(test)]
 mod tests {
-    use super::scan_sync;
+    use super::{resolve_deletable_image, scan_sync};
     use std::fs;
     use std::path::Path;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -1727,6 +1750,39 @@ mod tests {
         assert!(!root.join("assets/free.png").exists());
         fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn image_delete_validation_requires_assets_directory_and_no_references() {
+        let root = temp();
+        fs::create_dir_all(root.join("assets")).unwrap();
+        fs::write(root.join("note.md"), "![x](assets/used.png)").unwrap();
+        fs::write(root.join("assets/used.png"), b"used").unwrap();
+        fs::write(root.join("assets/free.png"), b"free").unwrap();
+        fs::write(root.join("outside.png"), b"outside").unwrap();
+
+        let blocked = resolve_deletable_image(
+            root.to_str().unwrap(),
+            root.join("assets/used.png").to_str().unwrap(),
+        )
+        .unwrap_err();
+        assert!(blocked.contains("引用"));
+
+        let outside = resolve_deletable_image(
+            root.to_str().unwrap(),
+            root.join("outside.png").to_str().unwrap(),
+        )
+        .unwrap_err();
+        assert!(outside.contains("assets"));
+
+        let allowed = resolve_deletable_image(
+            root.to_str().unwrap(),
+            root.join("assets/free.png").to_str().unwrap(),
+        )
+        .unwrap();
+        assert!(allowed.ends_with("free.png"));
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
     fn delete_sync_for_test(
         root: &std::path::Path,
         target: &std::path::Path,

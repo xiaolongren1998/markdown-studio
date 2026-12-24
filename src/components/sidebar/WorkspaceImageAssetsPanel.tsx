@@ -10,6 +10,7 @@ import {
 import { auditMarkdownImageAssets } from '../../features/image-assets/imageAssetAudit';
 import { planMarkdownImageReferenceRename } from '../../features/image-assets/imageAssetRenamePlanner';
 import { appDialog } from '../dialogs/appDialogStore';
+import { runDeleteEntryFlow } from '../../services/file-service/fileDeleteFlow';
 import { InlineEditInput } from '../common/InlineEditInput';
 import { validateEntryName } from '../../features/workspace/entryName';
 
@@ -249,17 +250,30 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
   };
 
   const handleDelete = async (path: string, fileName: string) => {
-    const confirmed = await appDialog.confirm({
-      title: '删除图片资源',
-      message: `确定删除未检测到引用的图片“${fileName}”吗？此操作不可撤销。`,
-      confirmLabel: '删除',
-      danger: true,
-    });
-    if (!confirmed) return;
     setDeletingPath(path);
     setError(null);
     try {
-      await imageService.deleteWorkspaceImageAsset(workspacePath, path);
+      const result = await runDeleteEntryFlow(
+        {
+          name: fileName,
+          path,
+          isDir: false,
+          kindLabel: '图片',
+          affectedTabCount: 0,
+          dirtyTabCount: 0,
+        },
+        {
+          confirm: (options) => appDialog.confirm(options),
+          moveToTrash: (imagePath) => imageService.moveWorkspaceImageAssetToTrash(workspacePath, imagePath),
+          deletePermanently: (imagePath) => imageService.deleteWorkspaceImageAsset(workspacePath, imagePath),
+          isBlockingError: () => true,
+        },
+      );
+      if (result.status === 'cancelled') return;
+      if (result.status === 'failed') {
+        setError(result.message);
+        return;
+      }
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '删除图片失败');
@@ -398,7 +412,7 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
                     <button
                       type="button"
                       className="image-asset-delete"
-                      title="删除未引用图片"
+                      title="将未引用图片移到回收站"
                       disabled={scan.skippedLargeDocuments > 0 || importing || deletingPath !== null || renamingPath !== null || pendingTransactions.length > 0}
                       onClick={() => void handleDelete(asset.path, asset.fileName)}
                     >

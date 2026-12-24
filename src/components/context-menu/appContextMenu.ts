@@ -193,7 +193,7 @@ function fileItems(
       { kind: 'action', id: 'dir-copy-path', label: '复制完整路径', icon: Copy, onSelect: () => actions.onCopyText(node.path) },
       { kind: 'separator', id: 'dir-sep-manage' },
       { kind: 'action', id: 'dir-rename', label: '重命名...', icon: Pencil, onSelect: () => actions.onRenameEntry(node) },
-      { kind: 'action', id: 'dir-delete', label: '删除文件夹', icon: Trash2, danger: true, onSelect: () => actions.onDeleteEntry(node) },
+      { kind: 'action', id: 'dir-delete', label: '移到回收站', icon: Trash2, danger: true, onSelect: () => actions.onDeleteEntry(node) },
       { kind: 'separator', id: 'dir-sep-refresh' },
       { kind: 'action', id: 'dir-refresh', label: '刷新目录', icon: RefreshCw, onSelect: actions.onRefreshWorkspace },
     ];
@@ -211,7 +211,7 @@ function fileItems(
     { kind: 'action', id: 'file-copy-path', label: '复制完整路径', icon: Copy, onSelect: () => actions.onCopyText(node.path) },
     { kind: 'separator', id: 'file-sep-manage' },
     { kind: 'action', id: 'file-rename', label: '重命名...', icon: Pencil, onSelect: () => actions.onRenameEntry(node) },
-    { kind: 'action', id: 'file-delete', label: '删除文件', icon: Trash2, danger: true, onSelect: () => actions.onDeleteEntry(node) },
+    { kind: 'action', id: 'file-delete', label: '移到回收站', icon: Trash2, danger: true, onSelect: () => actions.onDeleteEntry(node) },
     { kind: 'separator', id: 'file-sep-refresh' },
     { kind: 'action', id: 'file-refresh', label: '刷新目录', icon: RefreshCw, onSelect: actions.onRefreshWorkspace },
   ];
@@ -280,7 +280,7 @@ export function buildAppContextMenuItems(
         {
           kind: 'action',
           id: 'asset-delete',
-          label: referenced ? '删除图片（仍被引用）' : '删除图片',
+          label: referenced ? '移到回收站（仍被引用）' : '移到回收站',
           icon: Trash2,
           danger: true,
           disabled: referenced,

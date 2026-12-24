@@ -392,7 +392,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
               </button>
               <button
                 type="button"
-                title="删除"
+                title="移到回收站"
                 onClick={() => onDeleteEntry(node)}
               >
                 <Trash2 size={15} />

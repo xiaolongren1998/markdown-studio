@@ -37,6 +37,15 @@ export interface WorkspaceContentSearchResult {
   unreadableFiles: number;
 }
 
+export type TrashFailureKind = 'unsupported' | 'permission' | 'cancelled' | 'failed';
+
+export interface EntryDeleteOutcome {
+  status: 'trashed' | 'permanent' | 'failed';
+  path: string;
+  errorKind?: TrashFailureKind | null;
+  message?: string | null;
+}
+
 const pendingWrites = new Map<string, Promise<void>>();
 
 function enqueueFileWrite(filePath: string, content: string, expectedMtime: number | null = null): Promise<void> {
@@ -195,8 +204,13 @@ export const fileService = {
     await invoke<void>('rename_entry', { oldPath, newPath });
   },
 
-  async deleteEntry(path: string): Promise<void> {
-    await invoke<void>('delete_entry', { path });
+  async moveEntryToTrash(path: string): Promise<EntryDeleteOutcome> {
+    return invoke<EntryDeleteOutcome>('move_entry_to_trash', { path });
+  },
+
+  /** Explicit fallback used only after the user confirms permanent deletion. */
+  async deleteEntryPermanently(path: string): Promise<EntryDeleteOutcome> {
+    return invoke<EntryDeleteOutcome>('delete_entry', { path });
   },
 
   async getFileMetadataStrict(path: string): Promise<FileMetadata | null> {
