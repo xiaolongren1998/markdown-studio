@@ -1188,4 +1188,90 @@ describe('Source and WYSIWYG mode switching', () => {
     });
     expect(onSelectionChange).toHaveBeenLastCalledWith(null);
   });
+
+  it('applies typography edits as one undoable transaction in Source and WYSIWYG editors', async () => {
+    installBrowserStubs();
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    mountedContainers.push(container);
+    const root = createRoot(container);
+    mountedRoots.push(root);
+    const editorRef = createRef<EditorHandle>();
+    const onChange = vi.fn();
+
+    await act(async () => {
+      root.render(createElement(SourceEditor, {
+        ref: editorRef,
+        initialValue: '你好,世界',
+        docVersion: 1,
+        theme: 'light',
+        onChange,
+      }));
+    });
+    await waitForElement(container, '.cm-editor');
+
+    await act(async () => {
+      expect(
+        editorRef.current?.applyMarkdownEdits?.(
+          [{ from: 2, to: 3, insert: '，' }],
+          '你好，世界',
+        ),
+      ).toBe(true);
+    });
+    expect(editorRef.current?.getMarkdown()).toBe('你好，世界');
+    expect(onChange).toHaveBeenLastCalledWith('你好，世界');
+
+    await act(async () => {
+      expect(editorRef.current?.undo?.()).toBe(true);
+    });
+    expect(editorRef.current?.getMarkdown()).toBe('你好,世界');
+
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-typography',
+        ref: editorRef,
+        initialValue: '你好,世界',
+        docVersion: 2,
+        onChange,
+      }));
+    });
+    await waitForElement(container, '.ProseMirror');
+    const readyDeadline = Date.now() + 3000;
+    while (!editorRef.current && Date.now() < readyDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+
+    await act(async () => {
+      expect(
+        editorRef.current?.applyMarkdownEdits?.(
+          [{ from: 2, to: 3, insert: '，' }],
+          '你好，世界',
+        ),
+      ).toBe(true);
+    });
+    expect(editorRef.current?.getMarkdown()).toContain('你好，世界');
+
+    await act(async () => {
+      expect(editorRef.current?.undo?.()).toBe(true);
+    });
+    expect(editorRef.current?.getMarkdown()).toContain('你好,世界');
+
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-scroll-line',
+        ref: editorRef,
+        initialValue: '第一段。\n\n第二段。\n\n第三段。',
+        docVersion: 3,
+      }));
+    });
+    await waitForElement(container, '.ProseMirror');
+    const scrollDeadline = Date.now() + 3000;
+    while (!editorRef.current && Date.now() < scrollDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await act(async () => {
+      expect(editorRef.current?.scrollToLine?.(5)).toBe(true);
+    });
+  });
 });

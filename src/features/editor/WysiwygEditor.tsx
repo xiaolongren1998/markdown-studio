@@ -7,8 +7,9 @@ import { DOMSerializer, type Node as ProseMirrorNode, type Slice } from '@milkdo
 import { redo, undo } from '@milkdown/kit/prose/history';
 import { uploadConfig } from '@milkdown/kit/plugin/upload';
 import { trailingConfig } from '@milkdown/kit/plugin/trailing';
-import { $prose } from '@milkdown/kit/utils';
+import { $prose, replaceAll } from '@milkdown/kit/utils';
 import { extractRemoteImageSources, replaceHtmlImageSources } from './remoteImagePaste';
+import { parseMarkdownAst } from '../../core/markdown/adapter';
 import {
   collectClipboardImages,
   embedHtmlImageSources,
@@ -52,6 +53,8 @@ export interface EditorHandle {
   replaceAllTextMatches?: (query: string, replacement: string, caseSensitive: boolean, wholeWord?: boolean) => number;
   replaceRange?: (from: number, to: number, replacement: string, nextSelection?: { from: number; to: number }) => boolean;
   replaceRanges?: (ranges: Array<{ from: number; to: number }>, replacement: string, nextSelection?: { from: number; to: number }) => boolean;
+  applyMarkdownEdits?: (edits: Array<{ from: number; to: number; insert: string }>, nextMarkdown: string) => boolean;
+  scrollToLine?: (line: number) => boolean;
   setSearchHighlights?: (query: string, caseSensitive: boolean, activeIndex: number, wholeWord?: boolean) => void;
   scrollToProgress?: (progress: number) => void;
   scrollToHeadingAnchor?: (anchor: HeadingScrollAnchor) => boolean;
@@ -430,6 +433,59 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
             cancelable: true,
           });
           editable.dispatchEvent(pasteEvent);
+        },
+        applyMarkdownEdits: (_edits, nextMarkdown) => {
+          const crepe = crepeRef.current;
+          if (!crepe) return false;
+          try {
+            crepe.editor.action(replaceAll(nextMarkdown));
+            latestMarkdownRef.current = nextMarkdown;
+            const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+            view.focus();
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        scrollToLine: (line) => {
+          const crepe = crepeRef.current;
+          if (!crepe) return false;
+          let markdown = latestMarkdownRef.current;
+          try {
+            markdown = crepe.getMarkdown();
+          } catch {
+            // Fall back to the last known markdown source.
+          }
+          let blockIndex = 0;
+          try {
+            const ast = parseMarkdownAst(markdown);
+            const blocks = ast.children.filter((child) => Boolean(child.position));
+            if (blocks.length > 0) {
+              let found = 0;
+              for (let index = 0; index < blocks.length; index += 1) {
+                const startLine = blocks[index].position?.start.line ?? 1;
+                if (startLine <= line) found = index;
+                else break;
+              }
+              blockIndex = found;
+            }
+          } catch {
+            blockIndex = 0;
+          }
+          const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+          const doc = view.state.doc;
+          if (doc.childCount === 0) return false;
+          const index = Math.max(0, Math.min(blockIndex, doc.childCount - 1));
+          let pos = 0;
+          for (let i = 0; i < index; i += 1) pos += doc.child(i).nodeSize;
+          const dom = view.nodeDOM(pos);
+          if (dom instanceof HTMLElement) {
+            if (typeof dom.scrollIntoView === 'function') {
+              dom.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            }
+            return true;
+          }
+          return false;
         },
       }),
       [],

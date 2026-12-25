@@ -366,3 +366,28 @@ describe('settingsStore document move path remapping', () => {
     expect(state.openFiles).toEqual(['D:\\notes\\archive\\projects\\docs\\guide.md']);
   });
 });
+
+describe('settingsStore typography check preferences', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({
+      ...DEFAULT_SETTINGS,
+      hydrated: false,
+      resolvedTheme: 'light',
+    });
+  });
+
+  it('toggles the total switch, per-rule switches and code-block checking', () => {
+    const store = useSettingsStore.getState();
+    store.setTypographyEnabled(false);
+    store.setTypographyRule('spacing-whitespace', true);
+    store.setTypographyRule('unpaired-quotes', false);
+    store.setTypographyCheckCodeBlocks(true);
+
+    const state = useSettingsStore.getState();
+    expect(state.typographyEnabled).toBe(false);
+    expect(state.typographyRules['spacing-whitespace']).toBe(true);
+    expect(state.typographyRules['unpaired-quotes']).toBe(false);
+    expect(state.typographyRules['cjk-latin-spacing']).toBe(true);
+    expect(state.typographyCheckCodeBlocks).toBe(true);
+  });
+});

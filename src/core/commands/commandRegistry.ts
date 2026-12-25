@@ -75,6 +75,12 @@ export const COMMANDS: CommandDefinition[] = [
     category: 'view',
     defaultShortcuts: ['Ctrl+Shift+J'],
   },
+  {
+    id: 'view.typographyCheck',
+    title: '中文排版体检',
+    category: 'view',
+    defaultShortcuts: ['Ctrl+Shift+K'],
+  },
   { id: 'app.settings', title: '打开设置', category: 'app', defaultShortcuts: ['Ctrl+,'] },
 ];
 

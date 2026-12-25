@@ -317,4 +317,41 @@ describe('SettingsDialog', () => {
     });
     expect(useSettingsStore.getState().historyMaxDays).toBe(7);
   });
+
+  it('configures typography check switches in the editor section', async () => {
+    const container = await mountDialog(() => undefined);
+    const navButtons = Array.from(
+      container.querySelectorAll('.settings-nav button'),
+    ) as HTMLButtonElement[];
+    await act(async () => {
+      navButtons[1].click();
+    });
+
+    const rows = Array.from(container.querySelectorAll('.settings-row')) as HTMLElement[];
+    const inputFor = (text: string) => {
+      const row = rows.find((item) => item.textContent?.includes(text));
+      return row?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+    };
+
+    const enabledInput = inputFor('启用排版体检');
+    const spacingInput = inputFor('中英文/数字间缺少空格');
+    const codeInput = inputFor('检查代码块与行内代码');
+    expect(enabledInput).not.toBeNull();
+    expect(spacingInput).not.toBeNull();
+    expect(codeInput).not.toBeNull();
+    expect(enabledInput?.checked).toBe(true);
+    expect(spacingInput?.checked).toBe(true);
+    expect(codeInput?.checked).toBe(false);
+
+    await act(async () => {
+      enabledInput?.click();
+      spacingInput?.click();
+      codeInput?.click();
+    });
+    const state = useSettingsStore.getState();
+    expect(state.typographyEnabled).toBe(false);
+    expect(state.typographyRules['cjk-latin-spacing']).toBe(false);
+    expect(state.typographyCheckCodeBlocks).toBe(true);
+    expect(state.typographyRules['halfwidth-punctuation']).toBe(true);
+  });
 });

@@ -95,6 +95,15 @@ describe('settings export', () => {
       showSidebar: true,
       showOutline: true,
       showRevisionInStatusBar: false,
+      typographyEnabled: true,
+      typographyRules: {
+        'cjk-latin-spacing': true,
+        'halfwidth-punctuation': true,
+        'repeated-punctuation': true,
+        'unpaired-quotes': true,
+        'spacing-whitespace': false,
+      },
+      typographyCheckCodeBlocks: false,
       sidebarWidth: 260,
       outlineWidth: 220,
       editorMaxWidth: 1200,
@@ -180,7 +189,43 @@ describe('settings import validation', () => {
       ),
     ).toThrow('字段 customThemes[0] 无效');
     expect(() => parseSettingsImport(wrap({ activeThemeId: 1 }))).toThrow('activeThemeId');
+    expect(() => parseSettingsImport(wrap({ typographyEnabled: 'yes' }))).toThrow(
+      'typographyEnabled 必须是布尔值',
+    );
+    expect(() => parseSettingsImport(wrap({ typographyCheckCodeBlocks: 1 }))).toThrow(
+      'typographyCheckCodeBlocks 必须是布尔值',
+    );
+    expect(() => parseSettingsImport(wrap({ typographyRules: [] }))).toThrow(
+      'typographyRules 必须是规则开关映射对象',
+    );
+    expect(() =>
+      parseSettingsImport(wrap({ typographyRules: { 'cjk-latin-spacing': 'yes' } })),
+    ).toThrow('typographyRules.cjk-latin-spacing 必须是布尔值');
     expect(() => parseSettingsImport(wrap({ futureField: true }))).toThrow('没有可导入的设置项');
+  });
+
+  it('sanitizes typography rule switches and warns about unknown rules', () => {
+    const parsed = parseSettingsImport(
+      wrap({
+        typographyEnabled: false,
+        typographyCheckCodeBlocks: true,
+        typographyRules: {
+          'cjk-latin-spacing': false,
+          'spacing-whitespace': true,
+          'future-rule': true,
+        },
+      }),
+    );
+    expect(parsed.settings.typographyEnabled).toBe(false);
+    expect(parsed.settings.typographyCheckCodeBlocks).toBe(true);
+    expect(parsed.settings.typographyRules).toEqual({
+      'cjk-latin-spacing': false,
+      'halfwidth-punctuation': true,
+      'repeated-punctuation': true,
+      'unpaired-quotes': true,
+      'spacing-whitespace': true,
+    });
+    expect(parsed.warnings).toContain('已忽略未知排版规则：future-rule');
   });
 
   it('accepts theme packs and warns when the active theme is missing', () => {

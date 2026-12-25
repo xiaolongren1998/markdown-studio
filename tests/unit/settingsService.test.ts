@@ -41,6 +41,9 @@ describe('settingsService compatibility', () => {
     expect(loaded.keybindings).toEqual({});
     expect(loaded.customThemes).toEqual([]);
     expect(loaded.activeThemeId).toBeNull();
+    expect(loaded.typographyEnabled).toBe(true);
+    expect(loaded.typographyRules).toEqual(DEFAULT_SETTINGS.typographyRules);
+    expect(loaded.typographyCheckCodeBlocks).toBe(false);
     expect(loaded.openFiles).toEqual([]);
     expect(loaded.activeFilePath).toBeNull();
     expect(loaded.window).toEqual({
@@ -111,6 +114,27 @@ describe('settingsService compatibility', () => {
     });
     expect(legacyDefault.typographyPreset).toBe('default');
     expect(legacyDefault.paragraphSpacing).toBe(1);
+  });
+
+  it('sanitizes typography check settings and rule toggles', () => {
+    const normalized = mergeSettingsWithDefaults({
+      typographyEnabled: 'yes' as never,
+      typographyCheckCodeBlocks: 1 as never,
+      typographyRules: {
+        'cjk-latin-spacing': false,
+        'spacing-whitespace': 'yes' as never,
+        'unknown-rule': true,
+      } as never,
+    });
+    expect(normalized.typographyEnabled).toBe(true);
+    expect(normalized.typographyCheckCodeBlocks).toBe(false);
+    expect(normalized.typographyRules).toEqual({
+      'cjk-latin-spacing': false,
+      'halfwidth-punctuation': true,
+      'repeated-punctuation': true,
+      'unpaired-quotes': true,
+      'spacing-whitespace': false,
+    });
   });
 
   it('drops invalid theme packs and clears a dangling active theme id', () => {

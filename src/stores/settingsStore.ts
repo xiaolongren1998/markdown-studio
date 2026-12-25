@@ -18,6 +18,7 @@ import {
   type WindowState,
 } from '../types/settings';
 import { validateThemePackObject } from '../features/theme/themePack';
+import type { TypographyRuleId } from '../core/markdown/typography';
 import {
   getTypographyPreset,
   matchTypographyPresetIds,
@@ -50,6 +51,9 @@ interface SettingsStore extends AppSettings {
   toggleSidebar: () => void;
   toggleOutline: () => void;
   setShowRevisionInStatusBar: (enabled: boolean) => void;
+  setTypographyEnabled: (enabled: boolean) => void;
+  setTypographyRule: (ruleId: TypographyRuleId, enabled: boolean) => void;
+  setTypographyCheckCodeBlocks: (enabled: boolean) => void;
   setSidebarWidth: (width: number) => void;
   setOutlineWidth: (width: number) => void;
   resizeSidebarBy: (delta: number) => void;
@@ -74,6 +78,9 @@ function buildPayload(s: SettingsStore): AppSettings {
     showSidebar: s.showSidebar,
     showOutline: s.showOutline,
     showRevisionInStatusBar: s.showRevisionInStatusBar,
+    typographyEnabled: s.typographyEnabled,
+    typographyRules: s.typographyRules,
+    typographyCheckCodeBlocks: s.typographyCheckCodeBlocks,
     sidebarWidth: s.sidebarWidth,
     outlineWidth: s.outlineWidth,
     editorMaxWidth: s.editorMaxWidth,
@@ -367,6 +374,23 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 
   setShowRevisionInStatusBar: (showRevisionInStatusBar) => {
     set({ showRevisionInStatusBar });
+    scheduleSave(get);
+  },
+
+  setTypographyEnabled: (typographyEnabled) => {
+    set({ typographyEnabled });
+    scheduleSave(get);
+  },
+
+  setTypographyRule: (ruleId, enabled) => {
+    set((state) => ({
+      typographyRules: { ...state.typographyRules, [ruleId]: enabled },
+    }));
+    scheduleSave(get);
+  },
+
+  setTypographyCheckCodeBlocks: (typographyCheckCodeBlocks) => {
+    set({ typographyCheckCodeBlocks });
     scheduleSave(get);
   },
 

@@ -222,6 +222,25 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
             effects: EditorView.scrollIntoView(safeFrom, { y: 'center' }),
           });
         },
+        applyMarkdownEdits: (edits, _nextMarkdown) => {
+          const view = viewRef.current;
+          if (!view || edits.length === 0) return false;
+          const max = view.state.doc.length;
+          const changes = edits
+            .filter(
+              (edit) =>
+                Number.isFinite(edit.from) &&
+                Number.isFinite(edit.to) &&
+                edit.from >= 0 &&
+                edit.to >= edit.from &&
+                edit.to <= max,
+            )
+            .map((edit) => ({ from: edit.from, to: edit.to, insert: edit.insert }));
+          if (changes.length === 0) return false;
+          view.dispatch({ changes });
+          view.focus();
+          return true;
+        },
       }),
       [],
     );

@@ -30,6 +30,7 @@ import { AppDialogHost } from './components/dialogs/AppDialogHost';
 import { ConflictDiffDialog } from './components/dialogs/ConflictDiffDialog';
 import { DocumentHistoryDialog } from './components/dialogs/DocumentHistoryDialog';
 import { HealthCheckDialog } from './components/dialogs/HealthCheckDialog';
+import { TypographyCheckDialog } from './components/dialogs/TypographyCheckDialog';
 import { appDialog } from './components/dialogs/appDialogStore';
 import { ContextMenu } from './components/context-menu/ContextMenu';
 import { buildAppContextMenuItems, type ContextMenuTarget, type ContextMenuTargetInfo, type EditCommand } from './components/context-menu/appContextMenu';
@@ -47,6 +48,7 @@ import {
 import { findOutlineItemByAnchor } from './core/markdown/headingAnchor';
 import { findNearestHeadingAtOrBefore } from './features/health/healthNavigation';
 import type { DocumentHealthIssue } from './features/health/documentHealth';
+import type { TypographyFixPlan, TypographyIssue } from './core/markdown/typography';
 import { hasFileExtension, resolveDocumentLink } from './services/link-service/documentLink';
 import { normalizeNewFileName, validateEntryName } from './features/workspace/entryName';
 import { createFindMatchCounter, findMatches, replaceAllMatchesFromRanges, replaceSingleMatch } from './core/markdown/search';
@@ -205,6 +207,9 @@ export default function App() {
     showSidebar,
     showOutline,
     showRevisionInStatusBar,
+    typographyEnabled,
+    typographyRules,
+    typographyCheckCodeBlocks,
     sidebarWidth,
     outlineWidth,
     editorMaxWidth,
@@ -242,6 +247,9 @@ export default function App() {
     clearRecentFiles,
     setOpenFiles,
     updateWindowState,
+    setTypographyEnabled,
+    setTypographyRule,
+    setTypographyCheckCodeBlocks,
   } = useSettingsStore();
 
   const [workspaceTree, setWorkspaceTree] = useState<FileTreeNode[]>([]);
@@ -253,6 +261,8 @@ export default function App() {
   const [historyDialogOpen, setHistoryDialogOpen] = useState<boolean>(false);
   const [healthDialogOpen, setHealthDialogOpen] = useState<boolean>(false);
   const [healthJumpHint, setHealthJumpHint] = useState<string | null>(null);
+  const [typographyDialogOpen, setTypographyDialogOpen] = useState<boolean>(false);
+  const [typographyJumpHint, setTypographyJumpHint] = useState<string | null>(null);
   const [conflictDiffOpen, setConflictDiffOpen] = useState<boolean>(false);
   const [exportOpen, setExportOpen] = useState<boolean>(false);
   const [mermaidOpen, setMermaidOpen] = useState<boolean>(false);
@@ -871,6 +881,12 @@ export default function App() {
     const timer = window.setTimeout(() => setHealthJumpHint(null), 6000);
     return () => window.clearTimeout(timer);
   }, [healthJumpHint]);
+
+  useEffect(() => {
+    if (!typographyJumpHint) return;
+    const timer = window.setTimeout(() => setTypographyJumpHint(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [typographyJumpHint]);
 
   const openFileByPath = useCallback(
     async (
@@ -1642,6 +1658,35 @@ export default function App() {
 
   const handleOpenHistory = useCallback(() => setHistoryDialogOpen(true), []);
   const handleOpenHealthCheck = useCallback(() => setHealthDialogOpen(true), []);
+  const handleOpenTypographyCheck = useCallback(() => setTypographyDialogOpen(true), []);
+
+  const handleTypographyJump = useCallback(
+    (issue: TypographyIssue) => {
+      setTypographyDialogOpen(false);
+      const currentMarkdown = editorRef.current?.getMarkdown() ?? activeTab.content;
+      if (activeTab.mode === 'wysiwyg') {
+        const located = editorRef.current?.scrollToLine?.(issue.line) ?? false;
+        if (!located) {
+          const outline = extractOutline(currentMarkdown);
+          const heading = findNearestHeadingAtOrBefore(outline, issue.line);
+          if (heading) editorRef.current?.scrollToHeading?.(heading.line, heading.text);
+        }
+        setTypographyJumpHint(
+          `已定位到第 ${issue.line} 行所在段落附近；可视化模式无法精确到行，可切换到源码模式查看具体位置。`,
+        );
+        return;
+      }
+      const from = Math.max(0, Math.min(issue.from, currentMarkdown.length));
+      const to =
+        issue.to > issue.from
+          ? Math.min(issue.to, currentMarkdown.length)
+          : Math.min(from + 1, currentMarkdown.length);
+      editorRef.current?.selectRange?.(from, to);
+      editorRef.current?.focus?.();
+      setTypographyJumpHint(null);
+    },
+    [activeTab.content, activeTab.mode],
+  );
 
   const handleHealthJump = useCallback(
     async (issue: DocumentHealthIssue) => {
@@ -1754,6 +1799,20 @@ export default function App() {
       }
     },
     [activeTab.id, activeTab.mode, updateTabContent],
+  );
+
+  const handleTypographyApply = useCallback(
+    (plan: TypographyFixPlan): boolean => {
+      if (plan.edits.length === 0) return false;
+      const applied =
+        editorRef.current?.applyMarkdownEdits?.(plan.edits, plan.fixedText) ?? false;
+      if (!applied) return false;
+      handleEditorChange(plan.fixedText);
+      setTypographyDialogOpen(false);
+      setTypographyJumpHint(`已应用 ${plan.affectedIssues} 项排版修正，可按 Ctrl+Z 撤销。`);
+      return true;
+    },
+    [handleEditorChange],
   );
 
   const handleEditorReady = useCallback(() => {
@@ -2226,6 +2285,7 @@ export default function App() {
       'view.toggleOutline': toggleOutline,
       'view.toggleFocus': () => setFocusMode((v) => !v),
       'view.healthCheck': handleOpenHealthCheck,
+      'view.typographyCheck': handleOpenTypographyCheck,
       'app.settings': () => setSettingsOpen(true),
       'file.history': handleOpenHistory,
     }),
@@ -2239,6 +2299,7 @@ export default function App() {
       handleNew,
       handleOpen,
       handleOpenHealthCheck,
+      handleOpenTypographyCheck,
       handleOpenHistory,
       handleSave,
       handleSaveAs,
@@ -2347,6 +2408,7 @@ export default function App() {
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenHistory={handleOpenHistory}
             onOpenHealthCheck={handleOpenHealthCheck}
+            onOpenTypographyCheck={handleOpenTypographyCheck}
           />
 
           <Toolbar
@@ -2449,6 +2511,12 @@ export default function App() {
       {healthJumpHint && (
         <div className="notice" role="status">
           {healthJumpHint}
+        </div>
+      )}
+
+      {typographyJumpHint && (
+        <div className="notice" role="status">
+          {typographyJumpHint}
         </div>
       )}
 
@@ -2666,6 +2734,22 @@ export default function App() {
           })}
           onClose={() => setHealthDialogOpen(false)}
           onJump={(issue) => void handleHealthJump(issue)}
+        />
+      )}
+
+      {typographyDialogOpen && (
+        <TypographyCheckDialog
+          open
+          markdown={editorRef.current?.getMarkdown() ?? activeTab.content}
+          typographyEnabled={typographyEnabled}
+          rules={typographyRules}
+          checkCodeBlocks={typographyCheckCodeBlocks}
+          onToggleEnabled={setTypographyEnabled}
+          onToggleRule={setTypographyRule}
+          onToggleCheckCodeBlocks={setTypographyCheckCodeBlocks}
+          onClose={() => setTypographyDialogOpen(false)}
+          onJump={handleTypographyJump}
+          onApply={handleTypographyApply}
         />
       )}
 

@@ -2,6 +2,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { APP_VERSION } from '../../configs/appInfo';
 import { sanitizeKeybindings } from '../../core/commands/commandRegistry';
+import {
+  DEFAULT_TYPOGRAPHY_RULES,
+  TYPOGRAPHY_RULE_ORDER,
+  type TypographyRuleId,
+} from '../../core/markdown/typography';
 import { validateThemePackObject } from '../../features/theme/themePack';
 import {
   AUTO_SAVE_DELAY_RANGE,
@@ -135,11 +140,34 @@ function validatePortableField(key: PortableSettingKey, value: unknown, warnings
     case 'showSidebar':
     case 'showOutline':
     case 'showRevisionInStatusBar':
+    case 'typographyEnabled':
+    case 'typographyCheckCodeBlocks':
     case 'autoSave':
       if (typeof value !== 'boolean') {
         throw new SettingsImportError(`字段 ${key} 必须是布尔值`);
       }
       return value;
+    case 'typographyRules': {
+      if (!isPlainRecord(value)) {
+        throw new SettingsImportError('字段 typographyRules 必须是规则开关映射对象');
+      }
+      const rules: Record<TypographyRuleId, boolean> = { ...DEFAULT_TYPOGRAPHY_RULES };
+      const unknownRules: string[] = [];
+      for (const [ruleId, enabled] of Object.entries(value)) {
+        if (!TYPOGRAPHY_RULE_ORDER.includes(ruleId as TypographyRuleId)) {
+          unknownRules.push(ruleId);
+          continue;
+        }
+        if (typeof enabled !== 'boolean') {
+          throw new SettingsImportError(`字段 typographyRules.${ruleId} 必须是布尔值`);
+        }
+        rules[ruleId as TypographyRuleId] = enabled;
+      }
+      if (unknownRules.length > 0) {
+        warnings.push(`已忽略未知排版规则：${unknownRules.join('、')}`);
+      }
+      return rules;
+    }
     case 'sidebarWidth':
       return Math.round(validateNumberField(key, value, 180, 420, 'px'));
     case 'outlineWidth':

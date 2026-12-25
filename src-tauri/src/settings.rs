@@ -35,6 +35,12 @@ pub struct AppSettings {
     pub show_outline: bool,
     #[serde(default)]
     pub show_revision_in_status_bar: bool,
+    #[serde(default = "default_typography_enabled")]
+    pub typography_enabled: bool,
+    #[serde(default = "default_typography_rules")]
+    pub typography_rules: HashMap<String, bool>,
+    #[serde(default = "default_typography_check_code_blocks")]
+    pub typography_check_code_blocks: bool,
     pub sidebar_width: u32,
     pub outline_width: u32,
     #[serde(default)]
@@ -110,6 +116,24 @@ fn default_history_max_days() -> u32 {
     30
 }
 
+fn default_typography_enabled() -> bool {
+    true
+}
+
+fn default_typography_check_code_blocks() -> bool {
+    false
+}
+
+fn default_typography_rules() -> HashMap<String, bool> {
+    let mut rules = HashMap::new();
+    rules.insert("cjk-latin-spacing".to_string(), true);
+    rules.insert("halfwidth-punctuation".to_string(), true);
+    rules.insert("repeated-punctuation".to_string(), true);
+    rules.insert("unpaired-quotes".to_string(), true);
+    rules.insert("spacing-whitespace".to_string(), false);
+    rules
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
@@ -118,6 +142,9 @@ impl Default for AppSettings {
             show_sidebar: true,
             show_outline: true,
             show_revision_in_status_bar: false,
+            typography_enabled: default_typography_enabled(),
+            typography_rules: default_typography_rules(),
+            typography_check_code_blocks: default_typography_check_code_blocks(),
             sidebar_width: 240,
             outline_width: 220,
             editor_max_width: 0,
@@ -253,6 +280,16 @@ mod tests {
         assert!(settings.active_file_path.is_none());
         assert_eq!(settings.last_workspace, "D:/notes");
         assert!(!settings.show_revision_in_status_bar);
+        assert!(settings.typography_enabled);
+        assert!(!settings.typography_check_code_blocks);
+        assert_eq!(
+            settings.typography_rules.get("cjk-latin-spacing").copied(),
+            Some(true)
+        );
+        assert_eq!(
+            settings.typography_rules.get("spacing-whitespace").copied(),
+            Some(false)
+        );
         assert_eq!(settings.sidebar_root, "");
         assert_eq!(settings.editor_max_width, 0);
         assert_eq!(settings.editor_line_height, 1.8);

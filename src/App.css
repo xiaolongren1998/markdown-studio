@@ -3573,3 +3573,124 @@ button.health-issue:hover {
   padding: 36px 12px;
 }
 
+.typography-dialog-card .health-scope-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.typography-rules-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  padding: 10px 12px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+}
+
+.typography-rule-toggle {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.typography-rule-toggle > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.typography-rule-toggle small {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.typography-rule-toggle input {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.typography-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.typography-issue {
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.typography-issue.selected {
+  border-color: var(--accent-color);
+}
+
+.typography-issue-check {
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin: 11px 0 0 10px;
+}
+
+.typography-issue-main {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.typography-issue-main:hover {
+  background: var(--bg-hover);
+}
+
+.typography-snippet {
+  flex: 1 1 100%;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-family: var(--code-font-family);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.typography-fixable {
+  flex: 1 1 100%;
+  color: var(--success-text);
+  font-size: 11px;
+}
+
+.typography-preview-summary {
+  border-bottom: 1px solid var(--border-color);
+}
+
+.typography-preview-diff {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.typography-preview-actions {
+  border-top: none;
+}
+

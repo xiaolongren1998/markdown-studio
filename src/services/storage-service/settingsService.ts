@@ -13,6 +13,11 @@ import {
 } from '../../types/settings';
 import { sanitizeKeybindings } from '../../core/commands/commandRegistry';
 import {
+  DEFAULT_TYPOGRAPHY_RULES,
+  TYPOGRAPHY_RULE_ORDER,
+  type TypographyRuleId,
+} from '../../core/markdown/typography';
+import {
   normalizeActiveThemeId,
   sanitizeThemePacks,
 } from '../../features/theme/themePack';
@@ -75,6 +80,20 @@ export function mergeSettingsWithDefaults(loaded: Partial<AppSettings> | null | 
   const bodyFontFamily = sanitizeFontFamily(merged.bodyFontFamily, DEFAULT_BODY_FONT_FAMILY);
   const codeFontFamily = sanitizeFontFamily(merged.codeFontFamily, DEFAULT_CODE_FONT_FAMILY);
   const customThemes = sanitizeThemePacks(source.customThemes);
+  const rawTypographyRules =
+    source.typographyRules && typeof source.typographyRules === 'object'
+      ? (source.typographyRules as Partial<Record<TypographyRuleId, unknown>>)
+      : {};
+  const typographyRules = TYPOGRAPHY_RULE_ORDER.reduce(
+    (acc, ruleId) => {
+      acc[ruleId] =
+        typeof rawTypographyRules[ruleId] === 'boolean'
+          ? (rawTypographyRules[ruleId] as boolean)
+          : DEFAULT_TYPOGRAPHY_RULES[ruleId];
+      return acc;
+    },
+    {} as Record<TypographyRuleId, boolean>,
+  );
   return {
     ...merged,
     defaultMode: merged.defaultMode === 'source' ? 'source' : 'wysiwyg',
@@ -106,6 +125,15 @@ export function mergeSettingsWithDefaults(loaded: Partial<AppSettings> | null | 
       typeof merged.showRevisionInStatusBar === 'boolean'
         ? merged.showRevisionInStatusBar
         : DEFAULT_SETTINGS.showRevisionInStatusBar,
+    typographyEnabled:
+      typeof merged.typographyEnabled === 'boolean'
+        ? merged.typographyEnabled
+        : DEFAULT_SETTINGS.typographyEnabled,
+    typographyRules,
+    typographyCheckCodeBlocks:
+      typeof merged.typographyCheckCodeBlocks === 'boolean'
+        ? merged.typographyCheckCodeBlocks
+        : DEFAULT_SETTINGS.typographyCheckCodeBlocks,
     historyMaxSnapshots: Math.round(
       clampNumber(
         merged.historyMaxSnapshots,

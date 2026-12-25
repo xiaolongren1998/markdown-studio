@@ -1,3 +1,5 @@
+import { DEFAULT_TYPOGRAPHY_RULES, type TypographyRuleId } from '../core/markdown/typography';
+
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 export interface ThemePackVariables {
@@ -43,6 +45,9 @@ export interface AppSettings {
   showSidebar: boolean;
   showOutline: boolean;
   showRevisionInStatusBar: boolean;
+  typographyEnabled: boolean;
+  typographyRules: Record<TypographyRuleId, boolean>;
+  typographyCheckCodeBlocks: boolean;
   sidebarWidth: number;
   outlineWidth: number;
   editorMaxWidth: number;
@@ -73,6 +78,9 @@ export const DEFAULT_SETTINGS: AppSettings = {  theme: 'system',
   showSidebar: true,
   showOutline: true,
   showRevisionInStatusBar: false,
+  typographyEnabled: true,
+  typographyRules: { ...DEFAULT_TYPOGRAPHY_RULES },
+  typographyCheckCodeBlocks: false,
   sidebarWidth: 240,
   outlineWidth: 220,
   editorMaxWidth: 0,

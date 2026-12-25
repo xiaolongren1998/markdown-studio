@@ -19,6 +19,11 @@ import {
 } from '../../core/commands/commandRegistry';
 import { useSettingsStore } from '../../stores/settingsStore';
 import {
+  TYPOGRAPHY_RULE_DESCRIPTIONS,
+  TYPOGRAPHY_RULE_LABELS,
+  TYPOGRAPHY_RULE_ORDER,
+} from '../../core/markdown/typography';
+import {
   AUTO_SAVE_DELAY_RANGE,
   EDITOR_FONT_SIZE_RANGE,
   EDITOR_LINE_HEIGHT_RANGE,
@@ -105,6 +110,9 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     theme,
     defaultMode,
     showRevisionInStatusBar,
+    typographyEnabled,
+    typographyRules,
+    typographyCheckCodeBlocks,
     defaultFontSize,
     editorLineHeight,
     typographyPreset,
@@ -120,6 +128,9 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     setTheme,
     setDefaultMode,
     setShowRevisionInStatusBar,
+    setTypographyEnabled,
+    setTypographyRule,
+    setTypographyCheckCodeBlocks,
     setDefaultFontSize,
     setEditorLineHeight,
     setParagraphSpacing,
@@ -712,6 +723,42 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
                     type="checkbox"
                     checked={showRevisionInStatusBar}
                     onChange={(e) => setShowRevisionInStatusBar(e.target.checked)}
+                  />
+                </label>
+                <h4 className="settings-section-title">中文排版体检</h4>
+                <label className="settings-row">
+                  <span className="settings-row-label">
+                    <span>启用排版体检</span>
+                    <small>总开关：关闭后“排版体检”面板不再扫描文档，也不输出告警</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={typographyEnabled}
+                    onChange={(e) => setTypographyEnabled(e.target.checked)}
+                  />
+                </label>
+                {TYPOGRAPHY_RULE_ORDER.map((ruleId) => (
+                  <label key={ruleId} className="settings-row">
+                    <span className="settings-row-label">
+                      <span>{TYPOGRAPHY_RULE_LABELS[ruleId]}</span>
+                      <small>{TYPOGRAPHY_RULE_DESCRIPTIONS[ruleId]}</small>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={typographyRules[ruleId]}
+                      onChange={(e) => setTypographyRule(ruleId, e.target.checked)}
+                    />
+                  </label>
+                ))}
+                <label className="settings-row">
+                  <span className="settings-row-label">
+                    <span>检查代码块与行内代码</span>
+                    <small>默认关闭，避免对代码中的中英文混排误报</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={typographyCheckCodeBlocks}
+                    onChange={(e) => setTypographyCheckCodeBlocks(e.target.checked)}
                   />
                 </label>
               </>

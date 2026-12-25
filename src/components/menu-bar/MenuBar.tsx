@@ -39,6 +39,7 @@ interface MenuBarProps {
   onOpenSettings: () => void;
   onOpenHistory: () => void;
   onOpenHealthCheck: () => void;
+  onOpenTypographyCheck: () => void;
 }
 
 type MenuKey = 'file' | 'edit' | 'view' | 'help' | null;
@@ -79,6 +80,7 @@ export function MenuBar({
   onOpenSettings,
   onOpenHistory,
   onOpenHealthCheck,
+  onOpenTypographyCheck,
 }: MenuBarProps) {
   const [openMenu, setOpenMenu] = useState<MenuKey>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -279,6 +281,10 @@ export function MenuBar({
             <button type="button" onClick={() => runAndClose(onOpenHealthCheck)}>
               <span>文档健康检查...</span>
               <kbd>{shortcut('view.healthCheck')}</kbd>
+            </button>
+            <button type="button" onClick={() => runAndClose(onOpenTypographyCheck)}>
+              <span>中文排版体检...</span>
+              <kbd>{shortcut('view.typographyCheck')}</kbd>
             </button>
             <div className="menu-divider" />
             <button type="button" onClick={() => runAndClose(() => onSetEditorMaxWidth(0))}>
