@@ -166,6 +166,22 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
         focus: () => {
           viewRef.current?.focus();
         },
+        getNavigationState: () => {
+          const view = viewRef.current;
+          if (!view) return null;
+          const positions = outlineItemsRef.current.map((heading) =>
+            view.lineBlockAt(view.state.doc.line(heading.line).from).top,
+          );
+          const maxScrollTop = Math.max(0, view.scrollDOM.scrollHeight - view.scrollDOM.clientHeight);
+          const anchor = getHeadingScrollAnchor(view.scrollDOM.scrollTop, positions, maxScrollTop);
+          const head = view.state.selection.main.head;
+          return {
+            scrollProgress: getScrollProgress(view.scrollDOM),
+            headingAnchor: anchor,
+            cursorLine: view.state.doc.lineAt(head).number,
+            offset: head,
+          };
+        },
         scrollToProgress: (progress: number) => {
           const view = viewRef.current;
           if (!view) return;

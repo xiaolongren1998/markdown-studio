@@ -42,6 +42,10 @@ interface MenuBarProps {
   onOpenHealthCheck: () => void;
   onOpenTypographyCheck: () => void;
   onOpenCommandPalette: () => void;
+  canNavigateBack: boolean;
+  canNavigateForward: boolean;
+  onNavigateBack: () => void;
+  onNavigateForward: () => void;
 }
 
 type MenuKey = 'file' | 'edit' | 'view' | 'help' | null;
@@ -85,6 +89,10 @@ export function MenuBar({
   onOpenHealthCheck,
   onOpenTypographyCheck,
   onOpenCommandPalette,
+  canNavigateBack,
+  canNavigateForward,
+  onNavigateBack,
+  onNavigateForward,
 }: MenuBarProps) {
   const [openMenu, setOpenMenu] = useState<MenuKey>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -247,6 +255,23 @@ export function MenuBar({
             <button type="button" onClick={() => runAndClose(onOpenCommandPalette)}>
               <span>命令面板...</span>
               <kbd>{shortcut('app.commandPalette')}</kbd>
+            </button>
+            <div className="menu-divider" />
+            <button
+              type="button"
+              disabled={!canNavigateBack}
+              onClick={() => runAndClose(onNavigateBack)}
+            >
+              <span>后退</span>
+              <kbd>{shortcut('nav.back')}</kbd>
+            </button>
+            <button
+              type="button"
+              disabled={!canNavigateForward}
+              onClick={() => runAndClose(onNavigateForward)}
+            >
+              <span>前进</span>
+              <kbd>{shortcut('nav.forward')}</kbd>
             </button>
             <div className="menu-divider" />
             <button

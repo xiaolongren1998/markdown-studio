@@ -99,6 +99,15 @@ body,
   background: var(--bg-hover);
 }
 
+.menu-dropdown button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.menu-dropdown button:disabled:hover {
+  background: transparent;
+}
+
 .menu-dropdown kbd {
   font-family: inherit;
   font-size: 11px;
@@ -249,6 +258,15 @@ body,
 
 .icon-btn:hover {
   background: var(--bg-hover);
+}
+
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.icon-btn:disabled:hover {
+  background: transparent;
 }
 
 .icon-btn.active {

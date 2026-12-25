@@ -26,6 +26,10 @@ describe('commandRegistry', () => {
     expect(resolveCommandForShortcut('Ctrl+Shift+K', {})?.id).toBe('view.typographyCheck');
     expect(resolveCommandForShortcut('Ctrl+,', {})?.id).toBe('app.settings');
     expect(resolveCommandForShortcut('Ctrl+Shift+P', {})?.id).toBe('app.commandPalette');
+    expect(resolveCommandForShortcut('Alt+Left', {})?.id).toBe('nav.back');
+    expect(resolveCommandForShortcut('Alt+ArrowLeft', {})?.id).toBe('nav.back');
+    expect(resolveCommandForShortcut('Alt+Right', {})?.id).toBe('nav.forward');
+    expect(resolveCommandForShortcut('Alt+ArrowRight', {})?.id).toBe('nav.forward');
     expect(resolveCommandForShortcut('Ctrl+K', {})).toBeNull();
   });
 

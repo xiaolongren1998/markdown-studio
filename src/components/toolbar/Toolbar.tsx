@@ -17,6 +17,8 @@ import {
   Moon,
   Monitor,
   Settings,
+  ArrowLeft,
+  ArrowRight,
 } from 'lucide-react';
 import type { EditorMode } from '../../core/document/types';
 import { getShortcutLabel } from '../../core/commands/commandRegistry';
@@ -45,6 +47,10 @@ interface ToolbarProps {
   onToggleTypewriterMode: () => void;
   onCycleTheme: () => void;
   onOpenSettings: () => void;
+  canNavigateBack: boolean;
+  canNavigateForward: boolean;
+  onNavigateBack: () => void;
+  onNavigateForward: () => void;
 }
 
 export function Toolbar({
@@ -70,6 +76,10 @@ export function Toolbar({
   onToggleTypewriterMode,
   onCycleTheme,
   onOpenSettings,
+  canNavigateBack,
+  canNavigateForward,
+  onNavigateBack,
+  onNavigateForward,
 }: ToolbarProps) {
   const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
   const themeLabel = theme === 'light' ? '浅色' : theme === 'dark' ? '深色' : '跟随系统';
@@ -88,6 +98,27 @@ export function Toolbar({
           title={`切换左侧文件栏${shortcut('view.toggleSidebar')}`}
         >
           <PanelLeft size={15} />
+        </button>
+        <div className="toolbar-sep" />
+        <button
+          type="button"
+          className="icon-btn"
+          disabled={!canNavigateBack}
+          onClick={onNavigateBack}
+          title={`导航后退${shortcut('nav.back')}`}
+          aria-label="导航后退"
+        >
+          <ArrowLeft size={15} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          disabled={!canNavigateForward}
+          onClick={onNavigateForward}
+          title={`导航前进${shortcut('nav.forward')}`}
+          aria-label="导航前进"
+        >
+          <ArrowRight size={15} />
         </button>
         <div className="toolbar-sep" />
         <button type="button" className="icon-btn" onClick={onNew} title={`新建文档${shortcut('file.new')}`}>

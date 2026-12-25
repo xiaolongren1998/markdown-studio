@@ -24,6 +24,19 @@ import { QuickOpen } from './components/quick-pick/QuickOpen';
 import { CommandPalette } from './components/quick-pick/CommandPalette';
 import type { QuickOpenEntry } from './features/quickOpen/quickOpen';
 import { buildCommandPaletteCommands } from './features/commandPalette/commandPalette';
+import {
+  canGoBack,
+  canGoForward,
+  createNavigationHistory,
+  goBack,
+  goForward,
+  pushNavigationEntry,
+  replaceCurrentNavigationEntry,
+  restoreNavigationEntry,
+  syncNavigationHistoryWithTabs,
+  type NavigationEntry,
+  type NavigationHistoryState,
+} from './features/navigation/navigationHistory';
 import { SidebarPanel, type SidebarPanelHandle } from './components/sidebar/SidebarPanel';
 import { OutlinePanel } from './components/outline/OutlinePanel';
 import { StatusBar } from './components/status-bar/StatusBar';
@@ -172,6 +185,8 @@ const COMMAND_PALETTE_EDITOR_FOCUS_COMMANDS = new Set([
   'view.toggleOutline',
   'view.toggleFocus',
   'view.typewriterMode',
+  'nav.back',
+  'nav.forward',
 ]);
 
 export default function App() {
@@ -318,6 +333,22 @@ export default function App() {
     line: number;
     readyRevision: number;
   } | null>(null);
+  const [pendingNavigationRestore, setPendingNavigationRestore] = useState<{
+    tabId: string;
+    entry: NavigationEntry;
+    readyRevision: number;
+  } | null>(null);
+  const navigationHistoryRef = useRef<NavigationHistoryState>(createNavigationHistory());
+  const [navigationHistory, setNavigationHistory] = useState<NavigationHistoryState>(
+    navigationHistoryRef.current,
+  );
+  const findNavigationSessionRef = useRef(false);
+  const findNavigationTargetRecordedRef = useRef(false);
+
+  const commitNavigationHistory = useCallback((next: NavigationHistoryState) => {
+    navigationHistoryRef.current = next;
+    setNavigationHistory(next);
+  }, []);
 
   const previousFindTabIdRef = useRef(activeTab.id);
   const sidebarPanelRef = useRef<SidebarPanelHandle | null>(null);
@@ -743,6 +774,97 @@ export default function App() {
     [deferredMarkdown, showOutline, focusMode],
   );
   const outlineItems = markdownAnalysis?.outline ?? [];
+
+  const buildNavigationEntryForActiveTab = useCallback((): NavigationEntry | null => {
+    const base = { tabId: activeTab.id, filePath: activeTab.filePath, timestamp: Date.now() };
+    const editor = editorRef.current;
+    const nav = editor?.getNavigationState?.() ?? null;
+    const markdown = editor?.getMarkdown?.() ?? liveMarkdown;
+    const outline = outlineItems.length > 0 ? outlineItems : extractOutline(markdown);
+    if (activeTab.mode === 'wysiwyg') {
+      const heading = nav?.headingAnchor ? outline[nav.headingAnchor.index] : undefined;
+      if (heading) {
+        return {
+          ...base,
+          kind: 'heading',
+          headingText: heading.text,
+          line: heading.line,
+          scrollProgress: nav?.scrollProgress,
+        };
+      }
+      return { ...base, kind: 'scroll', scrollProgress: nav?.scrollProgress ?? 0 };
+    }
+    if (nav && nav.cursorLine != null && nav.offset != null) {
+      return {
+        ...base,
+        kind: 'selection',
+        line: nav.cursorLine,
+        offset: nav.offset,
+        scrollProgress: nav.scrollProgress,
+      };
+    }
+    return { ...base, kind: 'scroll', scrollProgress: nav?.scrollProgress ?? 0 };
+  }, [activeTab, liveMarkdown, outlineItems]);
+
+  const recordNavigationEntry = useCallback(
+    (entry: NavigationEntry) => {
+      commitNavigationHistory(pushNavigationEntry(navigationHistoryRef.current, entry));
+    },
+    [commitNavigationHistory],
+  );
+
+  const pushNavigationSource = useCallback(
+    (entry: NavigationEntry) => {
+      const state = navigationHistoryRef.current;
+      const top = state.index >= 0 ? state.entries[state.index] : undefined;
+      // The current heading entry already covers this position when the source
+      // cursor sits on that heading's line; skipping avoids duplicate entries.
+      if (
+        top &&
+        top.tabId === entry.tabId &&
+        top.kind === 'heading' &&
+        entry.kind !== 'heading' &&
+        top.line != null &&
+        entry.line != null &&
+        Math.abs(top.line - entry.line) <= 2
+      ) {
+        return;
+      }
+      commitNavigationHistory(pushNavigationEntry(state, entry));
+    },
+    [commitNavigationHistory],
+  );
+
+  const resetFindNavigationSession = useCallback(() => {
+    findNavigationSessionRef.current = false;
+    findNavigationTargetRecordedRef.current = false;
+  }, []);
+
+  const buildTabDestinationEntry = useCallback(
+    (tab: { id: string; filePath: string | null }): NavigationEntry => {
+      const entries = navigationHistoryRef.current.entries;
+      for (let index = entries.length - 1; index >= 0; index -= 1) {
+        const candidate = entries[index];
+        if (candidate && candidate.tabId === tab.id) {
+          return { ...candidate, filePath: tab.filePath, timestamp: Date.now() };
+        }
+      }
+      return {
+        tabId: tab.id,
+        filePath: tab.filePath,
+        kind: 'scroll',
+        scrollProgress: 0,
+        timestamp: Date.now(),
+      };
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const current = navigationHistoryRef.current;
+    const next = syncNavigationHistoryWithTabs(current, tabs);
+    if (next !== current) commitNavigationHistory(next);
+  }, [commitNavigationHistory, tabs]);
   const docStats = markdownAnalysis?.stats ?? null;
   const findResultsAreCurrent = areFindResultsCurrent(
     activeTab.mode,
@@ -840,6 +962,7 @@ export default function App() {
       return;
     }
 
+    let targetOffset: number | undefined;
     if (activeTab.mode === 'wysiwyg') {
       const visibleMatches = editor.findTextMatches?.(pending.query, false, wholeWord) ?? [];
       // The Crepe instance becomes searchable only after its ready callback.
@@ -860,12 +983,23 @@ export default function App() {
         setPendingWorkspaceNavigation(null);
         return;
       }
+      targetOffset = match.from;
       editor.selectRange?.(match.from, match.to);
     }
 
     setActiveMatchIdx(matchIndex);
     setPendingWorkspaceNavigation(null);
+    recordNavigationEntry({
+      tabId: activeTab.id,
+      filePath: activeTab.filePath,
+      kind: 'line',
+      line: pending.lineNumber,
+      offset: targetOffset,
+      scrollProgress: editor.getNavigationState?.()?.scrollProgress,
+      timestamp: Date.now(),
+    });
   }, [
+    activeTab.filePath,
     activeTab.id,
     activeTab.mode,
     caseSensitive,
@@ -876,6 +1010,7 @@ export default function App() {
     findResultCount,
     liveMarkdown,
     pendingWorkspaceNavigation,
+    recordNavigationEntry,
   ]);
 
   // A relative link may point at another document with a heading anchor.
@@ -888,9 +1023,18 @@ export default function App() {
     const item = findOutlineItemByAnchor(outlineItems, pending.anchor);
     if (item && editorRef.current) {
       editorRef.current.scrollToHeading?.(item.line, item.text);
+      recordNavigationEntry({
+        tabId: activeTab.id,
+        filePath: activeTab.filePath,
+        kind: 'heading',
+        headingText: item.text,
+        line: item.line,
+        scrollProgress: editorRef.current.getNavigationState?.()?.scrollProgress,
+        timestamp: Date.now(),
+      });
     }
     setPendingLinkAnchor(null);
-  }, [activeTab.id, editorReadyRevision, outlineItems, pendingLinkAnchor]);
+  }, [activeTab.filePath, activeTab.id, editorReadyRevision, outlineItems, pendingLinkAnchor, recordNavigationEntry]);
 
   useEffect(() => {
     const pending = pendingHealthNavigation;
@@ -947,6 +1091,34 @@ export default function App() {
     [addRecentFile, openOrActivateFile, setLastError, setSidebarRootFromDocument],
   );
 
+  const openFileWithNavigation = useCallback(
+    async (
+      targetPath: string,
+      options: { updateSidebarRoot?: boolean } = {},
+    ): Promise<boolean> => {
+      resetFindNavigationSession();
+      const sourceEntry = buildNavigationEntryForActiveTab();
+      const previousTabId = useDocumentStore.getState().activeTabId;
+      const opened = await openFileByPath(targetPath, options);
+      if (!opened) return false;
+      const state = useDocumentStore.getState();
+      if (state.activeTabId !== previousTabId) {
+        if (sourceEntry) pushNavigationSource(sourceEntry);
+        const targetTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+        if (targetTab) recordNavigationEntry(buildTabDestinationEntry(targetTab));
+      }
+      return true;
+    },
+    [
+      buildNavigationEntryForActiveTab,
+      buildTabDestinationEntry,
+      openFileByPath,
+      pushNavigationSource,
+      recordNavigationEntry,
+      resetFindNavigationSession,
+    ],
+  );
+
   const handleOpenLink = useCallback(
     async (href: string) => {
       const resolved = resolveDocumentLink(href, activeTab.filePath);
@@ -980,13 +1152,35 @@ export default function App() {
       }
 
       const previousTabId = activeTab.id;
+      resetFindNavigationSession();
+      const sourceEntry = buildNavigationEntryForActiveTab();
       const opened = await openFileByPath(targetPath, { updateSidebarRoot: false });
-      if (!opened || !resolved.anchor) return;
-      const targetTabId = useDocumentStore.getState().activeTabId;
+      if (!opened) return;
+      if (sourceEntry) pushNavigationSource(sourceEntry);
+      const targetState = useDocumentStore.getState();
+      const targetTabId = targetState.activeTabId;
+      const targetTab = targetState.tabs.find((tab) => tab.id === targetTabId);
+      if (!resolved.anchor) {
+        if (targetTabId !== previousTabId && targetTab) {
+          recordNavigationEntry(buildTabDestinationEntry(targetTab));
+        }
+        return;
+      }
       if (targetTabId === previousTabId) {
         // Same tab: the editor is already mounted, so no ready signal is coming.
         const item = findOutlineItemByAnchor(outlineItems, resolved.anchor);
-        if (item) editorRef.current?.scrollToHeading?.(item.line, item.text);
+        if (item) {
+          editorRef.current?.scrollToHeading?.(item.line, item.text);
+        }
+        recordNavigationEntry({
+          tabId: activeTab.id,
+          filePath: activeTab.filePath,
+          kind: 'heading',
+          headingText: item?.text,
+          line: item?.line,
+          scrollProgress: editorRef.current?.getNavigationState?.()?.scrollProgress,
+          timestamp: Date.now(),
+        });
         return;
       }
       setPendingLinkAnchor({
@@ -995,7 +1189,19 @@ export default function App() {
         readyRevision: editorReadyRevision,
       });
     },
-    [activeTab.filePath, activeTab.id, editorReadyRevision, openFileByPath, outlineItems, setLastError],
+    [
+      activeTab.filePath,
+      activeTab.id,
+      buildNavigationEntryForActiveTab,
+      buildTabDestinationEntry,
+      editorReadyRevision,
+      openFileByPath,
+      outlineItems,
+      pushNavigationSource,
+      recordNavigationEntry,
+      resetFindNavigationSession,
+      setLastError,
+    ],
   );
 
   // Restore the previous file-backed tab session only after crash recovery has
@@ -1110,12 +1316,15 @@ export default function App() {
 
   const handleSelectWorkspaceSearchResult = useCallback(
     async (result: WorkspaceContentMatch, query: string) => {
+      resetFindNavigationSession();
+      const sourceEntry = buildNavigationEntryForActiveTab();
       const previousState = useDocumentStore.getState();
       const previousTabId = previousState.activeTabId;
       const previousTab = previousState.tabs.find((tab) => tab.id === previousTabId);
       const previousEditorVersion = previousTab?.editorVersion;
       const opened = await openFileByPath(result.filePath, { updateSidebarRoot: false });
       if (!opened) return;
+      if (sourceEntry) pushNavigationSource(sourceEntry);
       const targetState = useDocumentStore.getState();
       const targetTabId = targetState.activeTabId;
       const targetTab = targetState.tabs.find((tab) => tab.id === targetTabId);
@@ -1132,7 +1341,13 @@ export default function App() {
           targetTabId !== previousTabId || targetTab?.editorVersion !== previousEditorVersion,
       });
     },
-    [editorReadyRevision, openFileByPath],
+    [
+      buildNavigationEntryForActiveTab,
+      editorReadyRevision,
+      openFileByPath,
+      pushNavigationSource,
+      resetFindNavigationSession,
+    ],
   );
 
   const handleNew = useCallback(() => {
@@ -1151,15 +1366,34 @@ export default function App() {
   const handleOpen = useCallback(async () => {
     try {
       setLastError(null);
+      const previousTabId = useDocumentStore.getState().activeTabId;
+      const sourceEntry = buildNavigationEntryForActiveTab();
       const result = await fileService.openMarkdownFile();
       if (!result) return;
+      resetFindNavigationSession();
       setSidebarRootFromDocument(result.filePath);
       openOrActivateFile(result.filePath, result.content, result.mtime);
       addRecentFile(result.filePath);
+      const nextState = useDocumentStore.getState();
+      if (nextState.activeTabId !== previousTabId) {
+        if (sourceEntry) pushNavigationSource(sourceEntry);
+        const targetTab = nextState.tabs.find((tab) => tab.id === nextState.activeTabId);
+        if (targetTab) recordNavigationEntry(buildTabDestinationEntry(targetTab));
+      }
     } catch (error) {
       setLastError(error instanceof Error ? error.message : '打开文件失败');
     }
-  }, [addRecentFile, openOrActivateFile, setLastError, setSidebarRootFromDocument]);
+  }, [
+    addRecentFile,
+    buildNavigationEntryForActiveTab,
+    buildTabDestinationEntry,
+    openOrActivateFile,
+    pushNavigationSource,
+    recordNavigationEntry,
+    resetFindNavigationSession,
+    setLastError,
+    setSidebarRootFromDocument,
+  ]);
 
   const handleOpenWorkspace = useCallback(async () => {
     try {
@@ -1357,10 +1591,24 @@ export default function App() {
   const handleSelectTab = useCallback(
     (targetTabId: string) => {
       if (targetTabId === activeTabId) return;
+      resetFindNavigationSession();
+      const targetTab = tabs.find((tab) => tab.id === targetTabId);
+      const sourceEntry = buildNavigationEntryForActiveTab();
       const currentContent = editorRef.current?.getMarkdown();
+      if (sourceEntry) pushNavigationSource(sourceEntry);
+      if (targetTab) recordNavigationEntry(buildTabDestinationEntry(targetTab));
       switchTab(targetTabId, currentContent);
     },
-    [activeTabId, switchTab],
+    [
+      activeTabId,
+      buildNavigationEntryForActiveTab,
+      buildTabDestinationEntry,
+      pushNavigationSource,
+      recordNavigationEntry,
+      resetFindNavigationSession,
+      switchTab,
+      tabs,
+    ],
   );
 
   const handleCloseTab = useCallback(
@@ -1863,9 +2111,39 @@ export default function App() {
     splitScrollSyncRef.current?.previewScrolled(progress);
   }, []);
 
-  const handleSelectHeading = useCallback((item: OutlineItem) => {
-    editorRef.current?.scrollToHeading?.(item.line, item.text);
-  }, []);
+  const handleSelectHeading = useCallback(
+    (item: OutlineItem) => {
+      resetFindNavigationSession();
+      const currentEntry = buildNavigationEntryForActiveTab();
+      const alreadyAtHeading =
+        currentEntry !== null &&
+        currentEntry.tabId === activeTab.id &&
+        ((currentEntry.kind === 'heading' &&
+          currentEntry.headingText?.trim() === item.text.trim()) ||
+          (currentEntry.line != null && Math.abs(currentEntry.line - item.line) <= 2));
+      if (!alreadyAtHeading && currentEntry) pushNavigationSource(currentEntry);
+      editorRef.current?.scrollToHeading?.(item.line, item.text);
+      if (!alreadyAtHeading) {
+        recordNavigationEntry({
+          tabId: activeTab.id,
+          filePath: activeTab.filePath,
+          kind: 'heading',
+          headingText: item.text,
+          line: item.line,
+          scrollProgress: editorRef.current?.getNavigationState?.()?.scrollProgress,
+          timestamp: Date.now(),
+        });
+      }
+    },
+    [
+      activeTab.filePath,
+      activeTab.id,
+      buildNavigationEntryForActiveTab,
+      pushNavigationSource,
+      recordNavigationEntry,
+      resetFindNavigationSession,
+    ],
+  );
 
   const handleCycleTheme = useCallback(() => {
     const order: ThemeMode[] = ['system', 'light', 'dark'];
@@ -2019,15 +2297,20 @@ export default function App() {
     };
   }, [markActiveDirty, openFileByPath, setLastError]);
 
-  const handleFindQueryChange = useCallback((value: string) => {
-    setFindQuery(value);
-    setActiveMatchIdx(0);
-  }, []);
+  const handleFindQueryChange = useCallback(
+    (value: string) => {
+      resetFindNavigationSession();
+      setFindQuery(value);
+      setActiveMatchIdx(0);
+    },
+    [resetFindNavigationSession],
+  );
 
   const handleCloseFind = useCallback(() => {
+    resetFindNavigationSession();
     setFindOpen(false);
     window.requestAnimationFrame(() => editorRef.current?.focus?.());
-  }, []);
+  }, [resetFindNavigationSession]);
 
   const restoreEditorFocus = useCallback(() => {
     window.requestAnimationFrame(() => editorRef.current?.focus?.());
@@ -2069,9 +2352,94 @@ export default function App() {
     }
   }, [commandPaletteOpen, handleCloseCommandPalette, handleOpenCommandPalette]);
 
+  const restoreNavigationEntryInEditor = useCallback(
+    (entry: NavigationEntry) => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      const markdown = editor.getMarkdown?.() ?? activeTab.content;
+      const outlineSource = outlineItems.length > 0 ? outlineItems : extractOutline(markdown);
+      const restoreEditor = {
+        ...(editor.scrollToHeading
+          ? {
+              scrollToHeading: (line: number, text: string) =>
+                editor.scrollToHeading?.(line, text),
+            }
+          : {}),
+        ...(editor.scrollToLine
+          ? { scrollToLine: (line: number) => editor.scrollToLine?.(line) ?? false }
+          : {}),
+        ...(editor.scrollToProgress
+          ? { scrollToProgress: (progress: number) => editor.scrollToProgress?.(progress) }
+          : {}),
+        ...(editor.selectRange
+          ? { selectRange: (from: number, to: number) => editor.selectRange?.(from, to) }
+          : {}),
+      };
+      restoreNavigationEntry(
+        entry,
+        activeTab.mode,
+        outlineSource.map((item) => ({ line: item.line, text: item.text })),
+        restoreEditor,
+      );
+    },
+    [activeTab.content, activeTab.mode, outlineItems],
+  );
+
+  useEffect(() => {
+    const pending = pendingNavigationRestore;
+    if (!pending) return;
+    if (pending.tabId !== activeTab.id) return;
+    if (editorReadyRevision <= pending.readyRevision) return;
+    restoreNavigationEntryInEditor(pending.entry);
+    setPendingNavigationRestore(null);
+    window.requestAnimationFrame(() => editorRef.current?.focus?.());
+  }, [activeTab.id, editorReadyRevision, pendingNavigationRestore, restoreNavigationEntryInEditor]);
+
+  const navigateHistory = useCallback(
+    (direction: 'back' | 'forward') => {
+      resetFindNavigationSession();
+      const storeState = useDocumentStore.getState();
+      const currentTabs = storeState.tabs;
+      const synced = syncNavigationHistoryWithTabs(navigationHistoryRef.current, currentTabs);
+      const result = direction === 'back' ? goBack(synced) : goForward(synced);
+      if (!result) {
+        if (synced !== navigationHistoryRef.current) commitNavigationHistory(synced);
+        return;
+      }
+      const targetTab = currentTabs.find((tab) => tab.id === result.entry.tabId);
+      if (!targetTab) {
+        commitNavigationHistory(synced);
+        return;
+      }
+      commitNavigationHistory(result.state);
+      if (result.entry.tabId === storeState.activeTabId) {
+        restoreNavigationEntryInEditor(result.entry);
+        window.requestAnimationFrame(() => editorRef.current?.focus?.());
+        return;
+      }
+      switchTab(result.entry.tabId, editorRef.current?.getMarkdown());
+      setPendingNavigationRestore({
+        tabId: result.entry.tabId,
+        entry: result.entry,
+        readyRevision: editorReadyRevision,
+      });
+    },
+    [
+      commitNavigationHistory,
+      editorReadyRevision,
+      resetFindNavigationSession,
+      restoreNavigationEntryInEditor,
+      switchTab,
+    ],
+  );
+
+  const handleNavigateBack = useCallback(() => navigateHistory('back'), [navigateHistory]);
+  const handleNavigateForward = useCallback(() => navigateHistory('forward'), [navigateHistory]);
+
   const handleQuickOpenSelect = useCallback(
     (entry: QuickOpenEntry) => {
       setQuickOpenOpen(false);
+      resetFindNavigationSession();
       const state = useDocumentStore.getState();
       const normalize = (value: string) => value.replace(/\\/g, '/').toLocaleLowerCase();
       const existingTab = state.tabs.find(
@@ -2079,15 +2447,29 @@ export default function App() {
       );
       if (existingTab) {
         // Reuse the open tab (keeping unsaved edits) instead of re-reading disk.
+        if (existingTab.id !== state.activeTabId) {
+          const sourceEntry = buildNavigationEntryForActiveTab();
+          if (sourceEntry) pushNavigationSource(sourceEntry);
+          recordNavigationEntry(buildTabDestinationEntry(existingTab));
+        }
         switchTab(existingTab.id, editorRef.current?.getMarkdown());
         restoreEditorFocus();
         return;
       }
-      void openFileByPath(entry.path, { updateSidebarRoot: false }).then((opened) => {
+      void openFileWithNavigation(entry.path, { updateSidebarRoot: false }).then((opened) => {
         if (opened) restoreEditorFocus();
       });
     },
-    [openFileByPath, restoreEditorFocus, switchTab],
+    [
+      buildNavigationEntryForActiveTab,
+      buildTabDestinationEntry,
+      openFileWithNavigation,
+      pushNavigationSource,
+      recordNavigationEntry,
+      resetFindNavigationSession,
+      restoreEditorFocus,
+      switchTab,
+    ],
   );
 
   const handleToggleCaseSensitive = useCallback(() => {
@@ -2100,6 +2482,19 @@ export default function App() {
     setActiveMatchIdx(0);
   }, []);
 
+  const recordFindNavigationTarget = useCallback(() => {
+    if (!findNavigationSessionRef.current) return;
+    const entry = buildNavigationEntryForActiveTab();
+    if (!entry) return;
+    const state = navigationHistoryRef.current;
+    if (!findNavigationTargetRecordedRef.current) {
+      commitNavigationHistory(pushNavigationEntry(state, entry));
+      findNavigationTargetRecordedRef.current = true;
+      return;
+    }
+    commitNavigationHistory(replaceCurrentNavigationEntry(state, entry));
+  }, [buildNavigationEntryForActiveTab, commitNavigationHistory]);
+
   const jumpToMatch = useCallback(
     (index: number) => {
       const currentMarkdown = editorRef.current?.getMarkdown() ?? liveMarkdown;
@@ -2107,6 +2502,12 @@ export default function App() {
         ? editorRef.current?.findTextMatches?.(findQuery, caseSensitive, wholeWord) ?? []
         : findMatches(currentMarkdown, findQuery, caseSensitive, wholeWord);
       if (currentMatches.length === 0) return;
+      if (!findNavigationSessionRef.current) {
+        findNavigationSessionRef.current = true;
+        findNavigationTargetRecordedRef.current = false;
+        const sourceEntry = buildNavigationEntryForActiveTab();
+        if (sourceEntry) pushNavigationSource(sourceEntry);
+      }
       const wrapped = ((index % currentMatches.length) + currentMatches.length) % currentMatches.length;
       setActiveMatchIdx(wrapped);
       if (activeTab.mode === 'wysiwyg') {
@@ -2115,8 +2516,18 @@ export default function App() {
         const match = currentMatches[wrapped];
         editorRef.current?.selectRange?.(match.from, match.to);
       }
+      window.requestAnimationFrame(() => recordFindNavigationTarget());
     },
-    [activeTab.mode, caseSensitive, wholeWord, findQuery, liveMarkdown],
+    [
+      activeTab.mode,
+      buildNavigationEntryForActiveTab,
+      caseSensitive,
+      findQuery,
+      liveMarkdown,
+      pushNavigationSource,
+      recordFindNavigationTarget,
+      wholeWord,
+    ],
   );
 
   const handleReplaceOne = useCallback(() => {
@@ -2236,10 +2647,10 @@ export default function App() {
       }
       const matchingTab = tabs.find((tab) => tab.filePath?.toLowerCase() === filePath.toLowerCase());
       if (matchingTab && matchingTab.id !== activeTabId) {
-        switchTab(matchingTab.id, editorRef.current?.getMarkdown());
+        handleSelectTab(matchingTab.id);
       }
     },
-    [activeTabId, refreshWorkspaceTree, setSidebarRoot, switchTab, tabs],
+    [activeTabId, handleSelectTab, refreshWorkspaceTree, setSidebarRoot, tabs],
   );
 
   const handleCopyText = useCallback((text: string) => {
@@ -2298,7 +2709,7 @@ export default function App() {
           tabs,
         },
         {
-          onOpenFile: (filePath) => void openFileByPath(filePath),
+          onOpenFile: (filePath) => void openFileWithNavigation(filePath),
           onOpenFileDialog: () => void handleOpen(),
           onCreateFile: (dir) => sidebarPanelRef.current?.startCreateFile(dir),
           onCreateFolder: (dir) => sidebarPanelRef.current?.startCreateFolder(dir),
@@ -2354,7 +2765,7 @@ export default function App() {
     handleSave,
     handleSaveAs,
     handleSwitchMode,
-    openFileByPath,
+    openFileWithNavigation,
     refreshWorkspaceTree,
     sidebarRoot,
     tabs,
@@ -2395,6 +2806,8 @@ export default function App() {
       'app.settings': () => setSettingsOpen(true),
       'app.shortcuts': () => setShortcutsOpen(true),
       'app.commandPalette': handleToggleCommandPalette,
+      'nav.back': handleNavigateBack,
+      'nav.forward': handleNavigateForward,
     }),
     [
       activeMatchIdx,
@@ -2405,6 +2818,8 @@ export default function App() {
       handleEditorUndo,
       handleInsertImage,
       handleLoadSample,
+      handleNavigateBack,
+      handleNavigateForward,
       handleNew,
       handleOpen,
       handleOpenWorkspace,
@@ -2425,6 +2840,9 @@ export default function App() {
   const commandHandlersRef = useRef(commandHandlers);
   commandHandlersRef.current = commandHandlers;
 
+  const canNavigateBack = canGoBack(navigationHistory);
+  const canNavigateForward = canGoForward(navigationHistory);
+
   const commandPaletteCommands = useMemo(
     () =>
       buildCommandPaletteCommands({
@@ -2433,9 +2851,11 @@ export default function App() {
           hasActiveDocument: Boolean(activeTab),
           hasFilePath: Boolean(activeTab.filePath),
           findOpen,
+          canNavigateBack,
+          canNavigateForward,
         },
       }),
-    [activeTab, findOpen, keybindings],
+    [activeTab, canNavigateBack, canNavigateForward, findOpen, keybindings],
   );
 
   const handleExecuteCommandPaletteCommand = useCallback(
@@ -2552,7 +2972,7 @@ export default function App() {
             onOpen={() => void handleOpen()}
             onQuickOpen={handleOpenQuickOpen}
             onOpenWorkspace={() => void handleOpenWorkspace()}
-            onOpenRecentFile={(p) => void openFileByPath(p)}
+            onOpenRecentFile={(p) => void openFileWithNavigation(p)}
             onClearRecentFiles={clearRecentFiles}
             onSave={() => void handleSave()}
             onUndo={handleEditorUndo}
@@ -2577,6 +2997,10 @@ export default function App() {
             onOpenHealthCheck={handleOpenHealthCheck}
             onOpenTypographyCheck={handleOpenTypographyCheck}
             onOpenCommandPalette={handleOpenCommandPalette}
+            canNavigateBack={canNavigateBack}
+            canNavigateForward={canNavigateForward}
+            onNavigateBack={handleNavigateBack}
+            onNavigateForward={handleNavigateForward}
           />
 
           <Toolbar
@@ -2602,6 +3026,10 @@ export default function App() {
             onToggleTypewriterMode={() => setTypewriterMode((v) => !v)}
             onCycleTheme={handleCycleTheme}
             onOpenSettings={() => setSettingsOpen(true)}
+            canNavigateBack={canNavigateBack}
+            canNavigateForward={canNavigateForward}
+            onNavigateBack={handleNavigateBack}
+            onNavigateForward={handleNavigateForward}
           />
         </>
       )}
@@ -2726,7 +3154,7 @@ export default function App() {
               }}
               onOpenWorkspace={() => void handleOpenWorkspace()}
               onRefreshWorkspace={() => refreshWorkspaceTree()}
-              onSelectFile={(p) => void openFileByPath(p, { updateSidebarRoot: false })}
+              onSelectFile={(p) => void openFileWithNavigation(p, { updateSidebarRoot: false })}
               onSelectSearchResult={(result, query) => void handleSelectWorkspaceSearchResult(result, query)}
               onSearchWorkspaceContent={handleSearchWorkspaceContent}
               onCommitCreateFile={handleCommitCreateFile}

@@ -52,9 +52,17 @@ import { tableColumnMenuIcon, tableRowMenuIcon } from './crepeTableIcons';
 import '@milkdown/crepe/theme/common/style.css';
 import '@milkdown/crepe/theme/frame.css';
 
+export interface EditorNavigationState {
+  scrollProgress: number;
+  headingAnchor: HeadingScrollAnchor | null;
+  cursorLine: number | null;
+  offset: number | null;
+}
+
 export interface EditorHandle {
   getMarkdown: () => string;
   focus?: () => void;
+  getNavigationState?: () => EditorNavigationState | null;
   undo?: () => boolean;
   redo?: () => boolean;
   scrollToHeading?: (line: number, text: string) => void;
@@ -93,6 +101,12 @@ interface WysiwygEditorProps {
   onSelectionChange?: (stats: SelectionStats | null) => void;
   onReady?: () => void;
   onScrollProgress?: (progress: number, anchor?: HeadingScrollAnchor | null) => void;
+}
+
+function resolveWysiwygScrollContainer(root: HTMLElement | null): HTMLElement | null {
+  if (!root) return null;
+  return (root.closest('.split-pane-right') ??
+    root.closest('.editor-workspace')) as HTMLElement | null;
 }
 
 function centerActiveCaretInScrollContainer(container: HTMLElement | null): void {
@@ -371,13 +385,13 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
         },
         scrollToProgress: (progress: number) => {
           const root = containerRef.current;
-          const scrollContainer = root?.closest('.split-pane-right') as HTMLElement | null;
+          const scrollContainer = resolveWysiwygScrollContainer(root);
           if (!scrollContainer) return;
           setScrollProgress(scrollContainer, progress);
         },
         scrollToHeadingAnchor: (anchor: HeadingScrollAnchor) => {
           const root = containerRef.current;
-          const scrollContainer = root?.closest('.split-pane-right') as HTMLElement | null;
+          const scrollContainer = resolveWysiwygScrollContainer(root);
           if (!root || !scrollContainer) return false;
           const domHeadings = Array.from(root.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6'));
           if (outlineHeadingCountRef.current !== domHeadings.length) return false;
@@ -394,6 +408,38 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
             suppressScrollEventRef.current = false;
           });
           return true;
+        },
+        getNavigationState: () => {
+          const root = containerRef.current;
+          if (!root) return null;
+          const scrollContainer = resolveWysiwygScrollContainer(root);
+          if (!scrollContainer) return null;
+          const domHeadings = Array.from(root.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6'));
+          const containerRect = scrollContainer.getBoundingClientRect();
+          const positions =
+            outlineHeadingCountRef.current === domHeadings.length
+              ? domHeadings.map(
+                  (heading) =>
+                    heading.getBoundingClientRect().top - containerRect.top + scrollContainer.scrollTop,
+                )
+              : [];
+          const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+          const anchor = getHeadingScrollAnchor(scrollContainer.scrollTop, positions, maxScrollTop);
+          let offset: number | null = null;
+          const crepe = crepeRef.current;
+          if (crepe) {
+            try {
+              offset = crepe.editor.action((ctx) => ctx.get(editorViewCtx)).state.selection.from;
+            } catch {
+              offset = null;
+            }
+          }
+          return {
+            scrollProgress: getScrollProgress(scrollContainer),
+            headingAnchor: anchor,
+            cursorLine: null,
+            offset,
+          };
         },
         focus: () => {
           const crepe = crepeRef.current;
@@ -1114,10 +1160,10 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     }, [readOnly, readOnly ? undefined : docVersion]);
 
     useEffect(() => {
-      if (!readOnly) return;
       const root = containerRef.current;
-      const scrollContainer = root?.closest('.split-pane-right') as HTMLElement | null;
-      if (!root || !scrollContainer) return;
+      if (!root) return;
+      const scrollContainer = resolveWysiwygScrollContainer(root);
+      if (!scrollContainer) return;
 
       const handleScroll = () => {
         if (suppressScrollEventRef.current) return;

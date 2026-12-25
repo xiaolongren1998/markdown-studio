@@ -92,6 +92,10 @@ const KEY_ALIASES: Record<string, string> = {
   down: 'ArrowDown',
   left: 'ArrowLeft',
   right: 'ArrowRight',
+  arrowup: 'ArrowUp',
+  arrowdown: 'ArrowDown',
+  arrowleft: 'ArrowLeft',
+  arrowright: 'ArrowRight',
 };
 
 function keyTokenFromEvent(event: KeyboardEvent): string | null {

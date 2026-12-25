@@ -22,6 +22,8 @@ export interface CommandPaletteContext {
   hasActiveDocument: boolean;
   hasFilePath: boolean;
   findOpen: boolean;
+  canNavigateBack?: boolean;
+  canNavigateForward?: boolean;
 }
 
 export interface BuildCommandPaletteCommandsInput {
@@ -65,6 +67,12 @@ export function getCommandDisabledReason(
   }
   if ((commandId === 'edit.findNext' || commandId === 'edit.findPrev') && !context.findOpen) {
     return '需先打开查找栏';
+  }
+  if (commandId === 'nav.back' && context.canNavigateBack === false) {
+    return '没有可后退的历史记录';
+  }
+  if (commandId === 'nav.forward' && context.canNavigateForward === false) {
+    return '没有可前进的历史记录';
   }
   return null;
 }

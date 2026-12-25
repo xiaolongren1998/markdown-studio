@@ -140,6 +140,20 @@ export const COMMANDS: CommandDefinition[] = [
     keywords: ['image', 'picture', 'charu tupian', 'ctp'],
   },
   {
+    id: 'nav.back',
+    title: '后退',
+    category: 'view',
+    defaultShortcuts: ['Alt+Left'],
+    keywords: ['back', 'go back', 'navigate back', 'houtui', 'ht'],
+  },
+  {
+    id: 'nav.forward',
+    title: '前进',
+    category: 'view',
+    defaultShortcuts: ['Alt+Right'],
+    keywords: ['forward', 'go forward', 'navigate forward', 'qianjin', 'qj'],
+  },
+  {
     id: 'view.toggleSidebar',
     title: '显示 / 隐藏左侧文件栏',
     category: 'view',

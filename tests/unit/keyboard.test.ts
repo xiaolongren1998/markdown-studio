@@ -61,6 +61,9 @@ describe('shortcut normalization', () => {
     expect(normalizeShortcut('win+k')).toBe('Meta+K');
     expect(normalizeShortcut('ctrl + numpad5')).toBe('Ctrl+Numpad5');
     expect(normalizeShortcut(' f12 ')).toBe('F12');
+    expect(normalizeShortcut('Alt+Left')).toBe('Alt+ArrowLeft');
+    expect(normalizeShortcut('Alt+Right')).toBe('Alt+ArrowRight');
+    expect(normalizeShortcut('Alt+ArrowLeft')).toBe('Alt+ArrowLeft');
   });
 
   it('rejects empty or ambiguous shortcuts', () => {
@@ -83,6 +86,12 @@ describe('shortcut normalization', () => {
       'Meta+K',
     );
     expect(shortcutFromKeyboardEvent(keyEvent({ code: 'KeyA', key: 'a' }))).toBe('A');
+    expect(
+      shortcutFromKeyboardEvent(keyEvent({ altKey: true, code: 'ArrowLeft', key: 'ArrowLeft' })),
+    ).toBe('Alt+ArrowLeft');
+    expect(
+      shortcutFromKeyboardEvent(keyEvent({ altKey: true, code: 'ArrowRight', key: 'ArrowRight' })),
+    ).toBe('Alt+ArrowRight');
     expect(shortcutFromKeyboardEvent(keyEvent({ ctrlKey: true, code: 'Control', key: 'Control' }))).toBeNull();
   });
 

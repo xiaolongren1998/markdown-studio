@@ -68,6 +68,14 @@ describe('commandPalette', () => {
     const rebound = byId(build({}, { 'file.save': 'Ctrl+Alt+S', 'file.open': '' }), 'file.save');
     expect(rebound.shortcutLabel).toBe('Ctrl+Alt+S');
     expect(byId(build({}, { 'file.open': '' }), 'file.open').shortcutLabel).toBe('');
+
+    const navDefault = byId(commands, 'nav.back');
+    expect(navDefault.enabled).toBe(true);
+    expect(navDefault.shortcutLabel).toBe('Alt+ArrowLeft');
+
+    const navDisabled = build({ canNavigateBack: false, canNavigateForward: false });
+    expect(byId(navDisabled, 'nav.back').disabledReason).toBe('没有可后退的历史记录');
+    expect(byId(navDisabled, 'nav.forward').disabledReason).toBe('没有可前进的历史记录');
   });
 
   it('searches by Chinese title, keyword, category and pinyin aliases', () => {

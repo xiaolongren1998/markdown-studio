@@ -260,6 +260,23 @@ describe('CommandPalette panel', () => {
     expect(onExecute).toHaveBeenCalledTimes(1);
   });
 
+  it('disables navigation commands when no history is available', async () => {
+    const { input, getOptions, getOptionLabel } = await mountPalette({
+      canNavigateBack: false,
+      canNavigateForward: false,
+    });
+    await act(async () => {
+      setInputValue(input, '后退');
+    });
+    const options = getOptions();
+    expect(options).toHaveLength(1);
+    expect(getOptionLabel(options[0])).toBe('后退');
+    expect(options[0].getAttribute('aria-disabled')).toBe('true');
+    expect(options[0].querySelector('.quick-pick-badge-disabled')?.textContent).toBe(
+      '没有可后退的历史记录',
+    );
+  });
+
   it('reports truncation when matching commands exceed the visible limit', async () => {
     const base = buildCommandPaletteCommands({
       keybindings: {},
