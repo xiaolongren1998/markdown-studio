@@ -15,6 +15,7 @@ interface MenuBarProps {
   keybindings: Record<string, string>;
   onNew: () => void;
   onOpen: () => void;
+  onQuickOpen: () => void;
   onOpenWorkspace: () => void;
   onOpenRecentFile: (filePath: string) => void;
   onClearRecentFiles: () => void;
@@ -56,6 +57,7 @@ export function MenuBar({
   keybindings,
   onNew,
   onOpen,
+  onQuickOpen,
   onOpenWorkspace,
   onOpenRecentFile,
   onClearRecentFiles,
@@ -124,6 +126,10 @@ export function MenuBar({
             <button type="button" onClick={() => runAndClose(onOpenWorkspace)}>
               <span>打开工作目录...</span>
               <kbd />
+            </button>
+            <button type="button" onClick={() => runAndClose(onQuickOpen)}>
+              <span>快速打开...</span>
+              <kbd>{shortcut('file.quickOpen')}</kbd>
             </button>
             <div className="menu-divider" />
             <button type="button" onClick={() => runAndClose(onSave)}>

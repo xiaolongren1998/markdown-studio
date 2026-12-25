@@ -21,6 +21,7 @@ export interface CommandDefinition {
 export const COMMANDS: CommandDefinition[] = [
   { id: 'file.new', title: '新建文档', category: 'file', defaultShortcuts: ['Ctrl+N'] },
   { id: 'file.open', title: '打开文件', category: 'file', defaultShortcuts: ['Ctrl+O'] },
+  { id: 'file.quickOpen', title: '快速打开', category: 'file', defaultShortcuts: ['Ctrl+P'] },
   { id: 'file.save', title: '保存文档', category: 'file', defaultShortcuts: ['Ctrl+S'] },
   { id: 'file.saveAs', title: '另存为', category: 'file', defaultShortcuts: ['Ctrl+Shift+S'] },
   { id: 'file.closeTab', title: '关闭当前标签页', category: 'file', defaultShortcuts: ['Ctrl+W'] },

@@ -15,6 +15,7 @@ describe('commandRegistry', () => {
     expect(new Set(ids).size).toBe(ids.length);
 
     expect(resolveCommandForShortcut('Ctrl+N', {})?.id).toBe('file.new');
+    expect(resolveCommandForShortcut('Ctrl+P', {})?.id).toBe('file.quickOpen');
     expect(resolveCommandForShortcut('Ctrl+S', {})?.id).toBe('file.save');
     expect(resolveCommandForShortcut('Ctrl+Shift+S', {})?.id).toBe('file.saveAs');
     expect(resolveCommandForShortcut('Ctrl+Shift+Z', {})?.id).toBe('edit.redo');

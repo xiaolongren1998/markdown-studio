@@ -20,6 +20,8 @@ import { MenuBar } from './components/menu-bar/MenuBar';
 import { Toolbar } from './components/toolbar/Toolbar';
 import { TabBar } from './components/tabs/TabBar';
 import { FindReplaceBar } from './components/search/FindReplaceBar';
+import { QuickOpen } from './components/quick-pick/QuickOpen';
+import type { QuickOpenEntry } from './features/quickOpen/quickOpen';
 import { SidebarPanel, type SidebarPanelHandle } from './components/sidebar/SidebarPanel';
 import { OutlinePanel } from './components/outline/OutlinePanel';
 import { StatusBar } from './components/status-bar/StatusBar';
@@ -275,6 +277,7 @@ export default function App() {
   const [focusMode, setFocusMode] = useState<boolean>(false);
   const [typewriterMode, setTypewriterMode] = useState<boolean>(false);
   const [findOpen, setFindOpen] = useState<boolean>(false);
+  const [quickOpenOpen, setQuickOpenOpen] = useState<boolean>(false);
   const [findQuery, setFindQuery] = useState<string>('');
   const [replaceText, setReplaceText] = useState<string>('');
   const [caseSensitive, setCaseSensitive] = useState<boolean>(false);
@@ -528,6 +531,14 @@ export default function App() {
       void refreshWorkspaceTree(sidebarRoot);
     }
   }, [hydrated, sidebarRoot, refreshWorkspaceTree]);
+
+  // Refresh the cached workspace tree when quick open is summoned so stale
+  // trees after external changes are picked up without polling in the background.
+  useEffect(() => {
+    if (!quickOpenOpen) return;
+    if (!sidebarRoot || !fileService.isDesktop()) return;
+    void refreshWorkspaceTree(sidebarRoot);
+  }, [quickOpenOpen, refreshWorkspaceTree, sidebarRoot]);
 
   const captureHistory = useCallback(
     (filePath: string, content: string, reason: DocumentHistoryReason): Promise<void> => {
@@ -2001,6 +2012,48 @@ export default function App() {
     window.requestAnimationFrame(() => editorRef.current?.focus?.());
   }, []);
 
+  const focusEditorAfterQuickOpen = useCallback(() => {
+    window.requestAnimationFrame(() => editorRef.current?.focus?.());
+  }, []);
+
+  const handleOpenQuickOpen = useCallback(() => {
+    setQuickOpenOpen(true);
+  }, []);
+
+  const handleCloseQuickOpen = useCallback(() => {
+    setQuickOpenOpen(false);
+    focusEditorAfterQuickOpen();
+  }, [focusEditorAfterQuickOpen]);
+
+  const handleToggleQuickOpen = useCallback(() => {
+    if (quickOpenOpen) {
+      handleCloseQuickOpen();
+    } else {
+      handleOpenQuickOpen();
+    }
+  }, [handleCloseQuickOpen, handleOpenQuickOpen, quickOpenOpen]);
+
+  const handleQuickOpenSelect = useCallback(
+    (entry: QuickOpenEntry) => {
+      setQuickOpenOpen(false);
+      const state = useDocumentStore.getState();
+      const normalize = (value: string) => value.replace(/\\/g, '/').toLocaleLowerCase();
+      const existingTab = state.tabs.find(
+        (tab) => tab.filePath && normalize(tab.filePath) === normalize(entry.path),
+      );
+      if (existingTab) {
+        // Reuse the open tab (keeping unsaved edits) instead of re-reading disk.
+        switchTab(existingTab.id, editorRef.current?.getMarkdown());
+        focusEditorAfterQuickOpen();
+        return;
+      }
+      void openFileByPath(entry.path, { updateSidebarRoot: false }).then((opened) => {
+        if (opened) focusEditorAfterQuickOpen();
+      });
+    },
+    [focusEditorAfterQuickOpen, openFileByPath, switchTab],
+  );
+
   const handleToggleCaseSensitive = useCallback(() => {
     setCaseSensitive((current) => !current);
     setActiveMatchIdx(0);
@@ -2277,6 +2330,7 @@ export default function App() {
     () => ({
       'file.new': handleNew,
       'file.open': () => void handleOpen(),
+      'file.quickOpen': handleToggleQuickOpen,
       'file.save': () => void handleSave(),
       'file.saveAs': () => void handleSaveAs(),
       'file.closeTab': () => handleCloseTab(activeTab.id),
@@ -2307,6 +2361,7 @@ export default function App() {
       handleOpenHealthCheck,
       handleOpenTypographyCheck,
       handleOpenHistory,
+      handleToggleQuickOpen,
       handleSave,
       handleSaveAs,
       handleSwitchMode,
@@ -2342,6 +2397,10 @@ export default function App() {
       const command = resolveCommandForShortcut(shortcut, keybindings);
       if (!command) return;
 
+      // While the quick open panel is visible only its own toggle shortcut may
+      // fire; other global commands would otherwise hijack the focused input.
+      if (quickOpenOpen && command.id !== 'file.quickOpen') return;
+
       if ((command.id === 'edit.findNext' || command.id === 'edit.findPrev') && !findOpen) return;
 
       if (command.id === 'edit.undo' || command.id === 'edit.redo') {
@@ -2355,7 +2414,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [findOpen, keybindings]);
+  }, [findOpen, keybindings, quickOpenOpen]);
 
   const editorContentMaxWidth = editorMaxWidth > 0 ? `${editorMaxWidth}px` : 'none';
   const editorStyleVariables = {
@@ -2406,6 +2465,7 @@ export default function App() {
             keybindings={keybindings}
             onNew={handleNew}
             onOpen={() => void handleOpen()}
+            onQuickOpen={handleOpenQuickOpen}
             onOpenWorkspace={() => void handleOpenWorkspace()}
             onOpenRecentFile={(p) => void openFileByPath(p)}
             onClearRecentFiles={clearRecentFiles}
@@ -2741,6 +2801,18 @@ export default function App() {
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+
+      {quickOpenOpen && (
+        <QuickOpen
+          workspaceTree={workspaceTree}
+          workspaceRoot={sidebarRoot}
+          recentFiles={recentFiles}
+          tabs={tabs}
+          activeTabId={activeTab.id}
+          onSelect={handleQuickOpenSelect}
+          onClose={handleCloseQuickOpen}
+        />
+      )}
 
       <DocumentHistoryDialog
         open={historyDialogOpen}
