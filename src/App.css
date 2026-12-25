@@ -3214,3 +3214,31 @@ body.tree-dragging-active * {
   padding: 10px 12px;
   border-top: 1px solid var(--border-color);
 }
+
+.conflict-diff-card {
+  width: 880px;
+  max-width: 92vw;
+}
+
+.conflict-diff-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  min-height: 260px;
+  max-height: 68vh;
+}
+
+.conflict-diff-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.conflict-diff-meta .history-diff-summary {
+  margin-left: auto;
+}

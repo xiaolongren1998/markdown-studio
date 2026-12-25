@@ -1,7 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
 import { DEFAULT_HISTORY_MAX_FILE_BYTES } from '../../types/settings';
 
-export type DocumentHistoryReason = 'save' | 'external-reload' | 'before-restore' | 'manual';
+export type DocumentHistoryReason =
+  | 'save'
+  | 'external-reload'
+  | 'external-change'
+  | 'before-restore'
+  | 'manual';
 
 export type DocumentHistoryPolicy = {
   enabled: boolean;
@@ -24,6 +29,7 @@ export type DocumentHistoryEntry = {
 export const DOCUMENT_HISTORY_REASON_LABELS: Record<DocumentHistoryReason, string> = {
   save: '保存',
   'external-reload': '外部重载前',
+  'external-change': '外部修改版本',
   'before-restore': '恢复前',
   manual: '手动',
 };

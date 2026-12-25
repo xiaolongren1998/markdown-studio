@@ -27,6 +27,7 @@ import { ResizeHandle } from './components/layout/ResizeHandle';
 import { ShortcutsDialog } from './components/dialogs/ShortcutsDialog';
 import { SettingsDialog } from './components/dialogs/SettingsDialog';
 import { AppDialogHost } from './components/dialogs/AppDialogHost';
+import { ConflictDiffDialog } from './components/dialogs/ConflictDiffDialog';
 import { DocumentHistoryDialog } from './components/dialogs/DocumentHistoryDialog';
 import { appDialog } from './components/dialogs/appDialogStore';
 import { ContextMenu } from './components/context-menu/ContextMenu';
@@ -50,6 +51,12 @@ import {
   documentHistoryService,
   type DocumentHistoryReason,
 } from './services/history-service/documentHistoryService';
+import {
+  getConflictAvailableActions,
+  getExternalConflictState,
+  isSameFilePath,
+  shouldBlockSaveForExternalChange,
+} from './features/external-conflict/conflictState';
 import { useDocumentStore, getActiveTabWarnings } from './stores/documentStore';
 import { flushSettingsSave, resolveSystemTheme, useSettingsStore } from './stores/settingsStore';
 import type { EditorMode } from './core/document/types';
@@ -233,6 +240,7 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [historyDialogOpen, setHistoryDialogOpen] = useState<boolean>(false);
+  const [conflictDiffOpen, setConflictDiffOpen] = useState<boolean>(false);
   const [exportOpen, setExportOpen] = useState<boolean>(false);
   const [mermaidOpen, setMermaidOpen] = useState<boolean>(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -488,13 +496,16 @@ export default function App() {
   }, [hydrated, sidebarRoot, refreshWorkspaceTree]);
 
   const captureHistory = useCallback(
-    (filePath: string, content: string, reason: DocumentHistoryReason) => {
+    (filePath: string, content: string, reason: DocumentHistoryReason): Promise<void> => {
       const policy = documentHistoryService.policyFromSettings({
         historyEnabled,
         historyMaxSnapshots,
         historyMaxDays,
       });
-      void documentHistoryService.capture(filePath, content, reason, policy).catch(() => undefined);
+      return documentHistoryService
+        .capture(filePath, content, reason, policy)
+        .then(() => undefined)
+        .catch(() => undefined);
     },
     [historyEnabled, historyMaxDays, historyMaxSnapshots],
   );
@@ -1102,6 +1113,13 @@ export default function App() {
     const targetPath = snapshot.filePath;
     const defaultName = snapshot.fileName;
 
+    if (shouldBlockSaveForExternalChange(snapshot)) {
+      setLastError(
+        '文件已在外部被修改，已阻止覆盖。请在顶部冲突提示中选择“重新加载磁盘版本”、“覆盖磁盘”或“另存为副本”。',
+      );
+      return;
+    }
+
     try {
       setLastError(null);
       if (targetPath) {
@@ -1111,7 +1129,7 @@ export default function App() {
         }
         const mtime = await fileService.saveMarkdownFile(targetPath, currentContent, snapshot.lastKnownMtime);
         markTabSaved(tabId, targetPath, currentContent, savedRevision, mtime);
-        captureHistory(targetPath, currentContent, 'save');
+        void captureHistory(targetPath, currentContent, 'save');
         const savedTab = useDocumentStore.getState().tabs.find((tab) => tab.id === tabId);
         if (savedTab && !savedTab.dirty && savedTab.revision === savedRevision) {
           await recoveryService.remove(tabId);
@@ -1127,7 +1145,7 @@ export default function App() {
         );
         if (saved) {
           markTabSaved(tabId, saved.filePath, currentContent, savedRevision, saved.mtime);
-          captureHistory(saved.filePath, currentContent, 'save');
+          void captureHistory(saved.filePath, currentContent, 'save');
           const savedTab = useDocumentStore.getState().tabs.find((tab) => tab.id === tabId);
           if (savedTab && !savedTab.dirty && savedTab.revision === savedRevision) {
             await recoveryService.remove(tabId);
@@ -1155,12 +1173,21 @@ export default function App() {
         currentContent,
         snapshot.fileName,
         async (targetPath) => {
+          if (
+            snapshot.externalModified &&
+            snapshot.filePath &&
+            isSameFilePath(snapshot.filePath, targetPath)
+          ) {
+            throw new Error(
+              '文件已在外部被修改，另存为不能直接覆盖原文件；请使用“覆盖磁盘”或选择其他路径。',
+            );
+          }
           await imageService.copyDocumentAssetsForSaveAs(snapshot.filePath, lastWorkspace, targetPath);
         },
       );
       if (saved) {
         markTabSaved(tabId, saved.filePath, currentContent, savedRevision, saved.mtime);
-        captureHistory(saved.filePath, currentContent, 'save');
+        void captureHistory(saved.filePath, currentContent, 'save');
         const savedTab = useDocumentStore.getState().tabs.find((tab) => tab.id === tabId);
         if (savedTab && !savedTab.dirty && savedTab.revision === savedRevision) {
           await recoveryService.remove(tabId);
@@ -1208,7 +1235,7 @@ export default function App() {
 
           const mtime = await fileService.saveMarkdownFile(filePath, content, lastKnownMtime);
           markTabSaved(id, filePath, content, revision, mtime);
-          captureHistory(filePath, content, 'save');
+          void captureHistory(filePath, content, 'save');
           const savedTab = useDocumentStore.getState().tabs.find((item) => item.id === id);
           if (savedTab && !savedTab.dirty && savedTab.revision === revision) {
             await recoveryService.remove(id);
@@ -1249,8 +1276,10 @@ export default function App() {
         const target = tabs.find((t) => t.id === targetTabId);
         if (target?.dirty) {
           const confirmed = await appDialog.confirm({
-            title: '关闭未保存文档',
-            message: `「${target.fileName}」有未保存修改，确定关闭吗？`,
+            title: target.externalModified ? '关闭有冲突的文档' : '关闭未保存文档',
+            message: target.externalModified
+              ? `「${target.fileName}」有未保存修改，且磁盘文件已在外部被修改。关闭将丢失当前修改并放弃冲突处理，确定关闭吗？`
+              : `「${target.fileName}」有未保存修改，确定关闭吗？`,
             confirmLabel: '关闭',
             danger: true,
           });
@@ -1440,32 +1469,133 @@ export default function App() {
   );
 
   const handleReloadExternal = useCallback(async () => {
-    if (!activeTab.filePath) return;
-    const localContent = editorRef.current?.getMarkdown() ?? activeTab.content;
-    captureHistory(activeTab.filePath, localContent, 'external-reload');
+    const tab = useDocumentStore.getState().tabs.find((item) => item.id === activeTab.id);
+    if (!tab?.filePath) return;
+    if (tab.dirty) {
+      const confirmed = await appDialog.confirm({
+        title: '重新加载磁盘版本',
+        message: `「${tab.fileName}」有未保存的本地修改。重新加载将放弃这些修改并采用磁盘版本；当前编辑器内容会先保存到本地历史，可在“文件 → 本地历史”中找回。`,
+        confirmLabel: '重新加载',
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
+    const localContent = editorRef.current?.getMarkdown() ?? tab.content;
+    // Preserve the editor version before discarding it, regardless of history settings.
+    await captureHistory(tab.filePath, localContent, 'external-reload');
     try {
-      const result = await fileService.readMarkdownFileWithMeta(activeTab.filePath);
-      reloadTabContent(activeTab.id, result.content, result.mtime);
+      const result = await fileService.readMarkdownFileWithMeta(tab.filePath);
+      reloadTabContent(tab.id, result.content, result.mtime);
+      await recoveryService.remove(tab.id);
+      setConflictDiffOpen(false);
     } catch (error) {
       setLastError(error instanceof Error ? error.message : '重新加载失败');
     }
-  }, [activeTab.content, activeTab.filePath, activeTab.id, captureHistory, reloadTabContent, setLastError]);
+  }, [activeTab.id, captureHistory, reloadTabContent, setLastError]);
+
+  const handleOverwriteExternal = useCallback(async () => {
+    const tab = useDocumentStore.getState().tabs.find((item) => item.id === activeTab.id);
+    if (!tab?.filePath) return;
+    const confirmed = await appDialog.confirm({
+      title: '覆盖磁盘版本',
+      message: `确定用当前编辑器内容覆盖磁盘上的「${tab.fileName}」吗？${
+        historyEnabled
+          ? '磁盘上的外部修改会先存入本地历史备查。'
+          : '磁盘上的外部修改将被替换且无法撤回。'
+      }`,
+      confirmLabel: '覆盖磁盘',
+      danger: true,
+    });
+    if (!confirmed) return;
+
+    const savedRevision = tab.revision;
+    const currentContent = editorRef.current?.getMarkdown() ?? tab.content;
+    try {
+      setLastError(null);
+      try {
+        const disk = await fileService.readMarkdownFileWithMeta(tab.filePath);
+        await captureHistory(tab.filePath, disk.content, 'external-change');
+      } catch {
+        // The disk version may be missing or unreadable; the confirmed overwrite can still proceed.
+      }
+      const mtime = await fileService.forceOverwriteMarkdownFile(tab.filePath, currentContent);
+      markTabSaved(tab.id, tab.filePath, currentContent, savedRevision, mtime);
+      void captureHistory(tab.filePath, currentContent, 'save');
+      const savedTab = useDocumentStore.getState().tabs.find((item) => item.id === tab.id);
+      if (savedTab && !savedTab.dirty && savedTab.revision === savedRevision) {
+        await recoveryService.remove(tab.id);
+      }
+      addRecentFile(tab.filePath);
+      setConflictDiffOpen(false);
+    } catch (error) {
+      // Keep externalModified set so the conflict banner and save guard remain active.
+      setLastError(error instanceof Error ? error.message : '覆盖磁盘失败');
+    }
+  }, [activeTab.id, addRecentFile, captureHistory, historyEnabled, markTabSaved, setLastError]);
+
+  const handleConflictSaveAsCopy = useCallback(async () => {
+    const tab = useDocumentStore.getState().tabs.find((item) => item.id === activeTab.id);
+    if (!tab) return;
+    const savedRevision = tab.revision;
+    const currentContent = editorRef.current?.getMarkdown() ?? tab.content;
+    const originalPath = tab.filePath;
+    const extensionMatch = tab.fileName.match(/\.[^.]+$/);
+    const baseName = tab.fileName.replace(/\.(md|markdown|mdown|txt)$/i, '');
+    const defaultName = `${baseName}-副本${extensionMatch?.[0] ?? '.md'}`;
+
+    try {
+      setLastError(null);
+      const saved = await fileService.saveMarkdownFileAs(
+        currentContent,
+        defaultName,
+        async (targetPath) => {
+          if (originalPath && isSameFilePath(originalPath, targetPath)) {
+            throw new Error('另存为副本不能覆盖原文件，请选择其他位置或文件名。');
+          }
+          await imageService.copyDocumentAssetsForSaveAs(originalPath, lastWorkspace, targetPath);
+        },
+      );
+      if (!saved) return;
+      markTabSaved(tab.id, saved.filePath, currentContent, savedRevision, saved.mtime);
+      void captureHistory(saved.filePath, currentContent, 'save');
+      const savedTab = useDocumentStore.getState().tabs.find((item) => item.id === tab.id);
+      if (savedTab && !savedTab.dirty && savedTab.revision === savedRevision) {
+        await recoveryService.remove(tab.id);
+      }
+      addRecentFile(saved.filePath);
+      if (sidebarRoot) void refreshWorkspaceTree(sidebarRoot);
+      setConflictDiffOpen(false);
+    } catch (error) {
+      setLastError(error instanceof Error ? error.message : '另存为副本失败');
+    }
+  }, [activeTab.id, addRecentFile, captureHistory, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, sidebarRoot]);
 
   const handleIgnoreExternal = useCallback(async () => {
-    if (!activeTab.filePath) return;
-    const latestMtime = await fileService.getFileMtime(activeTab.filePath);
-    useDocumentStore.setState((state) => ({
-      tabs: state.tabs.map((tab) =>
-        tab.id === activeTab.id
-          ? {
-              ...tab,
-              externalModified: false,
-              lastKnownMtime: latestMtime ?? tab.lastKnownMtime,
-            }
-          : tab,
-      ),
-    }));
-  }, [activeTab.filePath, activeTab.id]);
+    const tab = useDocumentStore.getState().tabs.find((item) => item.id === activeTab.id);
+    if (!tab?.filePath) return;
+    try {
+      const disk = await fileService.readMarkdownFileWithMeta(tab.filePath);
+      const metadata = await fileService.getFileMetadataStrict(tab.filePath);
+      if (!metadata) throw new Error('磁盘文件不存在或无法读取');
+      // Keep the externally modified disk version recoverable if a later save overwrites it.
+      await captureHistory(tab.filePath, disk.content, 'external-change');
+      useDocumentStore.setState((state) => ({
+        tabs: state.tabs.map((item) =>
+          item.id === tab.id
+            ? {
+                ...item,
+                externalModified: false,
+                lastKnownMtime: metadata.mtime,
+                lastKnownSize: metadata.size,
+              }
+            : item,
+        ),
+      }));
+      setConflictDiffOpen(false);
+    } catch (error) {
+      setLastError(error instanceof Error ? error.message : '保留当前内容失败');
+    }
+  }, [activeTab.id, captureHistory, setLastError]);
 
   const handleOpenHistory = useCallback(() => setHistoryDialogOpen(true), []);
 
@@ -1474,7 +1604,7 @@ export default function App() {
       const tab = useDocumentStore.getState().tabs.find((item) => item.id === activeTab.id);
       if (!tab) return;
       const currentContent = editorRef.current?.getMarkdown() ?? tab.content;
-      if (tab.filePath) captureHistory(tab.filePath, currentContent, 'before-restore');
+      if (tab.filePath) await captureHistory(tab.filePath, currentContent, 'before-restore');
       useDocumentStore.setState((state) => ({
         tabs: state.tabs.map((item) =>
           item.id === tab.id
@@ -1484,7 +1614,6 @@ export default function App() {
                 dirty: true,
                 revision: item.revision + 1,
                 editorVersion: item.editorVersion + 1,
-                externalModified: false,
               }
             : item,
         ),
@@ -2067,6 +2196,8 @@ export default function App() {
     bodyFontFamily,
     codeFontFamily,
   };
+  const activeConflictState = getExternalConflictState(activeTab);
+  const activeConflictActions = getConflictAvailableActions(activeConflictState);
 
   return (
     <div
@@ -2153,17 +2284,59 @@ export default function App() {
       {activeTab.externalModified && (
         <div className="notice warning external-banner">
           <span>
-            {activeTab.dirty
-              ? '检测到文件已在外部被修改，且当前有未保存改动（不会自动覆盖）：'
-              : '检测到文件已在外部被修改：'}
+            {activeConflictState === 'conflict'
+              ? '检测到文件已在外部被修改，且当前有未保存改动（已暂停自动保存，不会覆盖磁盘）：'
+              : '检测到文件已在外部被修改（当前编辑器没有未保存改动，不会静默覆盖磁盘）：'}
           </span>
           <div className="external-banner-actions">
-            <button type="button" className="secondary-btn" onClick={() => void handleReloadExternal()}>
-              {activeTab.dirty ? '重新加载（放弃本地修改）' : '重新加载'}
-            </button>
-            <button type="button" className="secondary-btn" onClick={() => void handleIgnoreExternal()}>
-              保留当前内容
-            </button>
+            {activeConflictActions.includes('view-diff') && (
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => setConflictDiffOpen(true)}
+              >
+                查看差异
+              </button>
+            )}
+            {activeConflictActions.includes('save-as-copy') && (
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => void handleConflictSaveAsCopy()}
+              >
+                另存为副本...
+              </button>
+            )}
+            {activeConflictActions.includes('overwrite-disk') && (
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => void handleOverwriteExternal()}
+              >
+                覆盖磁盘
+              </button>
+            )}
+            {activeConflictActions.includes('reload-disk') && (
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => void handleReloadExternal()}
+              >
+                {activeConflictState === 'conflict'
+                  ? '重新加载磁盘版本（放弃本地修改）'
+                  : '重新加载磁盘版本'}
+              </button>
+            )}
+            {activeConflictActions.includes('keep-current') && (
+              <button
+                type="button"
+                className="secondary-btn"
+                title="保留当前编辑器内容；外部磁盘版本会存入本地历史"
+                onClick={() => void handleIgnoreExternal()}
+              >
+                保留当前内容
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -2365,6 +2538,19 @@ export default function App() {
         onClose={() => setHistoryDialogOpen(false)}
         onRestore={handleHistoryRestore}
         onSaveAs={handleHistorySaveAs}
+      />
+
+      <ConflictDiffDialog
+        open={conflictDiffOpen && activeTab.externalModified}
+        filePath={activeTab.filePath}
+        fileName={activeTab.fileName}
+        localContent={editorRef.current?.getMarkdown() ?? activeTab.content}
+        lastSavedAt={activeTab.lastSavedAt}
+        actions={activeConflictActions}
+        onClose={() => setConflictDiffOpen(false)}
+        onReloadDisk={() => void handleReloadExternal()}
+        onOverwriteDisk={() => void handleOverwriteExternal()}
+        onSaveAsCopy={() => void handleConflictSaveAsCopy()}
       />
 
       <ExportDialog

@@ -159,6 +159,7 @@ fn write_markdown_file(
     path: String,
     content: String,
     expected_mtime: Option<u64>,
+    force: Option<bool>,
 ) -> Result<(), String> {
     let file_path = Path::new(&path);
     if let Some(parent) = file_path.parent() {
@@ -202,11 +203,14 @@ fn write_markdown_file(
         drop(temp_file);
 
         // Reject stale saves so another application’s newer version is never silently overwritten.
-        if let Some(expected) = expected_mtime {
-            let current = file_modified_millis(file_path)
-                .map_err(|_| format!("文件已在外部修改或已被删除，已阻止覆盖: {}", path))?;
-            if current != expected {
-                return Err(format!("文件已在外部修改，已阻止覆盖: {}", path));
+        // `force` is only set after the user explicitly confirms overwriting the disk version.
+        if force != Some(true) {
+            if let Some(expected) = expected_mtime {
+                let current = file_modified_millis(file_path)
+                    .map_err(|_| format!("文件已在外部修改或已被删除，已阻止覆盖: {}", path))?;
+                if current != expected {
+                    return Err(format!("文件已在外部修改，已阻止覆盖: {}", path));
+                }
             }
         }
 
@@ -320,6 +324,7 @@ mod file_write_tests {
             path.to_string_lossy().to_string(),
             "new content".to_string(),
             None,
+            None,
         )
         .unwrap();
 
@@ -350,10 +355,42 @@ mod file_write_tests {
             path.to_string_lossy().to_string(),
             "local edit".to_string(),
             Some(expected_mtime),
+            None,
         );
 
         assert!(result.unwrap_err().contains("文件已在外部修改"));
         assert_eq!(fs::read_to_string(&path).unwrap(), "external edit");
+        let parent = path.parent().unwrap();
+        assert!(
+            !fs::read_dir(parent)
+                .unwrap()
+                .filter_map(Result::ok)
+                .any(|entry| entry.file_name().to_string_lossy().ends_with(".ms.tmp"))
+        );
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn force_overwrite_replaces_the_external_disk_version() {
+        use std::thread;
+        use std::time::Duration;
+
+        let path = test_path("force-overwrite.md");
+        fs::write(&path, "original").unwrap();
+        let expected_mtime = super::file_modified_millis(&path).unwrap();
+
+        thread::sleep(Duration::from_millis(5));
+        fs::write(&path, "external edit").unwrap();
+
+        write_markdown_file(
+            path.to_string_lossy().to_string(),
+            "local edit".to_string(),
+            Some(expected_mtime),
+            Some(true),
+        )
+        .unwrap();
+
+        assert_eq!(fs::read_to_string(&path).unwrap(), "local edit");
         let parent = path.parent().unwrap();
         assert!(
             !fs::read_dir(parent)
@@ -372,6 +409,7 @@ mod file_write_tests {
         let result = write_markdown_file(
             path.to_string_lossy().to_string(),
             "content".to_string(),
+            None,
             None,
         );
 

@@ -94,7 +94,9 @@ fn extract_file_name(file_path: &str) -> String {
 
 fn normalize_reason(reason: &str) -> String {
     match reason {
-        "save" | "external-reload" | "before-restore" | "manual" => reason.to_string(),
+        "save" | "external-reload" | "external-change" | "before-restore" | "manual" => {
+            reason.to_string()
+        }
         _ => "manual".to_string(),
     }
 }

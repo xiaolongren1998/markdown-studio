@@ -73,11 +73,18 @@ export interface DocumentMoveRecoveryItem {
 
 const pendingWrites = new Map<string, Promise<void>>();
 
-function enqueueFileWrite(filePath: string, content: string, expectedMtime: number | null = null): Promise<void> {
+function enqueueFileWrite(
+  filePath: string,
+  content: string,
+  expectedMtime: number | null = null,
+  force = false,
+): Promise<void> {
   const previous = pendingWrites.get(filePath) ?? Promise.resolve();
   const current = previous
     .catch(() => undefined)
-    .then(() => invoke<void>('write_markdown_file', { path: filePath, content, expectedMtime }));
+    .then(() =>
+      invoke<void>('write_markdown_file', { path: filePath, content, expectedMtime, force }),
+    );
   pendingWrites.set(filePath, current);
   return current.finally(() => {
     if (pendingWrites.get(filePath) === current) {
@@ -166,6 +173,18 @@ export const fileService = {
       throw new Error('当前非 Tauri 桌面环境，无法直接写入本地磁盘');
     }
     await enqueueFileWrite(filePath, content, expectedMtime);
+    return this.getFileMtime(filePath);
+  },
+
+  /**
+   * Explicitly overwrite the disk file after the user confirmed resolving an
+   * external-modification conflict. Still uses the atomic temp-file replace path.
+   */
+  async forceOverwriteMarkdownFile(filePath: string, content: string): Promise<number | null> {
+    if (!isTauriRuntime()) {
+      throw new Error('当前非 Tauri 桌面环境，无法直接写入本地磁盘');
+    }
+    await enqueueFileWrite(filePath, content, null, true);
     return this.getFileMtime(filePath);
   },
 

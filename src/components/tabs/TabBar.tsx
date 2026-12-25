@@ -27,7 +27,7 @@ export function TabBar({
               role="tab"
               aria-selected={isActive}
               className={`tab-item ${isActive ? 'active' : ''}`}
-              title={tab.filePath ?? tab.fileName}
+              title={`${tab.filePath ?? tab.fileName}${tab.externalModified ? '（磁盘文件已在外部修改）' : ''}`}
               data-context-menu="tab"
               data-tab-id={tab.id}
               onClick={() => onSelectTab(tab.id)}
@@ -41,6 +41,7 @@ export function TabBar({
               <span className="tab-title">
                 {tab.fileName}
                 {tab.dirty ? ' •' : ''}
+                {tab.externalModified ? ' !' : ''}
               </span>
               <button
                 type="button"

@@ -86,6 +86,7 @@ describe('documentHistoryService', () => {
   it('labels known and unknown reasons', () => {
     expect(reasonLabel('save')).toBe('保存');
     expect(reasonLabel('external-reload')).toBe('外部重载前');
+    expect(reasonLabel('external-change')).toBe('外部修改版本');
     expect(reasonLabel('before-restore')).toBe('恢复前');
     expect(reasonLabel('manual')).toBe('手动');
     expect(reasonLabel('unknown-reason')).toBe('手动');
