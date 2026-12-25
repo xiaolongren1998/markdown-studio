@@ -2502,6 +2502,12 @@ body,
   opacity: 0.5;
 }
 
+body.tree-dragging-active,
+body.tree-dragging-active * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
 .tree-row.drop-target,
 .file-tree-root-drop.drop-target {
   background: color-mix(in srgb, var(--accent-color) 16%, transparent);

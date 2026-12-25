@@ -13,15 +13,62 @@ const tree: FileTreeNode[] = [
 
 const mountedRoots: Root[] = [];
 const mountedContainers: HTMLElement[] = [];
+const originalElementFromPoint = document.elementFromPoint;
 
 afterEach(async () => {
   await act(async () => {
     for (const root of mountedRoots.splice(0)) root.unmount();
   });
   for (const container of mountedContainers.splice(0)) container.remove();
+  document.elementFromPoint = originalElementFromPoint;
+  document.body.classList.remove('tree-dragging-active');
 });
 
-async function renderSidebar(handleRef?: RefObject<SidebarPanelHandle | null>) {
+function makePointerEvent(type: string, clientX = 0, clientY = 0) {
+  const event = new Event(type, { bubbles: true, cancelable: true }) as Event & {
+    clientX: number;
+    clientY: number;
+    pointerId: number;
+    button: number;
+  };
+  event.clientX = clientX;
+  event.clientY = clientY;
+  event.pointerId = 1;
+  event.button = 0;
+  return event;
+}
+
+function createPointerDrag() {
+  let hovered: Element | null = null;
+  document.elementFromPoint = vi.fn(() => hovered);
+  return {
+    hover(element: Element | null) {
+      hovered = element;
+    },
+    start(target: HTMLElement) {
+      act(() => {
+        target.dispatchEvent(makePointerEvent('pointerdown', 0, 0));
+      });
+    },
+    move() {
+      act(() => {
+        window.dispatchEvent(makePointerEvent('pointermove', 20, 20));
+      });
+    },
+    end() {
+      act(() => {
+        window.dispatchEvent(makePointerEvent('pointerup', 20, 20));
+      });
+    },
+    cancel() {
+      act(() => {
+        window.dispatchEvent(makePointerEvent('pointercancel'));
+      });
+    },
+  };
+}
+
+async function renderSidebar(handleRef?: RefObject<SidebarPanelHandle | null>, customTree?: FileTreeNode[]) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   mountedContainers.push(container);
@@ -34,7 +81,7 @@ async function renderSidebar(handleRef?: RefObject<SidebarPanelHandle | null>) {
   const props = {
     width: 280,
     workspacePath: 'C:\\docs',
-    tree,
+    tree: customTree ?? tree,
     activeFilePath: 'C:\\docs\\guide.md',
     activeMarkdown: '',
     openDocuments: [],
@@ -125,56 +172,104 @@ describe('SidebarPanel inline editing', () => {
     expect(onCommitRenameEntry).toHaveBeenCalledWith(tree[1], 'docs-old');
   });
 
-  it('moves a file into a directory by drag and drop and highlights the drop target', async () => {
+  it('moves a file into a directory via pointer drag and highlights the drop target', async () => {
     const { container, onMoveEntry } = await renderSidebar();
     const rows = Array.from(container.querySelectorAll('.tree-row')) as HTMLElement[];
     const fileRow = rows[0];
     const folderRow = rows[1];
-    const dataTransfer = {
-      effectAllowed: 'none',
-      dropEffect: 'none',
-      setData: vi.fn(),
-      getData: vi.fn(() => 'C:\\docs\\guide.md'),
-    };
+    const drag = createPointerDrag();
 
-    const fireDrag = (target: HTMLElement, type: string) => {
-      const event = new Event(type, { bubbles: true, cancelable: true }) as Event & { dataTransfer?: unknown };
-      event.dataTransfer = dataTransfer;
-      act(() => {
-        target.dispatchEvent(event);
-      });
-    };
-
-    fireDrag(fileRow, 'dragstart');
-    expect(dataTransfer.effectAllowed).toBe('move');
-    fireDrag(folderRow, 'dragover');
+    drag.start(fileRow);
+    drag.hover(folderRow);
+    drag.move();
     expect(folderRow.classList.contains('drop-target')).toBe(true);
-    fireDrag(folderRow, 'drop');
+    expect(document.body.classList.contains('tree-dragging-active')).toBe(true);
+    drag.end();
     expect(onMoveEntry).toHaveBeenCalledWith(tree[0], 'C:\\docs\\archive');
+    expect(document.body.classList.contains('tree-dragging-active')).toBe(false);
   });
 
-  it('rejects dropping a directory into itself', async () => {
+  it('rejects dragging a directory onto itself', async () => {
     const { container, onMoveEntry } = await renderSidebar();
     const folderRow = (container.querySelectorAll('.tree-row')[1]) as HTMLElement;
-    const dataTransfer = {
-      effectAllowed: 'none',
-      dropEffect: 'none',
-      setData: vi.fn(),
-      getData: vi.fn(() => 'C:\\docs\\archive'),
-    };
+    const drag = createPointerDrag();
 
-    const fireDrag = (type: string) => {
-      const event = new Event(type, { bubbles: true, cancelable: true }) as Event & { dataTransfer?: unknown };
-      event.dataTransfer = dataTransfer;
-      act(() => {
-        folderRow.dispatchEvent(event);
-      });
-    };
-
-    fireDrag('dragstart');
-    fireDrag('dragover');
+    drag.start(folderRow);
+    drag.hover(folderRow);
+    drag.move();
     expect(folderRow.classList.contains('drop-target')).toBe(false);
-    fireDrag('drop');
+    drag.end();
     expect(onMoveEntry).not.toHaveBeenCalled();
+  });
+
+  it('drops onto a file row into that file parent directory', async () => {
+    const nestedTree: FileTreeNode[] = [
+      { name: 'guide.md', path: 'C:\\docs\\guide.md', isDir: false },
+      {
+        name: 'archive',
+        path: 'C:\\docs\\archive',
+        isDir: true,
+        children: [{ name: 'notes.md', path: 'C:\\docs\\archive\\notes.md', isDir: false }],
+      },
+    ];
+    const { container, onMoveEntry } = await renderSidebar(undefined, nestedTree);
+    await act(async () => {
+      (container.querySelectorAll('.tree-row')[1] as HTMLElement).click();
+    });
+    const rows = Array.from(container.querySelectorAll('.tree-row')) as HTMLElement[];
+    const draggedRow = rows[0];
+    const targetFileRow = rows[2];
+    const drag = createPointerDrag();
+
+    drag.start(draggedRow);
+    drag.hover(targetFileRow);
+    drag.move();
+    expect(targetFileRow.classList.contains('drop-target')).toBe(true);
+    drag.end();
+    expect(onMoveEntry).toHaveBeenCalledWith(nestedTree[0], 'C:\\docs\\archive');
+  });
+
+  it('shows the root drop hint only when the dragged item can move to workspace root', async () => {
+    const nestedTree: FileTreeNode[] = [
+      { name: 'guide.md', path: 'C:\\docs\\guide.md', isDir: false },
+      {
+        name: 'archive',
+        path: 'C:\\docs\\archive',
+        isDir: true,
+        children: [{ name: 'notes.md', path: 'C:\\docs\\archive\\notes.md', isDir: false }],
+      },
+    ];
+    const { container, onMoveEntry } = await renderSidebar(undefined, nestedTree);
+    await act(async () => {
+      (container.querySelectorAll('.tree-row')[1] as HTMLElement).click();
+    });
+    const rows = Array.from(container.querySelectorAll('.tree-row')) as HTMLElement[];
+    const drag = createPointerDrag();
+
+    drag.start(rows[0]);
+    drag.hover(rows[0]);
+    drag.move();
+    expect(container.querySelector('.file-tree-root-drop')).toBeNull();
+    drag.cancel();
+    expect(onMoveEntry).not.toHaveBeenCalled();
+
+    drag.start(rows[2]);
+    drag.move();
+    const rootDrop = container.querySelector('.file-tree-root-drop');
+    expect(rootDrop).not.toBeNull();
+    drag.hover(rootDrop);
+    drag.move();
+    expect(rootDrop?.classList.contains('drop-target')).toBe(true);
+    drag.end();
+    expect(onMoveEntry).toHaveBeenCalledWith(nestedTree[1].children?.[0], 'C:\\docs');
+  });
+
+  it('does not start a drag on a short click', async () => {
+    const { container, onMoveEntry } = await renderSidebar();
+    const drag = createPointerDrag();
+    drag.start(container.querySelectorAll('.tree-row')[0] as HTMLElement);
+    drag.end();
+    expect(onMoveEntry).not.toHaveBeenCalled();
+    expect(document.body.classList.contains('tree-dragging-active')).toBe(false);
   });
 });
