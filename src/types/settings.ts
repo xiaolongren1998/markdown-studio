@@ -42,6 +42,7 @@ export interface AppSettings {
   defaultMode: 'wysiwyg' | 'source';
   showSidebar: boolean;
   showOutline: boolean;
+  showRevisionInStatusBar: boolean;
   sidebarWidth: number;
   outlineWidth: number;
   editorMaxWidth: number;
@@ -71,6 +72,7 @@ export const DEFAULT_SETTINGS: AppSettings = {  theme: 'system',
   defaultMode: 'wysiwyg',
   showSidebar: true,
   showOutline: true,
+  showRevisionInStatusBar: false,
   sidebarWidth: 240,
   outlineWidth: 220,
   editorMaxWidth: 0,

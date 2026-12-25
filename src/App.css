@@ -1511,6 +1511,7 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   height: 28px;
   padding: 0 14px;
   border-top: 1px solid var(--border-color);
@@ -1525,6 +1526,131 @@ body,
   display: flex;
   align-items: center;
   gap: 14px;
+  min-width: 0;
+}
+
+.status-group-file {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.status-path {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.save-badge {
+  flex-shrink: 0;
+}
+
+.status-group-metrics {
+  position: relative;
+  flex: 0 1 auto;
+  justify-content: flex-end;
+}
+
+.status-metrics {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-selection {
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--accent-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-meta,
+.status-revision {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.status-revision {
+  font-variant-numeric: tabular-nums;
+}
+
+.status-details-toggle {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.status-details-toggle:hover,
+.status-details-toggle:focus-visible {
+  color: var(--accent-color);
+}
+
+.status-details-toggle:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-color) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.status-details-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: min(280px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-floating);
+  z-index: 150;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.status-details-popover h4 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.status-details-popover dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.status-details-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.status-details-row dt {
+  color: var(--text-secondary);
+}
+
+.status-details-row dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-details-note {
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+@media (max-width: 900px) {
+  .status-meta {
+    display: none;
+  }
 }
 
 .save-badge.dirty {

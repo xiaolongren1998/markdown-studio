@@ -1,7 +1,7 @@
 import { forwardRef, memo, useEffect, useImperativeHandle, useRef } from 'react';
 import { Crepe } from '@milkdown/crepe';
 import { editorViewCtx, parserCtx, serializerCtx } from '@milkdown/kit/core';
-import { Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state';
+import { Plugin, PluginKey, TextSelection, type Selection } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { DOMSerializer, type Node as ProseMirrorNode, type Slice } from '@milkdown/kit/prose/model';
 import { redo, undo } from '@milkdown/kit/prose/history';
@@ -24,6 +24,7 @@ import { getProseMirrorDocumentDiff } from './proseMirrorDocumentDiff';
 import { htmlBreakPlugin } from './htmlBreaks';
 import { createCodeBlockCopyFeedback } from './codeBlockCopyFeedback';
 import { createBlockPointerDrag } from './blockDrag';
+import { computeSelectionStats, type SelectionStats } from '../../core/markdown/outline';
 import {
   crepeBlockEditLocale,
   crepeCodeMirrorLocale,
@@ -67,6 +68,7 @@ interface WysiwygEditorProps {
   resolveImageDataUrl?: (url: string) => Promise<string | null>;
   onOpenLink?: (href: string) => void;
   onChange?: (markdown: string) => void;
+  onSelectionChange?: (stats: SelectionStats | null) => void;
   onReady?: () => void;
   onScrollProgress?: (progress: number, anchor?: HeadingScrollAnchor | null) => void;
 }
@@ -212,6 +214,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       resolveImageDataUrl,
       onOpenLink,
       onChange,
+      onSelectionChange,
       onReady,
       onScrollProgress,
     },
@@ -224,6 +227,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     const initialValueRef = useRef(initialValue);
     initialValueRef.current = initialValue;
     const onChangeRef = useRef(onChange);
+    const onSelectionChangeRef = useRef(onSelectionChange);
     const onReadyRef = useRef(onReady);
     const onScrollProgressRef = useRef(onScrollProgress);
     const suppressScrollEventRef = useRef(false);
@@ -237,6 +241,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
 
     onOpenLinkRef.current = onOpenLink;
     onChangeRef.current = onChange;
+    onSelectionChangeRef.current = onSelectionChange;
     onReadyRef.current = onReady;
     onScrollProgressRef.current = onScrollProgress;
     onUploadImageRef.current = onUploadImage;
@@ -541,6 +546,35 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
             scheduleCaretCenter();
           }
         });
+        if (!readOnly) {
+          let lastSelectionText: string | null = null;
+          const emitSelectionText = (text: string | null) => {
+            const normalized = text && text.trim().length > 0 ? text : null;
+            if (lastSelectionText === normalized) return;
+            lastSelectionText = normalized;
+            onSelectionChangeRef.current?.(
+              normalized === null ? null : computeSelectionStats(normalized),
+            );
+          };
+          const emitSelection = (selection: Selection) => {
+            if (selection.empty) {
+              emitSelectionText(null);
+              return;
+            }
+            emitSelectionText(
+              selection.$from.doc.textBetween(selection.from, selection.to, '\n'),
+            );
+          };
+          listener.selectionUpdated((_ctx, selection) => emitSelection(selection));
+          listener.blur(() => emitSelectionText(null));
+          listener.focus((ctx) => {
+            try {
+              emitSelection(ctx.get(editorViewCtx).state.selection);
+            } catch {
+              emitSelectionText(null);
+            }
+          });
+        }
       });
 
       crepe.create().then(() => {

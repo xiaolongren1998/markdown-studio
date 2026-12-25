@@ -49,6 +49,7 @@ interface SettingsStore extends AppSettings {
   importSettingsPatch: (patch: Partial<AppSettings>) => void;
   toggleSidebar: () => void;
   toggleOutline: () => void;
+  setShowRevisionInStatusBar: (enabled: boolean) => void;
   setSidebarWidth: (width: number) => void;
   setOutlineWidth: (width: number) => void;
   resizeSidebarBy: (delta: number) => void;
@@ -72,6 +73,7 @@ function buildPayload(s: SettingsStore): AppSettings {
     defaultMode: s.defaultMode,
     showSidebar: s.showSidebar,
     showOutline: s.showOutline,
+    showRevisionInStatusBar: s.showRevisionInStatusBar,
     sidebarWidth: s.sidebarWidth,
     outlineWidth: s.outlineWidth,
     editorMaxWidth: s.editorMaxWidth,
@@ -360,6 +362,11 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 
   toggleOutline: () => {
     set((state) => ({ showOutline: !state.showOutline }));
+    scheduleSave(get);
+  },
+
+  setShowRevisionInStatusBar: (showRevisionInStatusBar) => {
+    set({ showRevisionInStatusBar });
     scheduleSave(get);
   },
 

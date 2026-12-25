@@ -38,7 +38,7 @@ test('Source editor pipeline costs across document sizes', async ({ bench }) => 
 
     await bench(`document statistics (${lineCount.toLocaleString()} lines)`, { time: 200, iterations: 5 }, () => {
       const stats = computeDocumentStats(markdown);
-      consume(stats.characters + stats.words + stats.lines);
+      consume(stats.characters + stats.words + stats.lines + stats.paragraphs + stats.readingMinutes);
     }).run();
 
     await bench(`outline extraction (${lineCount.toLocaleString()} lines)`, { time: 200, iterations: 5 }, () => {

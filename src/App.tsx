@@ -37,7 +37,13 @@ import type { ContextMenuState } from './components/context-menu/contextMenuMode
 import { copyTextToClipboard } from './utils/clipboard';
 import { ExportDialog } from './components/dialogs/ExportDialog';
 import { MermaidPreviewModal } from './components/preview/MermaidPreviewModal';
-import { analyzeMarkdown, extractOutline, type OutlineItem } from './core/markdown/outline';
+import {
+  analyzeMarkdown,
+  EMPTY_DOCUMENT_STATS,
+  extractOutline,
+  type OutlineItem,
+  type SelectionStats,
+} from './core/markdown/outline';
 import { findOutlineItemByAnchor } from './core/markdown/headingAnchor';
 import { findNearestHeadingAtOrBefore } from './features/health/healthNavigation';
 import type { DocumentHealthIssue } from './features/health/documentHealth';
@@ -198,6 +204,7 @@ export default function App() {
     resolvedTheme,
     showSidebar,
     showOutline,
+    showRevisionInStatusBar,
     sidebarWidth,
     outlineWidth,
     editorMaxWidth,
@@ -240,6 +247,7 @@ export default function App() {
   const [workspaceTree, setWorkspaceTree] = useState<FileTreeNode[]>([]);
   const [liveMarkdown, setLiveMarkdown] = useState<string>(activeTab.content);
   const [splitPreviewMarkdown, setSplitPreviewMarkdown] = useState<string>(activeTab.content);
+  const [selectionStats, setSelectionStats] = useState<SelectionStats | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [historyDialogOpen, setHistoryDialogOpen] = useState<boolean>(false);
@@ -564,6 +572,7 @@ export default function App() {
     splitPreviewSyncRef.current?.cancel();
     setLiveMarkdown(activeTab.content);
     setSplitPreviewMarkdown(activeTab.content);
+    setSelectionStats(null);
 
     return () => {
       splitPreviewSyncRef.current?.cancel();
@@ -2544,6 +2553,7 @@ export default function App() {
                 resolveImageDataUrl={resolveImageDataUrl}
                 onOpenLink={(href) => void handleOpenLink(href)}
                 onChange={handleEditorChange}
+                onSelectionChange={setSelectionStats}
               />
             )}
             {activeTab.mode === 'source' && (
@@ -2558,6 +2568,7 @@ export default function App() {
                 onOpenLink={(href) => void handleOpenLink(href)}
                 onReady={handleEditorReady}
                 onChange={handleEditorChange}
+                onSelectionChange={setSelectionStats}
               />
             )}
             {activeTab.mode === 'split' && (
@@ -2574,6 +2585,7 @@ export default function App() {
                     onOpenLink={(href) => void handleOpenLink(href)}
                     onReady={handleEditorReady}
                     onChange={handleEditorChange}
+                    onSelectionChange={setSelectionStats}
                     onScrollProgress={handleSourceScrollProgress}
                   />
                 </div>
@@ -2615,7 +2627,9 @@ export default function App() {
           mode={activeTab.mode}
           theme={theme}
           revision={activeTab.revision}
-          stats={docStats ?? { lines: 0, characters: 0, words: 0 }}
+          stats={docStats ?? EMPTY_DOCUMENT_STATS}
+          selectionStats={selectionStats}
+          showRevision={showRevisionInStatusBar}
         />
       )}
 

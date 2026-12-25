@@ -94,6 +94,7 @@ describe('settings export', () => {
       defaultMode: 'source',
       showSidebar: true,
       showOutline: true,
+      showRevisionInStatusBar: false,
       sidebarWidth: 260,
       outlineWidth: 220,
       editorMaxWidth: 1200,

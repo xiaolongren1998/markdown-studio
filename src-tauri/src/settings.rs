@@ -33,6 +33,8 @@ pub struct AppSettings {
     pub default_mode: String,
     pub show_sidebar: bool,
     pub show_outline: bool,
+    #[serde(default)]
+    pub show_revision_in_status_bar: bool,
     pub sidebar_width: u32,
     pub outline_width: u32,
     #[serde(default)]
@@ -115,6 +117,7 @@ impl Default for AppSettings {
             default_mode: "wysiwyg".to_string(),
             show_sidebar: true,
             show_outline: true,
+            show_revision_in_status_bar: false,
             sidebar_width: 240,
             outline_width: 220,
             editor_max_width: 0,
@@ -249,6 +252,7 @@ mod tests {
         assert!(settings.open_files.is_empty());
         assert!(settings.active_file_path.is_none());
         assert_eq!(settings.last_workspace, "D:/notes");
+        assert!(!settings.show_revision_in_status_bar);
         assert_eq!(settings.sidebar_root, "");
         assert_eq!(settings.editor_max_width, 0);
         assert_eq!(settings.editor_line_height, 1.8);

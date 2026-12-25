@@ -1099,4 +1099,93 @@ describe('Source and WYSIWYG mode switching', () => {
     expect(wysiwygRef.current?.getMarkdown()).toContain('source-replaced');
     expect(wysiwygRef.current?.findTextMatches?.('needle')).toHaveLength(1);
   });
+
+  it('reports selection statistics from Source and WYSIWYG editors and clears them', async () => {
+    installBrowserStubs();
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    mountedContainers.push(container);
+    const root = createRoot(container);
+    mountedRoots.push(root);
+    const editorRef = createRef<EditorHandle>();
+    const onSelectionChange = vi.fn();
+
+    await act(async () => {
+      root.render(createElement(SourceEditor, {
+        ref: editorRef,
+        initialValue: '你好 hello\nworld',
+        docVersion: 1,
+        theme: 'light',
+        onSelectionChange,
+      }));
+    });
+    await waitForElement(container, '.cm-editor');
+
+    await act(async () => {
+      editorRef.current?.selectRange?.(0, 2);
+    });
+    expect(onSelectionChange).toHaveBeenLastCalledWith({
+      characters: 2,
+      charactersNoSpaces: 2,
+      words: 2,
+      cjkCharacters: 2,
+      latinWords: 0,
+    });
+
+    await act(async () => {
+      editorRef.current?.selectRange?.(0, 0);
+    });
+    expect(onSelectionChange).toHaveBeenLastCalledWith(null);
+
+    onSelectionChange.mockClear();
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-selection',
+        ref: editorRef,
+        initialValue: '你好 hello\nworld',
+        docVersion: 2,
+        onSelectionChange,
+      }));
+    });
+    await waitForElement(container, '.ProseMirror');
+    const readyDeadline = Date.now() + 3000;
+    while (!editorRef.current && Date.now() < readyDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+
+    await act(async () => {
+      expect(editorRef.current?.selectTextMatch?.('你好', false, 0)).toBe(true);
+    });
+    expect(onSelectionChange).toHaveBeenLastCalledWith({
+      characters: 2,
+      charactersNoSpaces: 2,
+      words: 2,
+      cjkCharacters: 2,
+      latinWords: 0,
+    });
+
+    await act(async () => {
+      const dom = container.querySelector('.ProseMirror') as HTMLElement;
+      dom.dispatchEvent(new FocusEvent('blur'));
+    });
+    expect(onSelectionChange).toHaveBeenLastCalledWith(null);
+
+    await act(async () => {
+      const dom = container.querySelector('.ProseMirror') as HTMLElement;
+      dom.dispatchEvent(new FocusEvent('focus'));
+    });
+    expect(onSelectionChange).toHaveBeenLastCalledWith({
+      characters: 2,
+      charactersNoSpaces: 2,
+      words: 2,
+      cjkCharacters: 2,
+      latinWords: 0,
+    });
+
+    await act(async () => {
+      editorRef.current?.insertText?.('');
+    });
+    expect(onSelectionChange).toHaveBeenLastCalledWith(null);
+  });
 });

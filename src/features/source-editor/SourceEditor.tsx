@@ -10,7 +10,7 @@ import { oneDark } from '@codemirror/theme-one-dark';
 import type { EditorHandle } from '../editor/WysiwygEditor';
 import { getScrollProgress, setScrollProgress } from '../editor/bidirectionalScrollSync';
 import { getHeadingScrollAnchor, getScrollTopForHeadingAnchor, type HeadingScrollAnchor } from '../editor/headingScrollSync';
-import { extractOutline } from '../../core/markdown/outline';
+import { computeSelectionStats, extractOutline, type SelectionStats } from '../../core/markdown/outline';
 import { shouldRefreshOutline } from './outlineRefresh';
 import { getLinkHrefAtPosition } from './linkAtPosition';
 
@@ -22,6 +22,7 @@ interface SourceEditorProps {
   findActive?: boolean;
   onOpenLink?: (href: string) => void;
   onChange?: (markdown: string) => void;
+  onSelectionChange?: (stats: SelectionStats | null) => void;
   onScrollProgress?: (progress: number, anchor?: HeadingScrollAnchor | null) => void;
   onReady?: () => void;
 }
@@ -82,7 +83,7 @@ const lightThemeExtension = EditorView.theme({
 });
 
 export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
-  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, onOpenLink, onChange, onScrollProgress, onReady }, ref) {
+  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, onOpenLink, onChange, onSelectionChange, onScrollProgress, onReady }, ref) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
     const themeCompartmentRef = useRef<Compartment>(new Compartment());
@@ -92,12 +93,15 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
     const initialValueRef = useRef(initialValue);
     initialValueRef.current = initialValue;
     const onChangeRef = useRef(onChange);
+    const onSelectionChangeRef = useRef(onSelectionChange);
+    const lastSelectionTextRef = useRef<string | null>(null);
     const onOpenLinkRef = useRef(onOpenLink);
     const onScrollProgressRef = useRef(onScrollProgress);
     const onReadyRef = useRef(onReady);
     const suppressScrollEventRef = useRef(false);
     const typewriterRef = useRef(typewriterMode);
     onChangeRef.current = onChange;
+    onSelectionChangeRef.current = onSelectionChange;
     onOpenLinkRef.current = onOpenLink;
     onScrollProgressRef.current = onScrollProgress;
     onReadyRef.current = onReady;
@@ -258,6 +262,23 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
           keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
           themeCompartment.of(theme === 'dark' ? oneDark : lightThemeExtension),
           EditorView.updateListener.of((update) => {
+            if (update.focusChanged && !update.view.hasFocus) {
+              if (lastSelectionTextRef.current !== null) {
+                lastSelectionTextRef.current = null;
+                onSelectionChangeRef.current?.(null);
+              }
+            } else if (update.docChanged || update.selectionSet || update.focusChanged) {
+              const range = update.state.selection.main;
+              const rawText =
+                range.from === range.to ? '' : update.state.sliceDoc(range.from, range.to);
+              const selectedText = rawText.trim().length > 0 ? rawText : null;
+              if (lastSelectionTextRef.current !== selectedText) {
+                lastSelectionTextRef.current = selectedText;
+                onSelectionChangeRef.current?.(
+                  selectedText === null ? null : computeSelectionStats(selectedText),
+                );
+              }
+            }
             if (update.docChanged) {
               const next = update.state.doc.toString();
               latestMarkdownRef.current = next;

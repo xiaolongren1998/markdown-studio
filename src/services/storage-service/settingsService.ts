@@ -102,6 +102,10 @@ export function mergeSettingsWithDefaults(loaded: Partial<AppSettings> | null | 
       typeof merged.historyEnabled === 'boolean'
         ? merged.historyEnabled
         : DEFAULT_SETTINGS.historyEnabled,
+    showRevisionInStatusBar:
+      typeof merged.showRevisionInStatusBar === 'boolean'
+        ? merged.showRevisionInStatusBar
+        : DEFAULT_SETTINGS.showRevisionInStatusBar,
     historyMaxSnapshots: Math.round(
       clampNumber(
         merged.historyMaxSnapshots,

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeMarkdown, computeDocumentStats, extractOutline } from '../../src/core/markdown/outline';
+import {
+  analyzeMarkdown,
+  computeDocumentStats,
+  computeSelectionStats,
+  estimateReadingMinutes,
+  extractOutline,
+} from '../../src/core/markdown/outline';
 
 describe('outline & stats helpers', () => {
   it('extracts H1-H6 headings while ignoring headings inside fenced code blocks', () => {
@@ -72,7 +78,7 @@ describe('outline & stats helpers', () => {
         .split(/\s+/)
         .filter(Boolean).length;
 
-      expect(computeDocumentStats(markdown)).toEqual({
+      expect(computeDocumentStats(markdown)).toMatchObject({
         lines,
         characters,
         words: cjkCharacters + latinWords,
@@ -96,10 +102,124 @@ describe('outline & stats helpers', () => {
       .split(/\s+/)
       .filter(Boolean).length;
 
-    expect(computeDocumentStats(markdown)).toEqual({
+    expect(computeDocumentStats(markdown)).toMatchObject({
       lines: markdown.split(/\r?\n/).length,
       characters: markdown.replace(/\r?\n/g, '').length,
       words: cjkCharacters + latinWords,
+    });
+  });
+
+  it('reports CJK characters, Latin tokens, non-space characters, paragraphs, and reading time', () => {
+    const mixed = computeDocumentStats('你好世界 hello world\n第二行');
+    expect(mixed).toMatchObject({
+      lines: 2,
+      characters: 19,
+      charactersNoSpaces: 17,
+      cjkCharacters: 7,
+      latinWords: 2,
+      words: 9,
+      paragraphs: 1,
+    });
+
+    expect(computeDocumentStats('中文，English mixed')).toMatchObject({
+      characters: 16,
+      charactersNoSpaces: 15,
+      cjkCharacters: 2,
+      latinWords: 2,
+      words: 4,
+      paragraphs: 1,
+    });
+
+    expect(computeDocumentStats('one\rtwo')).toMatchObject({
+      lines: 1,
+      characters: 7,
+      charactersNoSpaces: 6,
+      cjkCharacters: 0,
+      latinWords: 2,
+      words: 2,
+      paragraphs: 1,
+    });
+
+    expect(computeDocumentStats('你好😀\nA\u00a0B')).toMatchObject({
+      lines: 2,
+      characters: 7,
+      charactersNoSpaces: 6,
+      cjkCharacters: 2,
+      latinWords: 3,
+      words: 5,
+      paragraphs: 1,
+    });
+
+    expect(computeDocumentStats('')).toEqual({
+      lines: 1,
+      characters: 0,
+      words: 0,
+      charactersNoSpaces: 0,
+      cjkCharacters: 0,
+      latinWords: 0,
+      paragraphs: 0,
+      readingMinutes: 0,
+    });
+
+    expect(computeDocumentStats('  \n\n  ')).toMatchObject({
+      lines: 3,
+      paragraphs: 0,
+      words: 0,
+      readingMinutes: 0,
+    });
+  });
+
+  it('counts paragraphs by blank-line separated blocks and includes fenced code blocks', () => {
+    const markdown = [
+      '# 标题',
+      '',
+      '第一段',
+      '续行 `inline` 仍属同段',
+      '',
+      '',
+      '第二段',
+    ].join('\n');
+
+    const stats = computeDocumentStats(markdown);
+    expect(stats.lines).toBe(7);
+    expect(stats.paragraphs).toBe(3);
+
+    const fenced = computeDocumentStats('```\n# not heading\n中文\n```');
+    expect(fenced).toMatchObject({
+      lines: 4,
+      paragraphs: 1,
+      cjkCharacters: 2,
+      latinWords: 5,
+      words: 7,
+    });
+  });
+
+  it('estimates reading minutes with CJK and Latin speed constants and rounds to whole minutes', () => {
+    expect(estimateReadingMinutes(0, 0)).toBe(0);
+    expect(estimateReadingMinutes(400, 0)).toBe(1);
+    expect(estimateReadingMinutes(1000, 0)).toBe(3);
+    expect(estimateReadingMinutes(0, 220)).toBe(1);
+    expect(estimateReadingMinutes(0, 440)).toBe(2);
+    expect(estimateReadingMinutes(400, 220)).toBe(2);
+
+    expect(computeDocumentStats('中文'.repeat(500)).readingMinutes).toBe(3);
+    expect(computeDocumentStats('中'.repeat(400)).readingMinutes).toBe(1);
+  });
+
+  it('computes selection stats with the same counting rules as document stats', () => {
+    expect(computeSelectionStats('')).toEqual({
+      characters: 0,
+      charactersNoSpaces: 0,
+      words: 0,
+      cjkCharacters: 0,
+      latinWords: 0,
+    });
+    expect(computeSelectionStats('你好 hello\nworld')).toEqual({
+      characters: 13,
+      charactersNoSpaces: 12,
+      words: 4,
+      cjkCharacters: 2,
+      latinWords: 2,
     });
   });
 });

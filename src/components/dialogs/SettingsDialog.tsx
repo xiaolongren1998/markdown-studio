@@ -104,6 +104,7 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
   const {
     theme,
     defaultMode,
+    showRevisionInStatusBar,
     defaultFontSize,
     editorLineHeight,
     typographyPreset,
@@ -118,6 +119,7 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     activeThemeId,
     setTheme,
     setDefaultMode,
+    setShowRevisionInStatusBar,
     setDefaultFontSize,
     setEditorLineHeight,
     setParagraphSpacing,
@@ -700,6 +702,17 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
                     <option value="wysiwyg">可视化编辑</option>
                     <option value="source">Markdown 源码</option>
                   </select>
+                </label>
+                <label className="settings-row">
+                  <span className="settings-row-label">
+                    <span>状态栏显示修订版本号</span>
+                    <small>调试用途：在状态栏显示 Rev #编号；默认隐藏，不影响文档内容</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={showRevisionInStatusBar}
+                    onChange={(e) => setShowRevisionInStatusBar(e.target.checked)}
+                  />
                 </label>
               </>
             )}
