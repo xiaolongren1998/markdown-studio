@@ -1,7 +1,7 @@
 use crate::portable_path;
 use serde::Serialize;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 #[derive(Debug, Clone, Serialize)]
@@ -98,6 +98,10 @@ pub struct WorkspaceContentMatch {
     pub file_name: String,
     pub line_number: usize,
     pub line_preview: String,
+    pub context_before: String,
+    pub context_after: String,
+    pub match_count: usize,
+    pub file_modified: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -114,17 +118,86 @@ const MAX_CONTENT_SEARCH_FILE_BYTES: u64 = 5 * 1024 * 1024;
 const MAX_CONTENT_SEARCH_DEPTH: usize = 8;
 const MAX_LINE_PREVIEW_CHARS: usize = 240;
 
-fn line_contains_query(
+#[derive(Debug, Clone, Copy)]
+struct ContentSearchOptions {
+    case_sensitive: bool,
+    whole_word: bool,
+}
+
+enum WorkspaceSearchTarget {
+    Workspace,
+    Folder(PathBuf),
+    File(PathBuf),
+}
+
+fn is_word_char(value: char) -> bool {
+    value.is_ascii_alphanumeric() || value == '_'
+}
+
+fn count_line_matches(
     line: &str,
     query: &str,
     lowercase_query: &str,
-    case_sensitive: bool,
-) -> bool {
-    if case_sensitive {
-        line.contains(query)
-    } else {
-        line.to_lowercase().contains(lowercase_query)
+    options: ContentSearchOptions,
+) -> usize {
+    if query.is_empty() {
+        return 0;
     }
+    let lowercased_line = if options.case_sensitive {
+        String::new()
+    } else {
+        line.to_lowercase()
+    };
+    let haystack = if options.case_sensitive {
+        line
+    } else {
+        lowercased_line.as_str()
+    };
+    let needle = if options.case_sensitive {
+        query
+    } else {
+        lowercase_query
+    };
+    if needle.is_empty() {
+        return 0;
+    }
+    let first_is_word = needle.chars().next().map(is_word_char).unwrap_or(false);
+    let last_is_word = needle.chars().last().map(is_word_char).unwrap_or(false);
+
+    let mut count = 0usize;
+    let mut search_from = 0usize;
+    while search_from < haystack.len() {
+        let Some(relative) = haystack[search_from..].find(needle) else {
+            break;
+        };
+        let start = search_from + relative;
+        let end = start + needle.len();
+        let boundary_ok = !options.whole_word
+            || !(first_is_word
+                && haystack[..start]
+                    .chars()
+                    .next_back()
+                    .map(is_word_char)
+                    .unwrap_or(false))
+                && !(last_is_word
+                    && haystack[end..]
+                        .chars()
+                        .next()
+                        .map(is_word_char)
+                        .unwrap_or(false));
+        if boundary_ok {
+            count += 1;
+            search_from = end;
+        } else {
+            let next_after_start = haystack[start..]
+                .chars()
+                .next()
+                .map(|value| start + value.len_utf8())
+                .unwrap_or(haystack.len());
+            search_from = next_after_start.max(start + 1);
+        }
+    }
+    count
 }
 
 fn line_preview(line: &str) -> String {
@@ -136,12 +209,101 @@ fn line_preview(line: &str) -> String {
     preview
 }
 
+fn push_file_content_matches(
+    path: &Path,
+    content: &str,
+    query: &str,
+    lowercase_query: &str,
+    options: ContentSearchOptions,
+    file_modified: u64,
+    result: &mut WorkspaceContentSearchResult,
+) {
+    let file_path = portable_path(path);
+    let file_name = path
+        .file_name()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let lines: Vec<&str> = content.lines().collect();
+    for (index, line) in lines.iter().enumerate() {
+        let match_count = count_line_matches(line, query, lowercase_query, options);
+        if match_count == 0 {
+            continue;
+        }
+        if result.matches.len() >= MAX_CONTENT_SEARCH_RESULTS {
+            result.truncated = true;
+            break;
+        }
+        let context_before = if index > 0 {
+            line_preview(lines[index - 1])
+        } else {
+            String::new()
+        };
+        let context_after = if index + 1 < lines.len() {
+            line_preview(lines[index + 1])
+        } else {
+            String::new()
+        };
+        result.matches.push(WorkspaceContentMatch {
+            file_path: file_path.clone(),
+            file_name: file_name.clone(),
+            line_number: index + 1,
+            line_preview: line_preview(line),
+            context_before,
+            context_after,
+            match_count,
+            file_modified,
+        });
+    }
+}
+
+fn search_workspace_file(
+    path: &Path,
+    query: &str,
+    lowercase_query: &str,
+    options: ContentSearchOptions,
+    result: &mut WorkspaceContentSearchResult,
+) {
+    let metadata = match fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(_) => {
+            result.unreadable_files += 1;
+            return;
+        }
+    };
+    if metadata.len() > MAX_CONTENT_SEARCH_FILE_BYTES {
+        result.skipped_large_files += 1;
+        return;
+    }
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(_) => {
+            result.unreadable_files += 1;
+            return;
+        }
+    };
+    let file_modified = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0);
+    push_file_content_matches(
+        path,
+        &content,
+        query,
+        lowercase_query,
+        options,
+        file_modified,
+        result,
+    );
+}
+
 fn search_workspace_dir(
     dir: &Path,
     depth: usize,
     query: &str,
     lowercase_query: &str,
-    case_sensitive: bool,
+    options: ContentSearchOptions,
     result: &mut WorkspaceContentSearchResult,
 ) -> Result<(), String> {
     if depth > MAX_CONTENT_SEARCH_DEPTH || result.truncated {
@@ -179,7 +341,7 @@ fn search_workspace_dir(
                 depth + 1,
                 query,
                 lowercase_query,
-                case_sensitive,
+                options,
                 result,
             )?;
             continue;
@@ -189,57 +351,72 @@ fn search_workspace_dir(
             continue;
         }
 
-        let metadata = match entry.metadata() {
-            Ok(metadata) => metadata,
-            Err(_) => {
-                result.unreadable_files += 1;
-                continue;
-            }
-        };
-        if metadata.len() > MAX_CONTENT_SEARCH_FILE_BYTES {
-            result.skipped_large_files += 1;
-            continue;
-        }
-
-        let content = match fs::read_to_string(&path) {
-            Ok(content) => content,
-            Err(_) => {
-                result.unreadable_files += 1;
-                continue;
-            }
-        };
-
-        let file_name = path
-            .file_name()
-            .map(|value| value.to_string_lossy().to_string())
-            .unwrap_or_else(|| name.clone());
-
-        for (index, line) in content.lines().enumerate() {
-            if !line_contains_query(line, query, lowercase_query, case_sensitive) {
-                continue;
-            }
-
-            if result.matches.len() >= MAX_CONTENT_SEARCH_RESULTS {
-                result.truncated = true;
-                break;
-            }
-
-            result.matches.push(WorkspaceContentMatch {
-                file_path: portable_path(&path),
-                file_name: file_name.clone(),
-                line_number: index + 1,
-                line_preview: line_preview(line),
-            });
-        }
+        search_workspace_file(&path, query, lowercase_query, options, result);
     }
 
     Ok(())
+}
+
+fn resolve_workspace_search_target(
+    root: &Path,
+    scope: &str,
+    target_path: &str,
+) -> Result<WorkspaceSearchTarget, String> {
+    let normalized_scope = scope.trim().to_ascii_lowercase();
+    if normalized_scope.is_empty() || normalized_scope == "workspace" || normalized_scope == "all" {
+        return Ok(WorkspaceSearchTarget::Workspace);
+    }
+    if normalized_scope == "folder" {
+        let target = if target_path.trim().is_empty() {
+            root.to_path_buf()
+        } else {
+            PathBuf::from(target_path)
+        };
+        let canonical = target
+            .canonicalize()
+            .map_err(|error| format!("无法访问搜索文件夹: {}", error))?;
+        if !canonical.is_dir() {
+            return Err(format!("搜索范围不是文件夹: {}", canonical.display()));
+        }
+        if !canonical.starts_with(root) {
+            return Err(format!(
+                "搜索文件夹不在当前工作目录内: {}",
+                canonical.display()
+            ));
+        }
+        return Ok(WorkspaceSearchTarget::Folder(canonical));
+    }
+    if normalized_scope == "currentfile" || normalized_scope == "current_file" {
+        if target_path.trim().is_empty() {
+            return Err("当前文档尚未保存到磁盘，无法搜索当前文件".to_string());
+        }
+        let canonical = PathBuf::from(target_path)
+            .canonicalize()
+            .map_err(|error| format!("无法访问当前文档: {}", error))?;
+        if !canonical.is_file() {
+            return Err(format!("搜索目标不是文件: {}", canonical.display()));
+        }
+        if !canonical.starts_with(root) {
+            return Err(format!(
+                "搜索文件不在当前工作目录内: {}",
+                canonical.display()
+            ));
+        }
+        if !is_supported_doc(&canonical) {
+            return Err("仅支持搜索 Markdown 文本文件".to_string());
+        }
+        return Ok(WorkspaceSearchTarget::File(canonical));
+    }
+    Err(format!("不支持的搜索范围: {}", scope))
 }
 
 fn search_workspace_content_sync(
     root_path: String,
     query: String,
     case_sensitive: bool,
+    whole_word: bool,
+    scope: String,
+    target_path: String,
 ) -> Result<WorkspaceContentSearchResult, String> {
     let query = query.trim().to_string();
     if query.is_empty() {
@@ -257,6 +434,7 @@ fn search_workspace_content_sync(
     if !root.is_dir() {
         return Err(format!("工作目录不是文件夹: {}", root.display()));
     }
+    let target = resolve_workspace_search_target(&root, &scope, &target_path)?;
 
     let mut result = WorkspaceContentSearchResult {
         matches: Vec::new(),
@@ -265,14 +443,31 @@ fn search_workspace_content_sync(
         unreadable_files: 0,
     };
     let lowercase_query = query.to_lowercase();
-    search_workspace_dir(
-        &root,
-        0,
-        &query,
-        &lowercase_query,
+    let options = ContentSearchOptions {
         case_sensitive,
-        &mut result,
-    )?;
+        whole_word,
+    };
+    match target {
+        WorkspaceSearchTarget::Workspace => search_workspace_dir(
+            &root,
+            0,
+            &query,
+            &lowercase_query,
+            options,
+            &mut result,
+        )?,
+        WorkspaceSearchTarget::Folder(folder) => search_workspace_dir(
+            &folder,
+            0,
+            &query,
+            &lowercase_query,
+            options,
+            &mut result,
+        )?,
+        WorkspaceSearchTarget::File(file) => {
+            search_workspace_file(&file, &query, &lowercase_query, options, &mut result);
+        }
+    }
     Ok(result)
 }
 
@@ -281,9 +476,19 @@ pub async fn search_workspace_content(
     root_path: String,
     query: String,
     case_sensitive: bool,
+    whole_word: bool,
+    scope: String,
+    target_path: String,
 ) -> Result<WorkspaceContentSearchResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        search_workspace_content_sync(root_path, query, case_sensitive)
+        search_workspace_content_sync(
+            root_path,
+            query,
+            case_sensitive,
+            whole_word,
+            scope,
+            target_path,
+        )
     })
     .await
     .map_err(|error| format!("工作空间搜索任务执行失败: {}", error))?
@@ -596,16 +801,23 @@ pub fn get_file_metadata(path: String) -> Result<Option<FileMetadata>, String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        FileMetadata, MAX_CONTENT_SEARCH_FILE_BYTES, MAX_CONTENT_SEARCH_RESULTS,
+        ContentSearchOptions, FileMetadata, MAX_CONTENT_SEARCH_FILE_BYTES, MAX_CONTENT_SEARCH_RESULTS,
         MAX_LINE_PREVIEW_CHARS, WorkspaceContentSearchResult, classify_shell_delete_error,
         delete_entry, get_file_metadata, get_file_mtime, move_entry_to_trash, read_dir_recursive,
-        search_workspace_dir,
+        search_workspace_content_sync, search_workspace_dir,
     };
     use std::fs;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static TEST_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+    fn content_options(case_sensitive: bool) -> ContentSearchOptions {
+        ContentSearchOptions {
+            case_sensitive,
+            whole_word: false,
+        }
+    }
 
     fn test_dir() -> PathBuf {
         let sequence = TEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
@@ -667,7 +879,15 @@ mod tests {
             unreadable_files: 0,
         };
         let lowercase_query = "needle".to_lowercase();
-        search_workspace_dir(&root, 0, "needle", &lowercase_query, false, &mut result).unwrap();
+        search_workspace_dir(
+            &root,
+            0,
+            "needle",
+            &lowercase_query,
+            content_options(false),
+            &mut result,
+        )
+        .unwrap();
         assert_eq!(result.matches.len(), 2);
         assert_eq!(result.matches[0].file_name, "notes.md");
         assert_eq!(result.matches[0].line_number, 1);
@@ -684,7 +904,7 @@ mod tests {
             0,
             "needle",
             &lowercase_query,
-            true,
+            content_options(true),
             &mut case_sensitive,
         )
         .unwrap();
@@ -710,7 +930,15 @@ mod tests {
             unreadable_files: 0,
         };
         let lowercase_query = "needle".to_lowercase();
-        search_workspace_dir(&root, 0, "needle", &lowercase_query, false, &mut result).unwrap();
+        search_workspace_dir(
+            &root,
+            0,
+            "needle",
+            &lowercase_query,
+            content_options(false),
+            &mut result,
+        )
+        .unwrap();
 
         assert_eq!(result.matches.len(), MAX_CONTENT_SEARCH_RESULTS);
         assert!(result.truncated);
@@ -735,7 +963,15 @@ mod tests {
             unreadable_files: 0,
         };
         let lowercase_query = "needle".to_lowercase();
-        search_workspace_dir(&root, 0, "needle", &lowercase_query, false, &mut result).unwrap();
+        search_workspace_dir(
+            &root,
+            0,
+            "needle",
+            &lowercase_query,
+            content_options(false),
+            &mut result,
+        )
+        .unwrap();
 
         assert_eq!(result.skipped_large_files, 1);
         assert_eq!(result.matches.len(), 1);
@@ -745,6 +981,121 @@ mod tests {
         );
         assert!(result.matches[0].line_preview.ends_with('…'));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn supports_whole_word_matches_context_lines_and_per_line_counts() {
+        let root = test_dir();
+        fs::write(
+            root.join("notes.md"),
+            "before context\nneedle needle\nneedles and needle_here\nafter context needle",
+        )
+        .unwrap();
+        let root_path = root.to_string_lossy().to_string();
+
+        let result = search_workspace_content_sync(
+            root_path.clone(),
+            "needle".to_string(),
+            false,
+            true,
+            "workspace".to_string(),
+            String::new(),
+        )
+        .unwrap();
+        assert_eq!(result.matches.len(), 2);
+        assert_eq!(result.matches[0].line_number, 2);
+        assert_eq!(result.matches[0].match_count, 2);
+        assert_eq!(result.matches[0].context_before, "before context");
+        assert_eq!(result.matches[0].context_after, "needles and needle_here");
+        assert!(result.matches[0].file_modified > 0);
+        assert_eq!(result.matches[1].line_number, 4);
+        assert_eq!(result.matches[1].match_count, 1);
+        assert_eq!(result.matches[1].context_after, "");
+
+        let without_whole_word = search_workspace_content_sync(
+            root_path,
+            "needle".to_string(),
+            false,
+            false,
+            "workspace".to_string(),
+            String::new(),
+        )
+        .unwrap();
+        assert_eq!(without_whole_word.matches.len(), 3);
+        assert_eq!(without_whole_word.matches[1].match_count, 2);
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn filters_workspace_content_search_by_folder_and_current_file() {
+        let root = test_dir();
+        fs::create_dir_all(root.join("sub").join("deep")).unwrap();
+        fs::write(root.join("root.md"), "needle at root").unwrap();
+        fs::write(root.join("sub").join("inside.md"), "needle inside folder").unwrap();
+        fs::write(
+            root.join("sub").join("deep").join("nested.md"),
+            "needle nested",
+        )
+        .unwrap();
+        let root_path = root.to_string_lossy().to_string();
+        let folder_path = root.join("sub").to_string_lossy().to_string();
+        let file_path = root.join("root.md").to_string_lossy().to_string();
+
+        let folder_result = search_workspace_content_sync(
+            root_path.clone(),
+            "needle".to_string(),
+            false,
+            false,
+            "folder".to_string(),
+            folder_path,
+        )
+        .unwrap();
+        assert_eq!(folder_result.matches.len(), 2);
+        let mut folder_names: Vec<&str> = folder_result
+            .matches
+            .iter()
+            .map(|item| item.file_name.as_str())
+            .collect();
+        folder_names.sort();
+        assert_eq!(folder_names, vec!["inside.md", "nested.md"]);
+
+        let current_file_result = search_workspace_content_sync(
+            root_path.clone(),
+            "needle".to_string(),
+            false,
+            false,
+            "currentFile".to_string(),
+            file_path,
+        )
+        .unwrap();
+        assert_eq!(current_file_result.matches.len(), 1);
+        assert_eq!(current_file_result.matches[0].file_name, "root.md");
+
+        let outside = test_dir();
+        fs::write(outside.join("outside.md"), "needle").unwrap();
+        let outside_error = search_workspace_content_sync(
+            root_path.clone(),
+            "needle".to_string(),
+            false,
+            false,
+            "currentFile".to_string(),
+            outside.join("outside.md").to_string_lossy().to_string(),
+        );
+        assert!(outside_error.is_err());
+
+        let unknown_scope = search_workspace_content_sync(
+            root_path,
+            "needle".to_string(),
+            false,
+            false,
+            "unknown".to_string(),
+            String::new(),
+        );
+        assert!(unknown_scope.is_err());
+
+        fs::remove_dir_all(root).unwrap();
+        fs::remove_dir_all(outside).unwrap();
     }
 
     #[test]
@@ -908,7 +1259,7 @@ mod tests {
             0,
             "outside",
             &lowercase_query,
-            false,
+            content_options(false),
             &mut search_result,
         )
         .unwrap();

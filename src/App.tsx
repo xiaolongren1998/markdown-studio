@@ -69,7 +69,7 @@ import type { TypographyFixPlan, TypographyIssue } from './core/markdown/typogra
 import { hasFileExtension, resolveDocumentLink } from './services/link-service/documentLink';
 import { normalizeNewFileName, validateEntryName } from './features/workspace/entryName';
 import { createFindMatchCounter, findMatches, replaceAllMatchesFromRanges, replaceSingleMatch } from './core/markdown/search';
-import { fileService, type FileMetadata, type FileTreeNode, type WorkspaceContentMatch } from './services/file-service/fileService';
+import { fileService, type FileMetadata, type FileTreeNode, type WorkspaceContentMatch, type WorkspaceContentSearchOptions } from './services/file-service/fileService';
 import { runDeleteEntryFlow } from './services/file-service/fileDeleteFlow';
 import { imageService, type WorkspaceMarkdownUpdate } from './services/image-service/imageService';
 import { resolveLocalImagePath } from './services/image-service/imagePath';
@@ -320,6 +320,8 @@ export default function App() {
     tabId: string;
     query: string;
     lineNumber: number;
+    caseSensitive: boolean;
+    wholeWord: boolean;
     readyRevision: number;
     requiresReadySignal: boolean;
   } | null>(null);
@@ -944,7 +946,6 @@ export default function App() {
       setPendingWorkspaceNavigation(null);
       return;
     }
-    if (caseSensitive) return;
     if (pending.requiresReadySignal && editorReadyRevision <= pending.readyRevision) return;
 
     const editor = editorRef.current;
@@ -954,8 +955,8 @@ export default function App() {
       markdown,
       pending.query,
       pending.lineNumber,
-      false,
-      wholeWord,
+      pending.caseSensitive,
+      pending.wholeWord,
     );
     if (matchIndex === null) {
       setPendingWorkspaceNavigation(null);
@@ -964,7 +965,8 @@ export default function App() {
 
     let targetOffset: number | undefined;
     if (activeTab.mode === 'wysiwyg') {
-      const visibleMatches = editor.findTextMatches?.(pending.query, false, wholeWord) ?? [];
+      const visibleMatches =
+        editor.findTextMatches?.(pending.query, pending.caseSensitive, pending.wholeWord) ?? [];
       // The Crepe instance becomes searchable only after its ready callback.
       if (visibleMatches.length === 0) {
         setPendingWorkspaceNavigation(null);
@@ -974,10 +976,21 @@ export default function App() {
         setPendingWorkspaceNavigation(null);
         return;
       }
-      const selected = editor.selectTextMatch?.(pending.query, false, matchIndex, wholeWord) ?? false;
+      const selected =
+        editor.selectTextMatch?.(
+          pending.query,
+          pending.caseSensitive,
+          matchIndex,
+          pending.wholeWord,
+        ) ?? false;
       if (!selected) return;
     } else {
-      const matches = findMatches(markdown, pending.query, false, wholeWord);
+      const matches = findMatches(
+        markdown,
+        pending.query,
+        pending.caseSensitive,
+        pending.wholeWord,
+      );
       const match = matches[matchIndex];
       if (!match) {
         setPendingWorkspaceNavigation(null);
@@ -1002,8 +1015,6 @@ export default function App() {
     activeTab.filePath,
     activeTab.id,
     activeTab.mode,
-    caseSensitive,
-    wholeWord,
     editorReadyRevision,
     findOpen,
     findQuery,
@@ -1310,12 +1321,13 @@ export default function App() {
   }, [activeTabId, hydrated, sessionRestoreComplete, setOpenFiles, tabs]);
 
   const handleSearchWorkspaceContent = useCallback(
-    (query: string) => fileService.searchWorkspaceContent(sidebarRoot, query, false),
+    (query: string, options?: WorkspaceContentSearchOptions) =>
+      fileService.searchWorkspaceContent(sidebarRoot, query, options),
     [sidebarRoot],
   );
 
   const handleSelectWorkspaceSearchResult = useCallback(
-    async (result: WorkspaceContentMatch, query: string) => {
+    async (result: WorkspaceContentMatch, query: string, options?: WorkspaceContentSearchOptions) => {
       resetFindNavigationSession();
       const sourceEntry = buildNavigationEntryForActiveTab();
       const previousState = useDocumentStore.getState();
@@ -1328,7 +1340,10 @@ export default function App() {
       const targetState = useDocumentStore.getState();
       const targetTabId = targetState.activeTabId;
       const targetTab = targetState.tabs.find((tab) => tab.id === targetTabId);
-      setCaseSensitive(false);
+      const searchCaseSensitive = options?.caseSensitive ?? false;
+      const searchWholeWord = options?.wholeWord ?? false;
+      setCaseSensitive(searchCaseSensitive);
+      setWholeWord(searchWholeWord);
       setFindQuery(query);
       setFindOpen(true);
       setActiveMatchIdx(0);
@@ -1336,6 +1351,8 @@ export default function App() {
         tabId: targetTabId,
         query,
         lineNumber: result.lineNumber,
+        caseSensitive: searchCaseSensitive,
+        wholeWord: searchWholeWord,
         readyRevision: editorReadyRevision,
         requiresReadySignal:
           targetTabId !== previousTabId || targetTab?.editorVersion !== previousEditorVersion,
@@ -3155,7 +3172,9 @@ export default function App() {
               onOpenWorkspace={() => void handleOpenWorkspace()}
               onRefreshWorkspace={() => refreshWorkspaceTree()}
               onSelectFile={(p) => void openFileWithNavigation(p, { updateSidebarRoot: false })}
-              onSelectSearchResult={(result, query) => void handleSelectWorkspaceSearchResult(result, query)}
+              onSelectSearchResult={(result, query, options) =>
+                void handleSelectWorkspaceSearchResult(result, query, options)
+              }
               onSearchWorkspaceContent={handleSearchWorkspaceContent}
               onCommitCreateFile={handleCommitCreateFile}
               onCommitCreateFolder={handleCommitCreateFolder}

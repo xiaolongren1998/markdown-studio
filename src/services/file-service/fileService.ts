@@ -28,6 +28,19 @@ export interface WorkspaceContentMatch {
   fileName: string;
   lineNumber: number;
   linePreview: string;
+  contextBefore?: string;
+  contextAfter?: string;
+  matchCount?: number;
+  fileModified?: number;
+}
+
+export type WorkspaceContentSearchScope = 'workspace' | 'folder' | 'currentFile';
+
+export interface WorkspaceContentSearchOptions {
+  caseSensitive?: boolean;
+  wholeWord?: boolean;
+  scope?: WorkspaceContentSearchScope;
+  targetPath?: string | null;
 }
 
 export interface WorkspaceContentSearchResult {
@@ -224,7 +237,7 @@ export const fileService = {
   async searchWorkspaceContent(
     rootPath: string,
     query: string,
-    caseSensitive = false,
+    options: WorkspaceContentSearchOptions = {},
   ): Promise<WorkspaceContentSearchResult> {
     if (!isTauriRuntime() || !query.trim()) {
       return { matches: [], truncated: false, skippedLargeFiles: 0, unreadableFiles: 0 };
@@ -232,7 +245,10 @@ export const fileService = {
     return invoke<WorkspaceContentSearchResult>('search_workspace_content', {
       rootPath,
       query,
-      caseSensitive,
+      caseSensitive: options.caseSensitive ?? false,
+      wholeWord: options.wholeWord ?? false,
+      scope: options.scope ?? 'workspace',
+      targetPath: options.targetPath ?? '',
     });
   },
 

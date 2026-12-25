@@ -2,7 +2,7 @@
 
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SidebarPanel } from '../../src/components/sidebar/SidebarPanel';
 import type {
   WorkspaceContentMatch,
@@ -25,6 +25,10 @@ const result: WorkspaceContentSearchResult = {
 
 const mountedRoots: Root[] = [];
 const mountedContainers: HTMLElement[] = [];
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+});
 
 afterEach(async () => {
   await act(async () => {
@@ -97,7 +101,15 @@ describe('SidebarPanel workspace content search', () => {
     });
 
     expect(onSearchWorkspaceContent).toHaveBeenCalledTimes(1);
-    expect(onSearchWorkspaceContent).toHaveBeenCalledWith('needle');
+    expect(onSearchWorkspaceContent).toHaveBeenCalledWith(
+      'needle',
+      expect.objectContaining({
+        caseSensitive: false,
+        wholeWord: false,
+        scope: 'workspace',
+        targetPath: null,
+      }),
+    );
     expect(container.querySelector('.workspace-search-result')).not.toBeNull();
     expect(container.textContent).toContain('第 12 行');
     expect(container.textContent).toContain(match.linePreview);
@@ -105,7 +117,16 @@ describe('SidebarPanel workspace content search', () => {
     await act(async () => {
       (container.querySelector('.workspace-search-result') as HTMLButtonElement).click();
     });
-    expect(onSelectSearchResult).toHaveBeenCalledWith(match, 'needle');
+    expect(onSelectSearchResult).toHaveBeenCalledWith(
+      match,
+      'needle',
+      expect.objectContaining({
+        caseSensitive: false,
+        wholeWord: false,
+        scope: 'workspace',
+        targetPath: null,
+      }),
+    );
   });
 
   it('spins the refresh icon until the workspace refresh finishes', async () => {

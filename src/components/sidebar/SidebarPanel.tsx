@@ -15,6 +15,7 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  History as HistoryIcon,
   XCircle,
   FolderPlus,
   Pencil,
@@ -27,10 +28,26 @@ import { WorkspaceImageAssetsPanel, type WorkspaceImageAssetsPanelHandle } from 
 import type {
   FileTreeNode,
   WorkspaceContentMatch,
+  WorkspaceContentSearchOptions,
   WorkspaceContentSearchResult,
+  WorkspaceContentSearchScope,
 } from '../../services/file-service/fileService';
 import type { WorkspaceMarkdownUpdate } from '../../services/image-service/imageService';
 import { getFileTreeAncestorDirectories, getFileTreeNameMatch, searchFileTree } from '../../features/workspace/fileTreeSearch';
+import {
+  buildWorkspaceSearchRenderPlan,
+  clearWorkspaceSearchHistory,
+  countWorkspaceSearchResults,
+  groupWorkspaceSearchMatches,
+  highlightWorkspaceSearchText,
+  loadWorkspaceSearchHistory,
+  recordWorkspaceSearchQuery,
+  resolveWorkspaceSearchTarget,
+  saveWorkspaceSearchHistory,
+  WORKSPACE_SEARCH_PAGE_SIZE,
+  type WorkspaceSearchSort,
+} from '../../features/workspaceSearch/workspaceSearch';
+import { isImeComposition } from '../../utils/keyboard';
 import { InlineEditInput } from '../common/InlineEditInput';
 
 const INLINE_EDIT_PATH = '__markdown_studio_inline_edit__';
@@ -61,8 +78,15 @@ interface SidebarPanelProps {
   onOpenWorkspace: () => void;
   onRefreshWorkspace: () => Promise<boolean>;
   onSelectFile: (filePath: string) => void;
-  onSelectSearchResult: (result: WorkspaceContentMatch, query: string) => void;
-  onSearchWorkspaceContent: (query: string) => Promise<WorkspaceContentSearchResult>;
+  onSelectSearchResult: (
+    result: WorkspaceContentMatch,
+    query: string,
+    options: WorkspaceContentSearchOptions,
+  ) => void;
+  onSearchWorkspaceContent: (
+    query: string,
+    options: WorkspaceContentSearchOptions,
+  ) => Promise<WorkspaceContentSearchResult>;
   onCommitCreateFile: (parentDir: string, name: string) => Promise<void>;
   onCommitCreateFolder: (parentDir: string, name: string) => Promise<void>;
   onCommitRenameEntry: (node: FileTreeNode, nextName: string) => Promise<void>;
@@ -80,6 +104,10 @@ function getWorkspaceLabel(workspacePath: string): string {
 function parentDirOf(path: string): string {
   const index = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
   return index > 0 ? path.slice(0, index) : '';
+}
+
+function getSearchMatchKey(match: WorkspaceContentMatch): string {
+  return `${match.filePath}:${match.lineNumber}`;
 }
 
 function isSameOrDescendantPath(candidatePath: string, rootPath: string): boolean {
@@ -130,12 +158,62 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
   const [contentSearchResult, setContentSearchResult] = useState<WorkspaceContentSearchResult | null>(null);
   const [contentSearchLoading, setContentSearchLoading] = useState(false);
   const [contentSearchError, setContentSearchError] = useState<string | null>(null);
+  const [contentSearchCancelled, setContentSearchCancelled] = useState(false);
+  const [contentSearchCaseSensitive, setContentSearchCaseSensitive] = useState(false);
+  const [contentSearchWholeWord, setContentSearchWholeWord] = useState(false);
+  const [contentSearchScope, setContentSearchScope] = useState<WorkspaceContentSearchScope>('workspace');
+  const [contentSearchSort, setContentSearchSort] = useState<WorkspaceSearchSort>('path');
+  const [workspaceSearchHistory, setWorkspaceSearchHistory] = useState<string[]>(() =>
+    loadWorkspaceSearchHistory(),
+  );
+  const [showSearchHistory, setShowSearchHistory] = useState(false);
+  const [collapsedSearchFiles, setCollapsedSearchFiles] = useState<Set<string>>(() => new Set());
+  const [contentSearchVisibleLimit, setContentSearchVisibleLimit] = useState(WORKSPACE_SEARCH_PAGE_SIZE);
+  const [activeSearchMatchKey, setActiveSearchMatchKey] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const refreshSequenceRef = useRef(0);
   const refreshTimerRef = useRef<number | null>(null);
+  const contentSearchTimerRef = useRef<number | null>(null);
   const searchRequestRef = useRef(0);
+  const searchResultRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const nameSearchInputRef = useRef<HTMLInputElement | null>(null);
   const imagePanelRef = useRef<WorkspaceImageAssetsPanelHandle | null>(null);
+
+  const contentSearchTarget = useMemo(
+    () => resolveWorkspaceSearchTarget(contentSearchScope, workspacePath, activeFilePath),
+    [activeFilePath, contentSearchScope, workspacePath],
+  );
+  const contentSearchOptions = useMemo<WorkspaceContentSearchOptions>(
+    () => ({
+      caseSensitive: contentSearchCaseSensitive,
+      wholeWord: contentSearchWholeWord,
+      scope: contentSearchScope,
+      targetPath: contentSearchTarget,
+    }),
+    [contentSearchCaseSensitive, contentSearchScope, contentSearchTarget, contentSearchWholeWord],
+  );
+  const contentSearchGroups = useMemo(
+    () =>
+      groupWorkspaceSearchMatches(
+        contentSearchResult?.matches ?? [],
+        contentSearchSort,
+        workspacePath,
+      ),
+    [contentSearchResult, contentSearchSort, workspacePath],
+  );
+  const contentSearchCounts = useMemo(
+    () => countWorkspaceSearchResults(contentSearchGroups),
+    [contentSearchGroups],
+  );
+  const contentSearchPlan = useMemo(
+    () =>
+      buildWorkspaceSearchRenderPlan(
+        contentSearchGroups,
+        collapsedSearchFiles,
+        contentSearchVisibleLimit,
+      ),
+    [collapsedSearchFiles, contentSearchGroups, contentSearchVisibleLimit],
+  );
 
   // Opening a document from another directory invalidates content/image
   // results. Fall back to the file-name view so stale results from the old
@@ -148,9 +226,16 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
     setSearchQuery('');
     setContentSearchResult(null);
     setContentSearchError(null);
+    setContentSearchCancelled(false);
+    setContentSearchScope('workspace');
+    setShowSearchHistory(false);
     setExpandedDirs({});
     setInlineEdit(null);
   }, [workspacePath]);
+
+  useEffect(() => {
+    saveWorkspaceSearchHistory(workspaceSearchHistory);
+  }, [workspaceSearchHistory]);
 
   const fileTreeSearch = useMemo(
     () => searchFileTree(tree, searchMode === 'name' ? searchQuery : ''),
@@ -278,18 +363,34 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
   useEffect(() => {
     const requestId = ++searchRequestRef.current;
     const query = searchQuery.trim();
+    if (contentSearchTimerRef.current !== null) {
+      window.clearTimeout(contentSearchTimerRef.current);
+      contentSearchTimerRef.current = null;
+    }
 
     if (searchMode !== 'content' || !query || !workspacePath) {
       setContentSearchResult(null);
       setContentSearchLoading(false);
       setContentSearchError(null);
+      setContentSearchCancelled(false);
+      return;
+    }
+    if (contentSearchScope === 'currentFile' && !contentSearchTarget) {
+      setContentSearchResult(null);
+      setContentSearchLoading(false);
+      setContentSearchError('当前文档尚未保存到磁盘，无法仅搜索当前文件');
+      setContentSearchCancelled(false);
       return;
     }
 
     setContentSearchLoading(true);
     setContentSearchError(null);
-    const timer = window.setTimeout(() => {
-      void onSearchWorkspaceContent(query)
+    setContentSearchCancelled(false);
+    contentSearchTimerRef.current = window.setTimeout(() => {
+      contentSearchTimerRef.current = null;
+      if (searchRequestRef.current !== requestId) return;
+      setWorkspaceSearchHistory((previous) => recordWorkspaceSearchQuery(previous, query));
+      void onSearchWorkspaceContent(query, contentSearchOptions)
         .then((result) => {
           if (searchRequestRef.current === requestId) {
             setContentSearchResult(result);
@@ -309,12 +410,74 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
     }, 250);
 
     return () => {
-      window.clearTimeout(timer);
+      if (contentSearchTimerRef.current !== null) {
+        window.clearTimeout(contentSearchTimerRef.current);
+        contentSearchTimerRef.current = null;
+      }
       if (searchRequestRef.current === requestId) {
         searchRequestRef.current += 1;
       }
     };
-  }, [onSearchWorkspaceContent, searchMode, searchQuery, workspacePath]);
+  }, [
+    contentSearchOptions,
+    contentSearchScope,
+    contentSearchTarget,
+    onSearchWorkspaceContent,
+    searchMode,
+    searchQuery,
+    workspacePath,
+  ]);
+
+  useEffect(() => {
+    setCollapsedSearchFiles(new Set());
+    setContentSearchVisibleLimit(WORKSPACE_SEARCH_PAGE_SIZE);
+    setActiveSearchMatchKey(null);
+  }, [contentSearchResult]);
+
+  useEffect(() => {
+    if (!activeSearchMatchKey) return;
+    const element = searchResultRefs.current.get(activeSearchMatchKey);
+    if (element && typeof element.scrollIntoView === 'function') {
+      element.scrollIntoView({ block: 'nearest' });
+    }
+  }, [activeSearchMatchKey, contentSearchPlan.visibleMatches.length]);
+
+  const selectSearchMatch = useCallback(
+    (match: WorkspaceContentMatch) => {
+      onSelectSearchResult(match, searchQuery.trim(), contentSearchOptions);
+    },
+    [contentSearchOptions, onSelectSearchResult, searchQuery],
+  );
+
+  const toggleSearchGroup = (filePath: string) => {
+    setActiveSearchMatchKey(null);
+    setCollapsedSearchFiles((previous) => {
+      const next = new Set(previous);
+      if (next.has(filePath)) {
+        next.delete(filePath);
+      } else {
+        next.add(filePath);
+      }
+      return next;
+    });
+  };
+
+  const handleCancelContentSearch = useCallback(() => {
+    searchRequestRef.current += 1;
+    if (contentSearchTimerRef.current !== null) {
+      window.clearTimeout(contentSearchTimerRef.current);
+      contentSearchTimerRef.current = null;
+    }
+    setContentSearchLoading(false);
+    setContentSearchResult(null);
+    setContentSearchError(null);
+    setContentSearchCancelled(true);
+  }, []);
+
+  const handleClearSearchHistory = useCallback(() => {
+    setWorkspaceSearchHistory([]);
+    clearWorkspaceSearchHistory();
+  }, []);
 
   useEffect(() => {
     if (!activeFilePath) return;
@@ -533,41 +696,150 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
     );
   };
 
+  const renderSearchHighlight = (text: string) => {
+    const segments = highlightWorkspaceSearchText(
+      text,
+      searchQuery.trim(),
+      contentSearchCaseSensitive,
+      contentSearchWholeWord,
+    );
+    if (segments.length === 0) return text;
+    return segments.map((segment, index) =>
+      segment.matched ? (
+        <mark className="workspace-search-match-mark" key={`m-${index}`}>
+          {segment.text}
+        </mark>
+      ) : (
+        <span key={`t-${index}`}>{segment.text}</span>
+      ),
+    );
+  };
+
   const renderContentSearchResults = () => {
     if (!searchQuery.trim()) {
-      return <div className="empty-panel-hint"><p>输入关键词搜索工作目录中的 Markdown 正文。</p></div>;
+      return (
+        <div className="empty-panel-hint">
+          <p>输入关键词搜索工作目录中的 Markdown 正文。</p>
+        </div>
+      );
     }
     if (contentSearchLoading) {
-      return <div className="empty-panel-hint" role="status"><p>正在搜索工作空间…</p></div>;
+      return (
+        <div className="empty-panel-hint" role="status">
+          <p>正在搜索工作空间…</p>
+          <button type="button" className="secondary-btn" onClick={handleCancelContentSearch}>
+            取消搜索
+          </button>
+        </div>
+      );
+    }
+    if (contentSearchCancelled) {
+      return (
+        <div className="empty-panel-hint" role="status">
+          <p>已取消搜索，可修改关键词或选项后重新搜索。</p>
+        </div>
+      );
     }
     if (contentSearchError) {
-      return <div className="empty-panel-hint" role="alert"><p>{contentSearchError}</p></div>;
+      return (
+        <div className="empty-panel-hint" role="alert">
+          <p>{contentSearchError}</p>
+        </div>
+      );
     }
     if (!contentSearchResult) return null;
 
-    const { matches, truncated, skippedLargeFiles, unreadableFiles } = contentSearchResult;
+    const { truncated, skippedLargeFiles, unreadableFiles } = contentSearchResult;
+    const { fileCount, lineCount, matchCount } = contentSearchCounts;
+    const hiddenByLimit = contentSearchPlan.rows.reduce(
+      (total, row) => total + (row.collapsed ? 0 : row.hiddenMatchCount),
+      0,
+    );
     return (
       <div className="workspace-search-results" aria-label="工作空间内容搜索结果">
         <div className="workspace-search-summary" role="status">
-          {matches.length > 0 ? `找到 ${matches.length} 条匹配行` : '未找到匹配内容'}
-          {truncated ? '（结果已达到上限，显示部分结果）' : ''}
+          {lineCount > 0
+            ? `找到 ${matchCount} 处匹配（${lineCount} 行，${fileCount} 个文件）`
+            : '未找到匹配内容'}
+          {truncated ? '（结果已达到上限 200 行，仅显示部分结果）' : ''}
         </div>
-        {matches.map((match, index) => (
+        {contentSearchPlan.rows.map((row) => (
+          <div className="workspace-search-group" key={row.group.filePath}>
+            <button
+              type="button"
+              className="workspace-search-group-header"
+              aria-expanded={!row.collapsed}
+              title={row.group.filePath}
+              onClick={() => toggleSearchGroup(row.group.filePath)}
+            >
+              {row.collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+              <FileText size={13} />
+              <span className="workspace-search-group-name">{row.group.fileName}</span>
+              {row.group.relativeDirectory && (
+                <span className="workspace-search-group-dir">{row.group.relativeDirectory}</span>
+              )}
+              <span className="workspace-search-group-count">
+                {row.group.lineCount} 行 · {row.group.matchCount} 处
+              </span>
+            </button>
+            {!row.collapsed && row.visibleMatches.length > 0 && (
+              <div className="workspace-search-group-matches">
+                {row.visibleMatches.map((match) => {
+                  const matchKey = getSearchMatchKey(match);
+                  const isActive = activeSearchMatchKey === matchKey;
+                  return (
+                    <button
+                      type="button"
+                      className={`workspace-search-result ${isActive ? 'active' : ''}`}
+                      key={`${matchKey}:${match.linePreview}`}
+                      title={`${match.filePath}:${match.lineNumber}`}
+                      aria-current={isActive ? 'true' : undefined}
+                      ref={(element) => {
+                        if (element) {
+                          searchResultRefs.current.set(matchKey, element);
+                        } else {
+                          searchResultRefs.current.delete(matchKey);
+                        }
+                      }}
+                      onMouseEnter={() => setActiveSearchMatchKey(matchKey)}
+                      onClick={() => selectSearchMatch(match)}
+                    >
+                      <span className="workspace-search-result-title">
+                        <span>{match.fileName}</span>
+                        <span className="workspace-search-result-line">
+                          第 {match.lineNumber} 行
+                          {(match.matchCount ?? 1) > 1 ? ` · ${match.matchCount} 处` : ''}
+                        </span>
+                      </span>
+                      {match.contextBefore && (
+                        <span className="workspace-search-context">
+                          {renderSearchHighlight(match.contextBefore)}
+                        </span>
+                      )}
+                      <span className="workspace-search-result-preview">
+                        {match.linePreview ? renderSearchHighlight(match.linePreview) : '（空白行）'}
+                      </span>
+                      {match.contextAfter && (
+                        <span className="workspace-search-context">
+                          {renderSearchHighlight(match.contextAfter)}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ))}
+        {contentSearchPlan.hasMore && (
           <button
             type="button"
-            className="workspace-search-result"
-            key={`${match.filePath}:${match.lineNumber}:${index}`}
-            title={match.filePath}
-            onClick={() => onSelectSearchResult(match, searchQuery.trim())}
+            className="workspace-search-more"
+            onClick={() => setContentSearchVisibleLimit((limit) => limit + WORKSPACE_SEARCH_PAGE_SIZE)}
           >
-            <span className="workspace-search-result-title">
-              <FileText size={12} />
-              <span>{match.fileName}</span>
-              <span className="workspace-search-result-line">第 {match.lineNumber} 行</span>
-            </span>
-            <span className="workspace-search-result-preview">{match.linePreview || '（空白行）'}</span>
+            显示更多（还有 {hiddenByLimit} 条）
           </button>
-        ))}
+        )}
         {(skippedLargeFiles > 0 || unreadableFiles > 0) && (
           <div className="workspace-search-notice">
             {skippedLargeFiles > 0 ? `已跳过 ${skippedLargeFiles} 个超过 5 MB 的文件。 ` : ''}
@@ -664,6 +936,40 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(event) => {
+                if (isImeComposition(event.nativeEvent)) return;
+                if (searchMode === 'content') {
+                  const visibleMatches = contentSearchPlan.visibleMatches;
+                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                    if (visibleMatches.length > 0) {
+                      event.preventDefault();
+                      const currentIndex = activeSearchMatchKey
+                        ? visibleMatches.findIndex(
+                            (item) => getSearchMatchKey(item) === activeSearchMatchKey,
+                          )
+                        : -1;
+                      const nextIndex =
+                        event.key === 'ArrowDown'
+                          ? currentIndex < 0
+                            ? 0
+                            : (currentIndex + 1) % visibleMatches.length
+                          : currentIndex < 0
+                            ? visibleMatches.length - 1
+                            : (currentIndex - 1 + visibleMatches.length) % visibleMatches.length;
+                      setActiveSearchMatchKey(getSearchMatchKey(visibleMatches[nextIndex]));
+                    }
+                    return;
+                  }
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    const target = activeSearchMatchKey
+                      ? visibleMatches.find(
+                          (item) => getSearchMatchKey(item) === activeSearchMatchKey,
+                        )
+                      : visibleMatches[0];
+                    if (target) selectSearchMatch(target);
+                    return;
+                  }
+                }
                 if (event.key === 'Escape' && searchQuery) {
                   event.preventDefault();
                   clearSearch();
@@ -684,6 +990,97 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
               </button>
             )}
           </div>}
+          {searchMode === 'content' && (
+            <div className="workspace-search-options" role="group" aria-label="工作区搜索选项">
+              <button
+                type="button"
+                className={`workspace-search-option ${contentSearchCaseSensitive ? 'active' : ''}`}
+                aria-pressed={contentSearchCaseSensitive}
+                title="区分大小写"
+                onClick={() => setContentSearchCaseSensitive((value) => !value)}
+              >
+                Aa
+              </button>
+              <button
+                type="button"
+                className={`workspace-search-option ${contentSearchWholeWord ? 'active' : ''}`}
+                aria-pressed={contentSearchWholeWord}
+                title="全字匹配（仅 ASCII 字母、数字、下划线视为词字符）"
+                onClick={() => setContentSearchWholeWord((value) => !value)}
+              >
+                全字
+              </button>
+              <select
+                className="workspace-search-select"
+                aria-label="搜索范围"
+                title="搜索范围"
+                value={contentSearchScope}
+                onChange={(event) =>
+                  setContentSearchScope(event.target.value as WorkspaceContentSearchScope)
+                }
+              >
+                <option value="workspace">整个工作区</option>
+                <option value="folder">当前文件夹</option>
+                <option value="currentFile" disabled={!activeFilePath}>
+                  当前文件
+                </option>
+              </select>
+              <select
+                className="workspace-search-select"
+                aria-label="结果排序"
+                title="结果排序"
+                value={contentSearchSort}
+                onChange={(event) => setContentSearchSort(event.target.value as WorkspaceSearchSort)}
+              >
+                <option value="path">按路径</option>
+                <option value="modified">按最近修改</option>
+                <option value="relevance">按相关度</option>
+              </select>
+              <button
+                type="button"
+                className={`workspace-search-option ${showSearchHistory ? 'active' : ''}`}
+                aria-pressed={showSearchHistory}
+                title="搜索历史"
+                aria-label="搜索历史"
+                onClick={() => setShowSearchHistory((value) => !value)}
+              >
+                <HistoryIcon size={13} />
+              </button>
+            </div>
+          )}
+          {searchMode === 'content' && showSearchHistory && (
+            <div className="workspace-search-history" aria-label="搜索历史">
+              <div className="workspace-search-history-header">
+                <span>最近搜索</span>
+                {workspaceSearchHistory.length > 0 && (
+                  <button type="button" onClick={handleClearSearchHistory}>
+                    清空
+                  </button>
+                )}
+              </div>
+              {workspaceSearchHistory.length === 0 ? (
+                <div className="workspace-search-history-empty">暂无搜索历史</div>
+              ) : (
+                <div className="workspace-search-history-list">
+                  {workspaceSearchHistory.map((item) => (
+                    <button
+                      type="button"
+                      key={item}
+                      className="workspace-search-history-item"
+                      title={item}
+                      onClick={() => {
+                        setSearchQuery(item);
+                        setShowSearchHistory(false);
+                      }}
+                    >
+                      <HistoryIcon size={12} />
+                      <span>{item}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       ) : null}
 
