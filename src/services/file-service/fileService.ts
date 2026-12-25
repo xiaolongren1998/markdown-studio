@@ -46,6 +46,31 @@ export interface EntryDeleteOutcome {
   message?: string | null;
 }
 
+export interface DocumentMovePreflightResult {
+  sourcePath: string;
+  targetPath: string;
+  sourceIsDir: boolean;
+  movedEntryCount: number;
+  changedDocumentCount: number;
+  totalEdits: number;
+  changedDocumentPaths: string[];
+  createdDirectories: string[];
+}
+
+export interface WorkspaceDocumentMoveResult {
+  transactionId: string;
+  sourcePath: string;
+  targetPath: string;
+  movedEntryCount: number;
+  updatedDocumentCount: number;
+}
+
+export interface DocumentMoveRecoveryItem {
+  transactionId: string;
+  phase: string;
+  documentCount: number;
+}
+
 const pendingWrites = new Map<string, Promise<void>>();
 
 function enqueueFileWrite(filePath: string, content: string, expectedMtime: number | null = null): Promise<void> {
@@ -202,6 +227,46 @@ export const fileService = {
 
   async renameEntry(oldPath: string, newPath: string): Promise<void> {
     await invoke<void>('rename_entry', { oldPath, newPath });
+  },
+
+  async preflightWorkspaceDocumentMove(
+    rootPath: string,
+    sourcePath: string,
+    targetPath: string,
+  ): Promise<DocumentMovePreflightResult> {
+    return invoke<DocumentMovePreflightResult>('preflight_workspace_document_move', {
+      rootPath,
+      sourcePath,
+      targetPath,
+    });
+  },
+
+  async executeWorkspaceDocumentMove(
+    rootPath: string,
+    sourcePath: string,
+    targetPath: string,
+  ): Promise<WorkspaceDocumentMoveResult> {
+    return invoke<WorkspaceDocumentMoveResult>('execute_workspace_document_move', {
+      rootPath,
+      sourcePath,
+      targetPath,
+    });
+  },
+
+  async inspectWorkspaceDocumentMoveTransactions(
+    rootPath: string,
+  ): Promise<DocumentMoveRecoveryItem[]> {
+    return invoke<DocumentMoveRecoveryItem[]>('inspect_workspace_document_move_transactions', {
+      rootPath,
+    });
+  },
+
+  async recoverWorkspaceDocumentMoveTransactions(
+    rootPath: string,
+  ): Promise<DocumentMoveRecoveryItem[]> {
+    return invoke<DocumentMoveRecoveryItem[]>('recover_workspace_document_move_transactions', {
+      rootPath,
+    });
   },
 
   async moveEntryToTrash(path: string): Promise<EntryDeleteOutcome> {

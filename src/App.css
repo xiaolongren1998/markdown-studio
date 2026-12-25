@@ -2498,6 +2498,30 @@ body,
   font-weight: 500;
 }
 
+.tree-row.dragging {
+  opacity: 0.5;
+}
+
+.tree-row.drop-target,
+.file-tree-root-drop.drop-target {
+  background: color-mix(in srgb, var(--accent-color) 16%, transparent);
+  outline: 1px solid var(--accent-color);
+  outline-offset: -1px;
+}
+
+.file-tree-root-drop {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px dashed var(--border-color);
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  cursor: default;
+  user-select: none;
+}
+
 .tree-chevron {
   width: 14px;
   display: inline-flex;

@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -57,6 +57,7 @@ interface SidebarPanelProps {
   onCommitCreateFile: (parentDir: string, name: string) => Promise<void>;
   onCommitCreateFolder: (parentDir: string, name: string) => Promise<void>;
   onCommitRenameEntry: (node: FileTreeNode, nextName: string) => Promise<void>;
+  onMoveEntry: (node: FileTreeNode, targetDir: string) => Promise<void>;
   onDeleteEntry: (node: FileTreeNode) => void;
   onClose: () => void;
 }
@@ -70,6 +71,18 @@ function getWorkspaceLabel(workspacePath: string): string {
 function parentDirOf(path: string): string {
   const index = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
   return index > 0 ? path.slice(0, index) : '';
+}
+
+function isSameOrDescendantPath(candidatePath: string, rootPath: string): boolean {
+  const candidate = candidatePath.replace(/[\\/]+$/, '').toLowerCase();
+  const root = rootPath.replace(/[\\/]+$/, '').toLowerCase();
+  return candidate === root || candidate.startsWith(`${root}/`) || candidate.startsWith(`${root}\\`);
+}
+
+function canDropIntoDirectory(node: FileTreeNode, targetDir: string): boolean {
+  if (parentDirOf(node.path) === targetDir) return false;
+  if (isSameOrDescendantPath(targetDir, node.path)) return false;
+  return true;
 }
 
 function insertPendingTreeNode(nodes: FileTreeNode[], parentDir: string, pending: FileTreeNode): FileTreeNode[] {
@@ -98,6 +111,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
   onCommitCreateFile,
   onCommitCreateFolder,
   onCommitRenameEntry,
+  onMoveEntry,
   onDeleteEntry,
   onClose,
 }, ref) {
@@ -137,6 +151,10 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
   const [inlineEdit, setInlineEdit] = useState<InlineEditState | null>(null);
   const [inlineValue, setInlineValue] = useState('');
   const inlineSubmittingRef = useRef(false);
+  const [draggingNode, setDraggingNode] = useState<FileTreeNode | null>(null);
+  const [dropTargetPath, setDropTargetPath] = useState<string | null>(null);
+  const draggingNodeRef = useRef<FileTreeNode | null>(null);
+  const suppressClickRef = useRef(false);
 
   const clearSearch = () => {
     setSearchQuery('');
@@ -307,6 +325,41 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
     }));
   };
 
+  const finishDragging = () => {
+    draggingNodeRef.current = null;
+    setDraggingNode(null);
+    setDropTargetPath(null);
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 0);
+  };
+
+  const handleDragStart = (event: DragEvent<HTMLDivElement>, node: FileTreeNode) => {
+    draggingNodeRef.current = node;
+    setDraggingNode(node);
+    suppressClickRef.current = true;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', node.path);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLElement>, targetDir: string) => {
+    const node = draggingNodeRef.current;
+    if (!node || !canDropIntoDirectory(node, targetDir)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'move';
+    if (dropTargetPath !== targetDir) setDropTargetPath(targetDir);
+  };
+
+  const handleDrop = (event: DragEvent<HTMLElement>, targetDir: string) => {
+    const node = draggingNodeRef.current;
+    if (!node || !canDropIntoDirectory(node, targetDir)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    finishDragging();
+    void onMoveEntry(node, targetDir);
+  };
+
   const renderNode = (node: FileTreeNode, depth: number) => {
     const nameMatch = searchMode === 'name'
       ? getFileTreeNameMatch(node.name, searchQuery)
@@ -318,19 +371,27 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
         ? inlineEdit.node.path === node.path
         : node.path === INLINE_EDIT_PATH
     );
+    const isDragging = draggingNode?.path === node.path;
+    const isDropTarget = dropTargetPath === node.path;
 
     return (
       <div key={node.path}>
         <div
-          className={`tree-row ${isActive ? 'active' : ''}`}
+          className={`tree-row ${isActive ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDropTarget ? 'drop-target' : ''}`}
           style={{ paddingLeft: `${depth * 14 + 8}px` }}
           title={isInlineEditing ? undefined : node.path}
           data-context-menu={isInlineEditing ? undefined : (node.isDir ? 'tree-dir' : 'tree-file')}
           data-node-path={isInlineEditing ? undefined : node.path}
           data-node-name={isInlineEditing ? undefined : node.name}
           data-node-is-dir={isInlineEditing ? undefined : (node.isDir ? 'true' : 'false')}
+          draggable={!isInlineEditing}
+          onDragStart={isInlineEditing ? undefined : (event) => handleDragStart(event, node)}
+          onDragEnd={finishDragging}
+          onDragOver={node.isDir ? (event) => handleDragOver(event, node.path) : undefined}
+          onDragLeave={node.isDir && dropTargetPath === node.path ? () => setDropTargetPath(null) : undefined}
+          onDrop={node.isDir ? (event) => handleDrop(event, node.path) : undefined}
           onClick={() => {
-            if (isInlineEditing) return;
+            if (isInlineEditing || suppressClickRef.current) return;
             if (node.isDir) {
               toggleDir(node.path);
             } else {
@@ -595,7 +656,21 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                   : ''}
               </div>
             )}
-            <div className="file-tree">{displayedTree.map((node) => renderNode(node, 0))}</div>
+            <div className="file-tree">
+              {draggingNode && (
+                <div
+                  className={`file-tree-root-drop ${dropTargetPath === workspacePath ? 'drop-target' : ''}`}
+                  onDragOver={(event) => handleDragOver(event, workspacePath)}
+                  onDragLeave={() => {
+                    if (dropTargetPath === workspacePath) setDropTargetPath(null);
+                  }}
+                  onDrop={(event) => handleDrop(event, workspacePath)}
+                >
+                  移到工作目录根目录
+                </div>
+              )}
+              {displayedTree.map((node) => renderNode(node, 0))}
+            </div>
           </>
         )}
       </div>

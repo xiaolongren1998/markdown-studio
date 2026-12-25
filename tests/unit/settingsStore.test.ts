@@ -311,3 +311,58 @@ describe('settingsStore document session', () => {
     expect(useSettingsStore.getState()).toBe(before);
   });
 });
+
+describe('settingsStore document move path remapping', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({
+      ...DEFAULT_SETTINGS,
+      hydrated: false,
+      resolvedTheme: 'light',
+    });
+  });
+
+  it('updates file paths, recent files, open files and active path after a file move', () => {
+    useSettingsStore.setState({
+      lastWorkspace: 'D:\\notes',
+      sidebarRoot: 'D:\\notes',
+      recentFiles: ['D:\\notes\\old.md', 'D:\\notes\\other.md'],
+      openFiles: ['D:\\notes\\old.md', 'D:\\notes\\other.md'],
+      activeFilePath: 'D:\\notes\\old.md',
+    });
+
+    useSettingsStore.getState().replacePathsAfterDocumentMove('D:\\notes\\old.md', 'D:\\notes\\archive\\new.md');
+
+    expect(useSettingsStore.getState().recentFiles).toEqual([
+      'D:\\notes\\archive\\new.md',
+      'D:\\notes\\other.md',
+    ]);
+    expect(useSettingsStore.getState().openFiles).toEqual([
+      'D:\\notes\\archive\\new.md',
+      'D:\\notes\\other.md',
+    ]);
+    expect(useSettingsStore.getState().activeFilePath).toBe('D:\\notes\\archive\\new.md');
+  });
+
+  it('remaps workspace roots and descendant paths after a directory move', () => {
+    useSettingsStore.setState({
+      lastWorkspace: 'D:\\notes\\projects',
+      sidebarRoot: 'D:\\notes\\projects',
+      recentFiles: ['D:\\notes\\projects\\docs\\guide.md'],
+      openFiles: ['D:\\notes\\projects\\docs\\guide.md'],
+      activeFilePath: 'D:\\notes\\projects\\docs\\guide.md',
+    });
+
+    useSettingsStore.getState().replacePathsAfterDocumentMove(
+      'D:\\notes\\projects',
+      'D:\\notes\\archive\\projects',
+      true,
+    );
+
+    const state = useSettingsStore.getState();
+    expect(state.lastWorkspace).toBe('D:\\notes\\archive\\projects');
+    expect(state.sidebarRoot).toBe('D:\\notes\\archive\\projects');
+    expect(state.activeFilePath).toBe('D:\\notes\\archive\\projects\\docs\\guide.md');
+    expect(state.recentFiles).toEqual(['D:\\notes\\archive\\projects\\docs\\guide.md']);
+    expect(state.openFiles).toEqual(['D:\\notes\\archive\\projects\\docs\\guide.md']);
+  });
+});

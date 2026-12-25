@@ -55,6 +55,7 @@ interface SettingsStore extends AppSettings {
   addRecentFile: (path: string) => void;
   clearRecentFiles: () => void;
   setOpenFiles: (paths: string[], activePath: string | null) => void;
+  replacePathsAfterDocumentMove: (oldPath: string, newPath: string, isDirectory?: boolean) => void;
   updateWindowState: (patch: Partial<WindowState>) => void;
 }
 
@@ -87,6 +88,26 @@ function buildPayload(s: SettingsStore): AppSettings {
     activeFilePath: s.activeFilePath,
     window: s.window,
   };
+}
+
+function remapPathAfterMove(path: string, oldPath: string, newPath: string, isDirectory: boolean): string {
+  if (!path) return path;
+  const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '');
+  const oldNormalized = oldPath.replace(/\\/g, '/').replace(/\/+$/, '');
+  const newNormalized = newPath.replace(/\\/g, '/').replace(/\/+$/, '');
+  if (!oldNormalized) return path;
+  const separator = path.includes('\\') ? '\\' : '/';
+  const toPlatform = (value: string) => value.replace(/\//g, separator);
+  if (normalized.toLowerCase() === oldNormalized.toLowerCase()) {
+    return toPlatform(newNormalized);
+  }
+  if (isDirectory) {
+    const prefix = `${oldNormalized.toLowerCase()}/`;
+    if (normalized.toLowerCase().startsWith(prefix)) {
+      return toPlatform(`${newNormalized}/${normalized.slice(oldNormalized.length + 1)}`);
+    }
+  }
+  return path;
 }
 
 function scheduleSave(getState: () => SettingsStore): void {
@@ -388,6 +409,33 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     if (unchanged) return;
     set({ openFiles: uniquePaths, activeFilePath: activePath });
     scheduleSave(get);
+  },
+
+  replacePathsAfterDocumentMove: (oldPath, newPath, isDirectory = false) => {
+    let changed = false;
+    set((state) => {
+      const remap = (path: string) => remapPathAfterMove(path, oldPath, newPath, isDirectory);
+      const nextLastWorkspace = remap(state.lastWorkspace);
+      const nextSidebarRoot = remap(state.sidebarRoot);
+      const nextRecentFiles = state.recentFiles.map(remap);
+      const nextOpenFiles = state.openFiles.map(remap);
+      const nextActiveFilePath = state.activeFilePath ? remap(state.activeFilePath) : null;
+      changed =
+        nextLastWorkspace !== state.lastWorkspace ||
+        nextSidebarRoot !== state.sidebarRoot ||
+        nextRecentFiles.some((path, index) => path !== state.recentFiles[index]) ||
+        nextOpenFiles.some((path, index) => path !== state.openFiles[index]) ||
+        nextActiveFilePath !== state.activeFilePath;
+      if (!changed) return state;
+      return {
+        lastWorkspace: nextLastWorkspace,
+        sidebarRoot: nextSidebarRoot,
+        recentFiles: nextRecentFiles,
+        openFiles: nextOpenFiles,
+        activeFilePath: nextActiveFilePath,
+      };
+    });
+    if (changed) scheduleSave(get);
   },
 
   updateWindowState: (patch) => {

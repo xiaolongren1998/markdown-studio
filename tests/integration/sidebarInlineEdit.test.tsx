@@ -47,6 +47,7 @@ async function renderSidebar(handleRef?: RefObject<SidebarPanelHandle | null>) {
     onCommitCreateFile,
     onCommitCreateFolder,
     onCommitRenameEntry,
+    onMoveEntry: vi.fn().mockResolvedValue(undefined),
     onDeleteEntry: vi.fn(),
     onClose: vi.fn(),
     ref: handleRef,
@@ -55,7 +56,7 @@ async function renderSidebar(handleRef?: RefObject<SidebarPanelHandle | null>) {
   await act(async () => {
     root.render(createElement(SidebarPanel, props));
   });
-  return { container, onCommitCreateFile, onCommitCreateFolder, onCommitRenameEntry };
+  return { container, onCommitCreateFile, onCommitCreateFolder, onCommitRenameEntry, onMoveEntry: props.onMoveEntry };
 }
 
 async function typeAndSubmit(input: HTMLInputElement, nextValue: string, key: 'Enter' | 'Escape') {
@@ -122,5 +123,58 @@ describe('SidebarPanel inline editing', () => {
 
     await typeAndSubmit(input, 'docs-old', 'Enter');
     expect(onCommitRenameEntry).toHaveBeenCalledWith(tree[1], 'docs-old');
+  });
+
+  it('moves a file into a directory by drag and drop and highlights the drop target', async () => {
+    const { container, onMoveEntry } = await renderSidebar();
+    const rows = Array.from(container.querySelectorAll('.tree-row')) as HTMLElement[];
+    const fileRow = rows[0];
+    const folderRow = rows[1];
+    const dataTransfer = {
+      effectAllowed: 'none',
+      dropEffect: 'none',
+      setData: vi.fn(),
+      getData: vi.fn(() => 'C:\\docs\\guide.md'),
+    };
+
+    const fireDrag = (target: HTMLElement, type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true }) as Event & { dataTransfer?: unknown };
+      event.dataTransfer = dataTransfer;
+      act(() => {
+        target.dispatchEvent(event);
+      });
+    };
+
+    fireDrag(fileRow, 'dragstart');
+    expect(dataTransfer.effectAllowed).toBe('move');
+    fireDrag(folderRow, 'dragover');
+    expect(folderRow.classList.contains('drop-target')).toBe(true);
+    fireDrag(folderRow, 'drop');
+    expect(onMoveEntry).toHaveBeenCalledWith(tree[0], 'C:\\docs\\archive');
+  });
+
+  it('rejects dropping a directory into itself', async () => {
+    const { container, onMoveEntry } = await renderSidebar();
+    const folderRow = (container.querySelectorAll('.tree-row')[1]) as HTMLElement;
+    const dataTransfer = {
+      effectAllowed: 'none',
+      dropEffect: 'none',
+      setData: vi.fn(),
+      getData: vi.fn(() => 'C:\\docs\\archive'),
+    };
+
+    const fireDrag = (type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true }) as Event & { dataTransfer?: unknown };
+      event.dataTransfer = dataTransfer;
+      act(() => {
+        folderRow.dispatchEvent(event);
+      });
+    };
+
+    fireDrag('dragstart');
+    fireDrag('dragover');
+    expect(folderRow.classList.contains('drop-target')).toBe(false);
+    fireDrag('drop');
+    expect(onMoveEntry).not.toHaveBeenCalled();
   });
 });

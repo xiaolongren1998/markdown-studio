@@ -65,6 +65,7 @@ describe('SidebarPanel workspace content search', () => {
         onCommitCreateFile: vi.fn().mockResolvedValue(undefined),
         onCommitCreateFolder: vi.fn().mockResolvedValue(undefined),
         onCommitRenameEntry: vi.fn().mockResolvedValue(undefined),
+        onMoveEntry: vi.fn().mockResolvedValue(undefined),
         onDeleteEntry: vi.fn(),
         onClose: vi.fn(),
       }));
@@ -136,6 +137,7 @@ describe('SidebarPanel workspace content search', () => {
         onCommitCreateFile: vi.fn().mockResolvedValue(undefined),
         onCommitCreateFolder: vi.fn().mockResolvedValue(undefined),
         onCommitRenameEntry: vi.fn().mockResolvedValue(undefined),
+        onMoveEntry: vi.fn().mockResolvedValue(undefined),
         onDeleteEntry: vi.fn(),
         onClose: vi.fn(),
       }));

@@ -478,6 +478,37 @@ export default function App() {
     }
   }, [hydrated, sidebarRoot, refreshWorkspaceTree]);
 
+  const documentMoveRecoveryCheckedRootRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      !hydrated ||
+      !sidebarRoot ||
+      !fileService.isDesktop() ||
+      documentMoveRecoveryCheckedRootRef.current === sidebarRoot
+    ) {
+      return;
+    }
+    documentMoveRecoveryCheckedRootRef.current = sidebarRoot;
+    void (async () => {
+      try {
+        const pending = await fileService.inspectWorkspaceDocumentMoveTransactions(sidebarRoot);
+        if (pending.length === 0) return;
+        const confirmed = await appDialog.confirm({
+          title: '恢复未完成的文档移动',
+          message: `检测到 ${pending.length} 个中断的文档移动事务，是否恢复到移动前的一致状态？`,
+          confirmLabel: '恢复',
+          cancelLabel: '稍后处理',
+        });
+        if (!confirmed) return;
+        await fileService.recoverWorkspaceDocumentMoveTransactions(sidebarRoot);
+        await refreshWorkspaceTree();
+        sidebarPanelRef.current?.refreshImageAssets();
+      } catch (error) {
+        setLastError(error instanceof Error ? error.message : '检查文档移动事务失败');
+      }
+    })();
+  }, [hydrated, refreshWorkspaceTree, setLastError, sidebarRoot]);
+
   useEffect(() => {
     splitScrollSyncRef.current?.cancel();
   }, [activeTab.id, activeTab.editorVersion, activeTab.mode]);
@@ -1245,6 +1276,58 @@ export default function App() {
     [refreshWorkspaceTree, setLastError],
   );
 
+  const commitWorkspaceDocumentMove = useCallback(
+    async (sourcePath: string, targetPath: string, isDir: boolean) => {
+      const root = sidebarRoot || lastWorkspace;
+      const affectedTabs = tabs.filter(
+        (tab) => tab.filePath !== null && isSameOrDescendantPath(tab.filePath, sourcePath),
+      );
+      // Pause autosave on affected dirty tabs while the transaction is in flight.
+      // Stale timers check filePath and bail once paths are rebased below.
+      const pausedTabs = affectedTabs.filter((tab) => tab.dirty && !tab.externalModified);
+      pausedTabs.forEach((tab) => setTabExternalModified(tab.id, true));
+      try {
+        if (root && isSameOrDescendantPath(sourcePath, root) && fileService.isDesktop()) {
+          await fileService.executeWorkspaceDocumentMove(root, sourcePath, targetPath);
+        } else {
+          await fileService.renameEntry(sourcePath, targetPath);
+        }
+        updatePathAfterRename(sourcePath, targetPath, isDir);
+        useSettingsStore.getState().replacePathsAfterDocumentMove(sourcePath, targetPath, isDir);
+        await refreshWorkspaceTree();
+        sidebarPanelRef.current?.refreshImageAssets();
+
+        // Reload clean tabs whose content was rewritten by link updates.
+        const latestTabs = useDocumentStore.getState().tabs;
+        for (const tab of latestTabs) {
+          if (tab.dirty || tab.externalModified || !tab.filePath) continue;
+          if (!isSameOrDescendantPath(tab.filePath, root || targetPath)) continue;
+          try {
+            const disk = await fileService.readMarkdownFileWithMeta(tab.filePath);
+            if (disk.mtime !== tab.lastKnownMtime || disk.content !== tab.content) {
+              reloadTabContent(tab.id, disk.content, disk.mtime);
+            }
+          } catch {
+            // A rewritten document may have been removed concurrently; refresh
+            // will report the workspace state on the next pass.
+          }
+        }
+      } catch (error) {
+        pausedTabs.forEach((tab) => setTabExternalModified(tab.id, false));
+        throw error;
+      }
+    },
+    [
+      lastWorkspace,
+      refreshWorkspaceTree,
+      reloadTabContent,
+      setTabExternalModified,
+      sidebarRoot,
+      tabs,
+      updatePathAfterRename,
+    ],
+  );
+
   const handleCommitRenameEntry = useCallback(
     async (node: FileTreeNode, nextName: string) => {
       const invalid = validateEntryName(nextName);
@@ -1256,14 +1339,27 @@ export default function App() {
       const newPath = joinPath(parentDirOf(node.path), nextName);
       try {
         setLastError(null);
-        await fileService.renameEntry(node.path, newPath);
-        updatePathAfterRename(node.path, newPath, node.isDir);
-        await refreshWorkspaceTree();
+        await commitWorkspaceDocumentMove(node.path, newPath, node.isDir);
       } catch (error) {
         setLastError(error instanceof Error ? error.message : '重命名失败');
       }
     },
-    [refreshWorkspaceTree, setLastError, updatePathAfterRename],
+    [commitWorkspaceDocumentMove, setLastError],
+  );
+
+  const handleMoveEntry = useCallback(
+    async (node: FileTreeNode, targetDir: string) => {
+      if (!targetDir || targetDir === parentDirOf(node.path)) return;
+      if (isSameOrDescendantPath(targetDir, node.path)) return;
+      const newPath = joinPath(targetDir, node.name);
+      try {
+        setLastError(null);
+        await commitWorkspaceDocumentMove(node.path, newPath, node.isDir);
+      } catch (error) {
+        setLastError(error instanceof Error ? error.message : '移动失败');
+      }
+    },
+    [commitWorkspaceDocumentMove, setLastError],
   );
 
   const handleDeleteEntry = useCallback(
@@ -2058,6 +2154,7 @@ export default function App() {
               onCommitCreateFile={handleCommitCreateFile}
               onCommitCreateFolder={handleCommitCreateFolder}
               onCommitRenameEntry={handleCommitRenameEntry}
+              onMoveEntry={(node, targetDir) => void handleMoveEntry(node, targetDir)}
               onDeleteEntry={(node) => void handleDeleteEntry(node)}
               onClose={toggleSidebar}
             />

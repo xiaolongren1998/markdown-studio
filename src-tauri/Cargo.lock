@@ -1996,6 +1996,7 @@ name = "markdown-studio"
 version = "0.1.1"
 dependencies = [
  "base64 0.23.1",
+ "regex",
  "reqwest",
  "serde",
  "serde_json",

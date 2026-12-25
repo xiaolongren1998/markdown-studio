@@ -8,10 +8,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "svg"];
-const DOCUMENT_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "txt"];
-const IGNORED_DIRS: &[&str] = &[".git", "node_modules", "target", "dist", ".next"];
-const MAX_DEPTH: usize = 8;
-const MAX_DOCUMENT_BYTES: u64 = 5 * 1024 * 1024;
+pub(crate) const DOCUMENT_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "txt"];
+pub(crate) const IGNORED_DIRS: &[&str] = &[".git", "node_modules", "target", "dist", ".next"];
+pub(crate) const MAX_DEPTH: usize = 8;
+pub(crate) const MAX_DOCUMENT_BYTES: u64 = 5 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -290,7 +290,7 @@ struct PreparedImageRename {
 
 static TRANSACTION_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-fn unique_sibling_path(path: &Path, transaction_id: &str, suffix: &str) -> Result<PathBuf, String> {
+pub(crate) fn unique_sibling_path(path: &Path, transaction_id: &str, suffix: &str) -> Result<PathBuf, String> {
     let file_name = path
         .file_name()
         .and_then(|value| value.to_str())
@@ -302,7 +302,7 @@ fn unique_sibling_path(path: &Path, transaction_id: &str, suffix: &str) -> Resul
     Ok(candidate)
 }
 
-fn copy_synced_new_file(source: &Path, destination: &Path) -> Result<(), String> {
+pub(crate) fn copy_synced_new_file(source: &Path, destination: &Path) -> Result<(), String> {
     let mut created = false;
     let copy_result = (|| -> Result<(), String> {
         let mut input = fs::File::open(source)
@@ -326,7 +326,7 @@ fn copy_synced_new_file(source: &Path, destination: &Path) -> Result<(), String>
     copy_result
 }
 
-fn write_synced_new_file(path: &Path, content: &[u8]) -> Result<(), String> {
+pub(crate) fn write_synced_new_file(path: &Path, content: &[u8]) -> Result<(), String> {
     let mut created = false;
     let write_result = (|| -> Result<(), String> {
         let mut file = OpenOptions::new()
@@ -487,7 +487,7 @@ fn persist_image_rename_journal(path: &Path, journal: &ImageRenameJournal) -> Re
     Ok(())
 }
 
-fn replace_from_staged_preserving_stage(
+pub(crate) fn replace_from_staged_preserving_stage(
     staged: &Path,
     original: &Path,
     transaction_id: &str,
@@ -502,7 +502,7 @@ fn replace_from_staged_preserving_stage(
     })
 }
 
-fn restore_backup_file(original: &Path, backup: &Path, transaction_id: &str) -> Result<(), String> {
+pub(crate) fn restore_backup_file(original: &Path, backup: &Path, transaction_id: &str) -> Result<(), String> {
     let metadata = fs::symlink_metadata(backup)
         .map_err(|error| format!("恢复备份不存在或不可访问 ({}): {}", backup.display(), error))?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
@@ -755,7 +755,7 @@ pub struct WorkspaceImageRenameRecoveryItem {
     pub document_count: usize,
 }
 
-fn is_regular_file(path: &Path) -> Result<bool, String> {
+pub(crate) fn is_regular_file(path: &Path) -> Result<bool, String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) => Ok(metadata.is_file() && !metadata.file_type().is_symlink()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
@@ -1234,7 +1234,7 @@ fn recover_image_rename_transactions_sync(
     Ok(recovered)
 }
 
-fn ensure_no_pending_image_rename_transactions(root_path: &str) -> Result<(), String> {
+pub(crate) fn ensure_no_pending_image_rename_transactions(root_path: &str) -> Result<(), String> {
     let pending = inspect_image_rename_transactions_sync(root_path)?;
     if pending.is_empty() {
         return Ok(());
@@ -1368,7 +1368,7 @@ pub async fn snapshot_workspace_markdown_documents(
     Ok(result)
 }
 
-fn has_extension(path: &Path, extensions: &[&str]) -> bool {
+pub(crate) fn has_extension(path: &Path, extensions: &[&str]) -> bool {
     path.extension()
         .and_then(|value| value.to_str())
         .is_some_and(|value| extensions.contains(&value.to_ascii_lowercase().as_str()))

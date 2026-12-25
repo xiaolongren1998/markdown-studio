@@ -3,6 +3,7 @@ mod image_commands;
 mod pdf_export;
 mod recovery_commands;
 mod settings;
+mod workspace_document_move;
 mod workspace_image_assets;
 
 use fs_commands::{
@@ -28,6 +29,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 use tauri::{Manager, PhysicalPosition, PhysicalSize, Position, Size};
+use workspace_document_move::{
+    execute_workspace_document_move, inspect_workspace_document_move_transactions,
+    preflight_workspace_document_move, recover_workspace_document_move_transactions,
+};
 use workspace_image_assets::{
     delete_workspace_image_asset, execute_workspace_image_rename,
     inspect_workspace_image_rename_transactions, move_workspace_image_asset_to_trash,
@@ -265,6 +270,10 @@ pub fn run() {
             recover_workspace_image_rename_transactions,
             move_workspace_image_asset_to_trash,
             delete_workspace_image_asset,
+            preflight_workspace_document_move,
+            execute_workspace_document_move,
+            inspect_workspace_document_move_transactions,
+            recover_workspace_document_move_transactions,
             rename_workspace_image_asset,
             save_recovery_snapshot,
             list_recovery_snapshots,
