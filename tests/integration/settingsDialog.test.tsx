@@ -354,4 +354,35 @@ describe('SettingsDialog', () => {
     expect(state.typographyCheckCodeBlocks).toBe(true);
     expect(state.typographyRules['halfwidth-punctuation']).toBe(true);
   });
+
+  it('configures punctuation input assist switches in the editor section', async () => {
+    const container = await mountDialog(() => undefined);
+    const navButtons = Array.from(
+      container.querySelectorAll('.settings-nav button'),
+    ) as HTMLButtonElement[];
+    await act(async () => {
+      navButtons[1].click();
+    });
+
+    const rows = Array.from(container.querySelectorAll('.settings-row')) as HTMLElement[];
+    const inputFor = (text: string) => {
+      const row = rows.find((item) => item.textContent?.includes(text));
+      return row?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+    };
+
+    const autoPairInput = inputFor('自动配对中文标点');
+    const wrapInput = inputFor('选中文本时包裹配对');
+    expect(autoPairInput).not.toBeNull();
+    expect(wrapInput).not.toBeNull();
+    expect(autoPairInput?.checked).toBe(true);
+    expect(wrapInput?.checked).toBe(true);
+
+    await act(async () => {
+      autoPairInput?.click();
+      wrapInput?.click();
+    });
+    const state = useSettingsStore.getState();
+    expect(state.autoPairPunctuation).toBe(false);
+    expect(state.wrapSelectionWithPair).toBe(false);
+  });
 });

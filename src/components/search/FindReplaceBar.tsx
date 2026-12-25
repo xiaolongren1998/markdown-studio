@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, Replace, ReplaceAll, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { isImeComposition } from '../../utils/keyboard';
+import { createCompositionTracker, isImeComposition } from '../../utils/keyboard';
 
 interface FindReplaceBarProps {
   open: boolean;
@@ -40,9 +40,11 @@ export function FindReplaceBar({
   onClose,
 }: FindReplaceBarProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const compositionTrackerRef = useRef(createCompositionTracker());
 
   useEffect(() => {
     if (open) {
+      compositionTrackerRef.current.reset();
       inputRef.current?.focus();
       inputRef.current?.select();
     }
@@ -58,8 +60,12 @@ export function FindReplaceBar({
           type="text"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
+          onCompositionStart={() => compositionTrackerRef.current.handleStart()}
+          onCompositionEnd={() => compositionTrackerRef.current.handleEnd()}
           onKeyDown={(e) => {
-            if (isImeComposition(e.nativeEvent)) return;
+            if (isImeComposition(e.nativeEvent) || compositionTrackerRef.current.isComposing()) {
+              return;
+            }
             if (e.key === 'Enter') {
               e.preventDefault();
               if (e.shiftKey) onPrev();
@@ -108,8 +114,12 @@ export function FindReplaceBar({
           type="text"
           value={replacement}
           onChange={(e) => onReplacementChange(e.target.value)}
+          onCompositionStart={() => compositionTrackerRef.current.handleStart()}
+          onCompositionEnd={() => compositionTrackerRef.current.handleEnd()}
           onKeyDown={(e) => {
-            if (isImeComposition(e.nativeEvent)) return;
+            if (isImeComposition(e.nativeEvent) || compositionTrackerRef.current.isComposing()) {
+              return;
+            }
             if (e.key === 'Enter') {
               e.preventDefault();
               onReplaceOne();

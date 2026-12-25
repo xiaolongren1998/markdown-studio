@@ -142,6 +142,8 @@ function validatePortableField(key: PortableSettingKey, value: unknown, warnings
     case 'showRevisionInStatusBar':
     case 'typographyEnabled':
     case 'typographyCheckCodeBlocks':
+    case 'autoPairPunctuation':
+    case 'wrapSelectionWithPair':
     case 'autoSave':
       if (typeof value !== 'boolean') {
         throw new SettingsImportError(`字段 ${key} 必须是布尔值`);

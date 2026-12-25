@@ -54,6 +54,8 @@ interface SettingsStore extends AppSettings {
   setTypographyEnabled: (enabled: boolean) => void;
   setTypographyRule: (ruleId: TypographyRuleId, enabled: boolean) => void;
   setTypographyCheckCodeBlocks: (enabled: boolean) => void;
+  setAutoPairPunctuation: (enabled: boolean) => void;
+  setWrapSelectionWithPair: (enabled: boolean) => void;
   setSidebarWidth: (width: number) => void;
   setOutlineWidth: (width: number) => void;
   resizeSidebarBy: (delta: number) => void;
@@ -81,6 +83,8 @@ function buildPayload(s: SettingsStore): AppSettings {
     typographyEnabled: s.typographyEnabled,
     typographyRules: s.typographyRules,
     typographyCheckCodeBlocks: s.typographyCheckCodeBlocks,
+    autoPairPunctuation: s.autoPairPunctuation,
+    wrapSelectionWithPair: s.wrapSelectionWithPair,
     sidebarWidth: s.sidebarWidth,
     outlineWidth: s.outlineWidth,
     editorMaxWidth: s.editorMaxWidth,
@@ -391,6 +395,16 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 
   setTypographyCheckCodeBlocks: (typographyCheckCodeBlocks) => {
     set({ typographyCheckCodeBlocks });
+    scheduleSave(get);
+  },
+
+  setAutoPairPunctuation: (autoPairPunctuation) => {
+    set({ autoPairPunctuation });
+    scheduleSave(get);
+  },
+
+  setWrapSelectionWithPair: (wrapSelectionWithPair) => {
+    set({ wrapSelectionWithPair });
     scheduleSave(get);
   },
 

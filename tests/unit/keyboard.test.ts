@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createCompositionTracker,
   formatShortcutDisplay,
   isBindableShortcut,
   isImeComposition,
@@ -32,6 +33,24 @@ describe('isImeComposition', () => {
   it('does not classify ordinary keyboard events as composition', () => {
     expect(isImeComposition({ isComposing: false, keyCode: 13 })).toBe(false);
     expect(isImeComposition({ isComposing: false, keyCode: 27 })).toBe(false);
+  });
+
+  it('tracks compositionstart/compositionend until reset or blur', () => {
+    const tracker = createCompositionTracker();
+    expect(tracker.isComposing()).toBe(false);
+    tracker.handleStart();
+    expect(tracker.isComposing()).toBe(true);
+    tracker.handleEnd();
+    expect(tracker.isComposing()).toBe(false);
+
+    tracker.handleStart();
+    tracker.handleStart();
+    tracker.handleEnd();
+    expect(tracker.isComposing()).toBe(true);
+    tracker.reset();
+    expect(tracker.isComposing()).toBe(false);
+    tracker.handleEnd();
+    expect(tracker.isComposing()).toBe(false);
   });
 });
 

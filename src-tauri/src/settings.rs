@@ -41,6 +41,10 @@ pub struct AppSettings {
     pub typography_rules: HashMap<String, bool>,
     #[serde(default = "default_typography_check_code_blocks")]
     pub typography_check_code_blocks: bool,
+    #[serde(default = "default_auto_pair_punctuation")]
+    pub auto_pair_punctuation: bool,
+    #[serde(default = "default_wrap_selection_with_pair")]
+    pub wrap_selection_with_pair: bool,
     pub sidebar_width: u32,
     pub outline_width: u32,
     #[serde(default)]
@@ -124,6 +128,14 @@ fn default_typography_check_code_blocks() -> bool {
     false
 }
 
+fn default_auto_pair_punctuation() -> bool {
+    true
+}
+
+fn default_wrap_selection_with_pair() -> bool {
+    true
+}
+
 fn default_typography_rules() -> HashMap<String, bool> {
     let mut rules = HashMap::new();
     rules.insert("cjk-latin-spacing".to_string(), true);
@@ -145,6 +157,8 @@ impl Default for AppSettings {
             typography_enabled: default_typography_enabled(),
             typography_rules: default_typography_rules(),
             typography_check_code_blocks: default_typography_check_code_blocks(),
+            auto_pair_punctuation: default_auto_pair_punctuation(),
+            wrap_selection_with_pair: default_wrap_selection_with_pair(),
             sidebar_width: 240,
             outline_width: 220,
             editor_max_width: 0,
@@ -282,6 +296,8 @@ mod tests {
         assert!(!settings.show_revision_in_status_bar);
         assert!(settings.typography_enabled);
         assert!(!settings.typography_check_code_blocks);
+        assert!(settings.auto_pair_punctuation);
+        assert!(settings.wrap_selection_with_pair);
         assert_eq!(
             settings.typography_rules.get("cjk-latin-spacing").copied(),
             Some(true)

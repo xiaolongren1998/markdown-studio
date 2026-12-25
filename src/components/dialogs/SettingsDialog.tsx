@@ -113,6 +113,8 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     typographyEnabled,
     typographyRules,
     typographyCheckCodeBlocks,
+    autoPairPunctuation,
+    wrapSelectionWithPair,
     defaultFontSize,
     editorLineHeight,
     typographyPreset,
@@ -131,6 +133,8 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     setTypographyEnabled,
     setTypographyRule,
     setTypographyCheckCodeBlocks,
+    setAutoPairPunctuation,
+    setWrapSelectionWithPair,
     setDefaultFontSize,
     setEditorLineHeight,
     setParagraphSpacing,
@@ -759,6 +763,31 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
                     type="checkbox"
                     checked={typographyCheckCodeBlocks}
                     onChange={(e) => setTypographyCheckCodeBlocks(e.target.checked)}
+                  />
+                </label>
+                <h4 className="settings-section-title">中文标点输入</h4>
+                <label className="settings-row">
+                  <span className="settings-row-label">
+                    <span>自动配对中文标点</span>
+                    <small>
+                      输入成对括号、引号时自动补全另一端，支持中文引号智能闭合；代码块、行内代码、链接与公式内不生效
+                    </small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={autoPairPunctuation}
+                    onChange={(e) => setAutoPairPunctuation(e.target.checked)}
+                  />
+                </label>
+                <label className="settings-row">
+                  <span className="settings-row-label">
+                    <span>选中文本时包裹配对</span>
+                    <small>选中文字后输入成对符号，自动用配对符号包裹选区（需开启自动配对）</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={wrapSelectionWithPair}
+                    onChange={(e) => setWrapSelectionWithPair(e.target.checked)}
                   />
                 </label>
               </>

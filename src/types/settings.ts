@@ -48,6 +48,8 @@ export interface AppSettings {
   typographyEnabled: boolean;
   typographyRules: Record<TypographyRuleId, boolean>;
   typographyCheckCodeBlocks: boolean;
+  autoPairPunctuation: boolean;
+  wrapSelectionWithPair: boolean;
   sidebarWidth: number;
   outlineWidth: number;
   editorMaxWidth: number;
@@ -81,6 +83,8 @@ export const DEFAULT_SETTINGS: AppSettings = {  theme: 'system',
   typographyEnabled: true,
   typographyRules: { ...DEFAULT_TYPOGRAPHY_RULES },
   typographyCheckCodeBlocks: false,
+  autoPairPunctuation: true,
+  wrapSelectionWithPair: true,
   sidebarWidth: 240,
   outlineWidth: 220,
   editorMaxWidth: 0,

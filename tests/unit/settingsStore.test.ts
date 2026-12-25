@@ -390,4 +390,19 @@ describe('settingsStore typography check preferences', () => {
     expect(state.typographyRules['cjk-latin-spacing']).toBe(true);
     expect(state.typographyCheckCodeBlocks).toBe(true);
   });
+
+  it('toggles punctuation auto pairing and selection wrapping', () => {
+    const store = useSettingsStore.getState();
+    store.setAutoPairPunctuation(false);
+    store.setWrapSelectionWithPair(false);
+    let state = useSettingsStore.getState();
+    expect(state.autoPairPunctuation).toBe(false);
+    expect(state.wrapSelectionWithPair).toBe(false);
+
+    store.setAutoPairPunctuation(true);
+    store.setWrapSelectionWithPair(true);
+    state = useSettingsStore.getState();
+    expect(state.autoPairPunctuation).toBe(true);
+    expect(state.wrapSelectionWithPair).toBe(true);
+  });
 });

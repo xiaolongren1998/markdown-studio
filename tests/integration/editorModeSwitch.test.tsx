@@ -268,6 +268,26 @@ async function waitForElement(
 const mountedRoots: Root[] = [];
 const mountedContainers: HTMLElement[] = [];
 
+function dispatchBeforeInputEvent(
+  target: Element,
+  inputType: string,
+  data: string | null = null,
+): boolean {
+  const event =
+    typeof InputEvent === 'function'
+      ? new InputEvent('beforeinput', {
+          inputType,
+          data,
+          bubbles: true,
+          cancelable: true,
+        })
+      : Object.assign(new Event('beforeinput', { bubbles: true, cancelable: true }), {
+          inputType,
+          data,
+        });
+  return target.dispatchEvent(event);
+}
+
 afterEach(async () => {
   await act(async () => {
     for (const root of mountedRoots.splice(0)) {
@@ -1273,5 +1293,322 @@ describe('Source and WYSIWYG mode switching', () => {
     await act(async () => {
       expect(editorRef.current?.scrollToLine?.(5)).toBe(true);
     });
+  });
+
+  it('auto-pairs, wraps, unwraps, ignores protected regions and honors switches in Source mode', async () => {
+    installBrowserStubs();
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    mountedContainers.push(container);
+    const root = createRoot(container);
+    mountedRoots.push(root);
+    const editorRef = createRef<EditorHandle>();
+
+    await act(async () => {
+      root.render(createElement(SourceEditor, {
+        ref: editorRef,
+        initialValue: '中文',
+        docVersion: 1,
+        theme: 'light',
+        autoPairPunctuation: true,
+        wrapSelectionWithPair: true,
+      }));
+    });
+    await waitForElement(container, '.cm-editor');
+    let content = container.querySelector('.cm-content') as HTMLElement;
+
+    await act(async () => {
+      editorRef.current?.selectRange?.(0, 2);
+    });
+    await act(async () => {
+      expect(dispatchBeforeInputEvent(content, 'insertText', '“')).toBe(false);
+    });
+    expect(editorRef.current?.getMarkdown()).toBe('“中文”');
+    await act(async () => {
+      expect(editorRef.current?.undo?.()).toBe(true);
+    });
+    expect(editorRef.current?.getMarkdown()).toBe('中文');
+
+    await act(async () => {
+      editorRef.current?.selectRange?.(0, 0);
+    });
+    await act(async () => {
+      dispatchBeforeInputEvent(content, 'insertText', '（');
+    });
+    expect(editorRef.current?.getMarkdown()).toBe('（）中文');
+    await act(async () => {
+      editorRef.current?.selectRange?.(1, 1);
+      dispatchBeforeInputEvent(content, 'deleteContentBackward');
+    });
+    expect(editorRef.current?.getMarkdown()).toBe('中文');
+
+    await act(async () => {
+      editorRef.current?.selectRange?.(0, 2);
+      editorRef.current?.insertText?.('`代码`');
+      editorRef.current?.selectRange?.(2, 2);
+    });
+    expect(editorRef.current?.getMarkdown()).toBe('`代码`');
+    await act(async () => {
+      expect(dispatchBeforeInputEvent(content, 'insertText', '（')).toBe(true);
+    });
+    expect(editorRef.current?.getMarkdown()).toBe('`代码`');
+
+    await act(async () => {
+      editorRef.current?.selectRange?.(0, editorRef.current.getMarkdown().length);
+      editorRef.current?.insertText?.('```\n中文\n```');
+      editorRef.current?.selectRange?.(5, 5);
+    });
+    expect(editorRef.current?.getMarkdown()).toBe('```\n中文\n```');
+    await act(async () => {
+      expect(dispatchBeforeInputEvent(content, 'insertText', '（')).toBe(true);
+    });
+    expect(editorRef.current?.getMarkdown()).toBe('```\n中文\n```');
+
+    await act(async () => {
+      root.render(createElement(SourceEditor, {
+        key: 'source-pair-off',
+        ref: editorRef,
+        initialValue: '',
+        docVersion: 2,
+        theme: 'light',
+        autoPairPunctuation: false,
+        wrapSelectionWithPair: true,
+      }));
+    });
+    await waitForElement(container, '.cm-editor');
+    content = container.querySelector('.cm-content') as HTMLElement;
+    await act(async () => {
+      expect(dispatchBeforeInputEvent(content, 'insertText', '（')).toBe(true);
+    });
+    expect(editorRef.current?.getMarkdown()).toBe('');
+  });
+
+  it('auto-pairs, wraps, deletes pairs, skips closers and ignores code in WYSIWYG mode', async () => {
+    installBrowserStubs();
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    mountedContainers.push(container);
+    const root = createRoot(container);
+    mountedRoots.push(root);
+    const editorRef = createRef<EditorHandle>();
+
+    async function waitReady() {
+      await waitForElement(container, '.ProseMirror');
+      const deadline = Date.now() + 3000;
+      while (!editorRef.current && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    }
+
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-pair',
+        ref: editorRef,
+        initialValue: '',
+        docVersion: 1,
+        autoPairPunctuation: true,
+        wrapSelectionWithPair: true,
+      }));
+    });
+    await waitReady();
+    let prose = container.querySelector('.ProseMirror') as HTMLElement;
+
+    await act(async () => {
+      expect(dispatchBeforeInputEvent(prose, 'insertText', '（')).toBe(false);
+    });
+    expect(editorRef.current?.getMarkdown()).toContain('（）');
+    await act(async () => {
+      dispatchBeforeInputEvent(prose, 'deleteContentBackward');
+    });
+    expect(editorRef.current?.getMarkdown()).not.toContain('（');
+    expect(editorRef.current?.getMarkdown()).not.toContain('）');
+
+    await act(async () => {
+      dispatchBeforeInputEvent(prose, 'insertText', '（');
+    });
+    expect(editorRef.current?.getMarkdown()).toContain('（）');
+    await act(async () => {
+      dispatchBeforeInputEvent(prose, 'insertText', '）');
+      editorRef.current?.insertText?.('文');
+    });
+    expect(editorRef.current?.getMarkdown()).toContain('（）文');
+
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-wrap',
+        ref: editorRef,
+        initialValue: '中文',
+        docVersion: 2,
+        autoPairPunctuation: true,
+        wrapSelectionWithPair: true,
+      }));
+    });
+    await waitReady();
+    prose = container.querySelector('.ProseMirror') as HTMLElement;
+    await act(async () => {
+      expect(editorRef.current?.selectTextMatch?.('中文', false, 0)).toBe(true);
+    });
+    await act(async () => {
+      expect(dispatchBeforeInputEvent(prose, 'insertText', '（')).toBe(false);
+    });
+    expect(editorRef.current?.getMarkdown()).toContain('（中文）');
+    await act(async () => {
+      expect(editorRef.current?.undo?.()).toBe(true);
+    });
+    expect(editorRef.current?.getMarkdown()).toContain('中文');
+    expect(editorRef.current?.getMarkdown()).not.toContain('（中文）');
+
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-wrap-off',
+        ref: editorRef,
+        initialValue: '中文',
+        docVersion: 3,
+        autoPairPunctuation: true,
+        wrapSelectionWithPair: false,
+      }));
+    });
+    await waitReady();
+    prose = container.querySelector('.ProseMirror') as HTMLElement;
+    await act(async () => {
+      editorRef.current?.selectTextMatch?.('中文', false, 0);
+    });
+    await act(async () => {
+      expect(dispatchBeforeInputEvent(prose, 'insertText', '（')).toBe(true);
+    });
+    expect(editorRef.current?.getMarkdown()).toContain('中文');
+    expect(editorRef.current?.getMarkdown()).not.toContain('（中文）');
+
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-code',
+        ref: editorRef,
+        initialValue: '`中文`',
+        docVersion: 4,
+        autoPairPunctuation: true,
+        wrapSelectionWithPair: true,
+      }));
+    });
+    await waitReady();
+    prose = container.querySelector('.ProseMirror') as HTMLElement;
+    await act(async () => {
+      editorRef.current?.selectTextMatch?.('中文', false, 0);
+    });
+    await act(async () => {
+      expect(dispatchBeforeInputEvent(prose, 'insertText', '（')).toBe(true);
+    });
+    expect(editorRef.current?.getMarkdown()).toContain('`中文`');
+    expect(editorRef.current?.getMarkdown()).not.toContain('（');
+
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-code-block',
+        ref: editorRef,
+        initialValue: '```\n中文\n```',
+        docVersion: 5,
+        autoPairPunctuation: true,
+        wrapSelectionWithPair: true,
+      }));
+    });
+    await waitReady();
+    prose = container.querySelector('.ProseMirror') as HTMLElement;
+    await act(async () => {
+      editorRef.current?.selectTextMatch?.('中文', false, 0);
+    });
+    await act(async () => {
+      expect(dispatchBeforeInputEvent(prose, 'insertText', '（')).toBe(true);
+    });
+    expect(editorRef.current?.getMarkdown()).toContain('中文');
+    expect(editorRef.current?.getMarkdown()).not.toContain('（');
+  });
+
+  it('suppresses editor formatting shortcuts during IME composition and resumes afterwards', async () => {
+    installBrowserStubs();
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    mountedContainers.push(container);
+    const root = createRoot(container);
+    mountedRoots.push(root);
+    const sourceRef = createRef<EditorHandle>();
+
+    await act(async () => {
+      root.render(createElement(SourceEditor, {
+        ref: sourceRef,
+        initialValue: '中文',
+        docVersion: 1,
+        theme: 'light',
+      }));
+    });
+    await waitForElement(container, '.cm-editor');
+    await act(async () => {
+      sourceRef.current?.selectRange?.(0, 2);
+    });
+    const cmEditor = container.querySelector('.cm-editor') as HTMLElement;
+    const cmContent = container.querySelector('.cm-content') as HTMLElement;
+    cmEditor.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+    cmContent.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'b',
+      code: 'KeyB',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    }));
+    expect(sourceRef.current?.getMarkdown()).toBe('中文');
+    cmEditor.dispatchEvent(new Event('compositionend', { bubbles: true }));
+    await act(async () => {
+      cmContent.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'b',
+        code: 'KeyB',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }));
+    });
+    expect(sourceRef.current?.getMarkdown()).toBe('**中文**');
+
+    const wysiwygRef = createRef<EditorHandle>();
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-ime-guard',
+        ref: wysiwygRef,
+        initialValue: '中文',
+        docVersion: 2,
+      }));
+    });
+    await waitForElement(container, '.ProseMirror');
+    const wysiwygDeadline = Date.now() + 3000;
+    while (!wysiwygRef.current && Date.now() < wysiwygDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    const prose = container.querySelector('.ProseMirror') as HTMLElement;
+    const host = container.querySelector('.wysiwyg-editor-host') ?? container.firstElementChild;
+    expect(host).not.toBeNull();
+    const windowKeydown = vi.fn();
+    window.addEventListener('keydown', windowKeydown);
+    try {
+      host?.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+      prose.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'b',
+        code: 'KeyB',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }));
+      expect(windowKeydown).not.toHaveBeenCalled();
+      host?.dispatchEvent(new Event('compositionend', { bubbles: true }));
+      prose.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'b',
+        code: 'KeyB',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }));
+      expect(windowKeydown).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('keydown', windowKeydown);
+    }
   });
 });

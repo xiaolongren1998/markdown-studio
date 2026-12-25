@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { isImeComposition, shortcutFromKeyboardEvent } from './utils/keyboard';
+import { createCompositionTracker, isImeComposition, shortcutFromKeyboardEvent } from './utils/keyboard';
 import { resolveCommandForShortcut } from './core/commands/commandRegistry';
 import { createSplitPreviewSyncScheduler } from './features/editor/splitPreviewSync';
 import { createBidirectionalScrollSync } from './features/editor/bidirectionalScrollSync';
@@ -210,6 +210,8 @@ export default function App() {
     typographyEnabled,
     typographyRules,
     typographyCheckCodeBlocks,
+    autoPairPunctuation,
+    wrapSelectionWithPair,
     sidebarWidth,
     outlineWidth,
     editorMaxWidth,
@@ -298,6 +300,7 @@ export default function App() {
   const sidebarPanelRef = useRef<SidebarPanelHandle | null>(null);
   const editorRef = useRef<EditorHandle | null>(null);
   const splitPreviewEditorRef = useRef<EditorHandle | null>(null);
+  const compositionTrackerRef = useRef(createCompositionTracker());
   const splitScrollSyncRef = useRef<ReturnType<typeof createBidirectionalScrollSync> | null>(null);
   if (!splitScrollSyncRef.current) {
     splitScrollSyncRef.current = createBidirectionalScrollSync(
@@ -2313,8 +2316,24 @@ export default function App() {
   commandHandlersRef.current = commandHandlers;
 
   useEffect(() => {
+    const tracker = compositionTrackerRef.current;
+    const handleStart = () => tracker.handleStart();
+    const handleEnd = () => tracker.handleEnd();
+    const handleReset = () => tracker.reset();
+    window.addEventListener('compositionstart', handleStart, true);
+    window.addEventListener('compositionend', handleEnd, true);
+    window.addEventListener('blur', handleReset);
+    return () => {
+      window.removeEventListener('compositionstart', handleStart, true);
+      window.removeEventListener('compositionend', handleEnd, true);
+      window.removeEventListener('blur', handleReset);
+      tracker.reset();
+    };
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isImeComposition(event)) return;
+      if (isImeComposition(event) || compositionTrackerRef.current.isComposing()) return;
       const shortcut = shortcutFromKeyboardEvent(event);
       if (!shortcut) return;
       const command = resolveCommandForShortcut(shortcut, keybindings);
@@ -2615,6 +2634,8 @@ export default function App() {
                 docVersion={activeTab.editorVersion}
                 onReady={handleEditorReady}
                 typewriterMode={typewriterMode}
+                autoPairPunctuation={autoPairPunctuation}
+                wrapSelectionWithPair={wrapSelectionWithPair}
                 onUploadImage={handleUploadWysiwygImage}
                 onImportRemoteImage={handleImportRemoteImage}
                 proxyImageUrl={proxyImageUrl}
@@ -2633,6 +2654,8 @@ export default function App() {
                 theme={resolvedTheme}
                 typewriterMode={typewriterMode}
                 findActive={findOpen}
+                autoPairPunctuation={autoPairPunctuation}
+                wrapSelectionWithPair={wrapSelectionWithPair}
                 onOpenLink={(href) => void handleOpenLink(href)}
                 onReady={handleEditorReady}
                 onChange={handleEditorChange}
@@ -2650,6 +2673,8 @@ export default function App() {
                     theme={resolvedTheme}
                     typewriterMode={typewriterMode}
                     findActive={findOpen}
+                    autoPairPunctuation={autoPairPunctuation}
+                    wrapSelectionWithPair={wrapSelectionWithPair}
                     onOpenLink={(href) => void handleOpenLink(href)}
                     onReady={handleEditorReady}
                     onChange={handleEditorChange}

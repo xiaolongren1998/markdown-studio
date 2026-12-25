@@ -44,6 +44,8 @@ describe('settingsService compatibility', () => {
     expect(loaded.typographyEnabled).toBe(true);
     expect(loaded.typographyRules).toEqual(DEFAULT_SETTINGS.typographyRules);
     expect(loaded.typographyCheckCodeBlocks).toBe(false);
+    expect(loaded.autoPairPunctuation).toBe(true);
+    expect(loaded.wrapSelectionWithPair).toBe(true);
     expect(loaded.openFiles).toEqual([]);
     expect(loaded.activeFilePath).toBeNull();
     expect(loaded.window).toEqual({
@@ -120,6 +122,8 @@ describe('settingsService compatibility', () => {
     const normalized = mergeSettingsWithDefaults({
       typographyEnabled: 'yes' as never,
       typographyCheckCodeBlocks: 1 as never,
+      autoPairPunctuation: 'yes' as never,
+      wrapSelectionWithPair: 0 as never,
       typographyRules: {
         'cjk-latin-spacing': false,
         'spacing-whitespace': 'yes' as never,
@@ -128,6 +132,8 @@ describe('settingsService compatibility', () => {
     });
     expect(normalized.typographyEnabled).toBe(true);
     expect(normalized.typographyCheckCodeBlocks).toBe(false);
+    expect(normalized.autoPairPunctuation).toBe(true);
+    expect(normalized.wrapSelectionWithPair).toBe(true);
     expect(normalized.typographyRules).toEqual({
       'cjk-latin-spacing': false,
       'halfwidth-punctuation': true,

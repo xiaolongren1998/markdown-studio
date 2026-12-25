@@ -104,6 +104,8 @@ describe('settings export', () => {
         'spacing-whitespace': false,
       },
       typographyCheckCodeBlocks: false,
+      autoPairPunctuation: true,
+      wrapSelectionWithPair: true,
       sidebarWidth: 260,
       outlineWidth: 220,
       editorMaxWidth: 1200,
@@ -194,6 +196,12 @@ describe('settings import validation', () => {
     );
     expect(() => parseSettingsImport(wrap({ typographyCheckCodeBlocks: 1 }))).toThrow(
       'typographyCheckCodeBlocks 必须是布尔值',
+    );
+    expect(() => parseSettingsImport(wrap({ autoPairPunctuation: 'yes' }))).toThrow(
+      'autoPairPunctuation 必须是布尔值',
+    );
+    expect(() => parseSettingsImport(wrap({ wrapSelectionWithPair: 0 }))).toThrow(
+      'wrapSelectionWithPair 必须是布尔值',
     );
     expect(() => parseSettingsImport(wrap({ typographyRules: [] }))).toThrow(
       'typographyRules 必须是规则开关映射对象',

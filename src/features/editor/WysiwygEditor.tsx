@@ -1,7 +1,7 @@
 import { forwardRef, memo, useEffect, useImperativeHandle, useRef } from 'react';
 import { Crepe } from '@milkdown/crepe';
 import { editorViewCtx, parserCtx, serializerCtx } from '@milkdown/kit/core';
-import { Plugin, PluginKey, TextSelection, type Selection } from '@milkdown/kit/prose/state';
+import { Plugin, PluginKey, TextSelection, type EditorState, type Selection } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { DOMSerializer, type Node as ProseMirrorNode, type Slice } from '@milkdown/kit/prose/model';
 import { redo, undo } from '@milkdown/kit/prose/history';
@@ -10,6 +10,14 @@ import { trailingConfig } from '@milkdown/kit/plugin/trailing';
 import { $prose, replaceAll } from '@milkdown/kit/utils';
 import { extractRemoteImageSources, replaceHtmlImageSources } from './remoteImagePaste';
 import { parseMarkdownAst } from '../../core/markdown/adapter';
+import {
+  getParagraphBeforeContext,
+  getPunctuationPairByClose,
+  getPunctuationPairByOpen,
+  planPairDeletion,
+  planPunctuationInput,
+} from './inputAssist';
+import { createCompositionTracker, isImeComposition } from '../../utils/keyboard';
 import {
   collectClipboardImages,
   embedHtmlImageSources,
@@ -65,6 +73,8 @@ interface WysiwygEditorProps {
   docVersion: number;
   readOnly?: boolean;
   typewriterMode?: boolean;
+  autoPairPunctuation?: boolean;
+  wrapSelectionWithPair?: boolean;
   onUploadImage?: (file: File) => Promise<string>;
   onImportRemoteImage?: (url: string) => Promise<string>;
   proxyImageUrl?: (url: string) => Promise<string> | string;
@@ -143,6 +153,72 @@ const pendingReadonlyScrollRestores = new WeakMap<
   { sequence: number; scrollTop: number }
 >();
 
+function isProtectedProseMirrorNodeType(type: { name: string; spec: { code?: boolean } }): boolean {
+  return type.spec.code === true || /code|math|html/i.test(type.name);
+}
+
+function isProtectedProseMirrorMarkType(type: { name: string; spec: { code?: boolean } }): boolean {
+  return type.spec.code === true || /code|math|link/i.test(type.name);
+}
+
+function isProtectedProseMirrorRange(state: EditorState, from: number, to: number): boolean {
+  const isProtectedAt = (pos: number): boolean => {
+    const $pos = state.doc.resolve(pos);
+    for (let depth = $pos.depth; depth > 0; depth -= 1) {
+      const node = $pos.node(depth);
+      if (isProtectedProseMirrorNodeType(node.type as unknown as { name: string; spec: { code?: boolean } })) {
+        return true;
+      }
+    }
+    const marks = [
+      ...$pos.marks(),
+      ...($pos.nodeAfter?.marks ?? []),
+      ...($pos.nodeBefore?.marks ?? []),
+    ];
+    return marks.some((mark) =>
+      isProtectedProseMirrorMarkType(mark.type as unknown as { name: string; spec: { code?: boolean } }),
+    );
+  };
+  if (isProtectedAt(from)) return true;
+  if (from === to) return false;
+  let protectedBetween = false;
+  state.doc.nodesBetween(from, to, (node) => {
+    if (isProtectedProseMirrorNodeType(node.type as unknown as { name: string; spec: { code?: boolean } })) {
+      protectedBetween = true;
+      return false;
+    }
+    return true;
+  });
+  if (protectedBetween) return true;
+  return isProtectedAt(to);
+}
+
+function getProseMirrorBlockBefore(state: EditorState, pos: number): string {
+  const $pos = state.doc.resolve(pos);
+  return $pos.parent.textBetween(0, $pos.parentOffset, '\n', '\0');
+}
+
+function getProseMirrorBlockAfter(state: EditorState, pos: number): string {
+  const $pos = state.doc.resolve(pos);
+  return $pos.parent
+    .textBetween($pos.parentOffset, $pos.parent.content.size, '\n', '\0')
+    .slice(0, 2);
+}
+
+function getProseMirrorCharBefore(state: EditorState, pos: number): string {
+  const $pos = state.doc.resolve(pos);
+  if ($pos.parentOffset <= 0) return '';
+  return $pos.parent.textBetween($pos.parentOffset - 1, $pos.parentOffset, '\n', '\0').slice(-1);
+}
+
+function getProseMirrorCharAfter(state: EditorState, pos: number): string {
+  const $pos = state.doc.resolve(pos);
+  if ($pos.parentOffset >= $pos.parent.content.size) return '';
+  return $pos.parent
+    .textBetween($pos.parentOffset, $pos.parentOffset + 1, '\n', '\0')
+    .slice(0, 1);
+}
+
 export function countProseMirrorHeadings(doc: ProseMirrorNode): number {
   let count = 0;
   doc.descendants((node) => {
@@ -211,6 +287,8 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       docVersion,
       readOnly = false,
       typewriterMode = false,
+      autoPairPunctuation = true,
+      wrapSelectionWithPair = true,
       onUploadImage,
       onImportRemoteImage,
       proxyImageUrl,
@@ -241,6 +319,11 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     const resolveImageDataUrlRef = useRef(resolveImageDataUrl);
     const onOpenLinkRef = useRef(onOpenLink);
     const typewriterRef = useRef(typewriterMode);
+    const autoPairRef = useRef(autoPairPunctuation);
+    const wrapSelectionRef = useRef(wrapSelectionWithPair);
+    const compositionTrackerRef = useRef(createCompositionTracker());
+    autoPairRef.current = autoPairPunctuation;
+    wrapSelectionRef.current = wrapSelectionWithPair;
 
     onOpenLinkRef.current = onOpenLink;
     onChangeRef.current = onChange;
@@ -868,10 +951,125 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       root.addEventListener('keyup', handleCaretActivity);
       root.addEventListener('mouseup', handleCaretActivity);
 
+      const compositionTracker = compositionTrackerRef.current;
+      const handleCompositionStart = () => compositionTracker.handleStart();
+      const handleCompositionEnd = () => compositionTracker.handleEnd();
+      const handleCompositionReset = () => compositionTracker.reset();
+      const handleKeyDownCapture = (event: KeyboardEvent) => {
+        if (!event.ctrlKey && !event.metaKey && !event.altKey) return;
+        if (compositionTracker.isComposing() || isImeComposition(event)) {
+          event.stopPropagation();
+        }
+      };
+      const handleBeforeInput = (event: InputEvent) => {
+        if (readOnly) return;
+        if (
+          event.isComposing ||
+          compositionTracker.isComposing() ||
+          event.inputType === 'insertCompositionText' ||
+          event.inputType === 'insertFromComposition' ||
+          event.inputType === 'deleteCompositionText'
+        ) {
+          return;
+        }
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest('.cm-editor, input, textarea')) return;
+        const activeCrepe = crepeRef.current;
+        if (!activeCrepe) return;
+        let view;
+        try {
+          view = activeCrepe.editor.action((ctx) => ctx.get(editorViewCtx));
+        } catch {
+          return;
+        }
+        if (view.composing) return;
+        const inputType = event.inputType ?? '';
+        const state = view.state;
+        const { from, to, empty } = state.selection;
+
+        if (inputType === 'insertText') {
+          if (!autoPairRef.current) return;
+          const data = event.data ?? '';
+          if (data.length !== 1) return;
+          if (!getPunctuationPairByOpen(data) && !getPunctuationPairByClose(data)) return;
+          if (isProtectedProseMirrorRange(state, from, to)) return;
+          const beforeContext = getParagraphBeforeContext(
+            getProseMirrorBlockBefore(state, from),
+            getProseMirrorBlockBefore(state, from).length,
+          );
+          const afterContext = getProseMirrorBlockAfter(state, to);
+          const plan = planPunctuationInput({
+            char: data,
+            hasSelection: !empty,
+            before: beforeContext,
+            after: afterContext,
+            options: {
+              autoPairPunctuation: true,
+              wrapSelectionWithPair: wrapSelectionRef.current,
+            },
+          });
+          if (!plan) return;
+          event.preventDefault();
+          if (plan.kind === 'skip') {
+            const nextPos = Math.min(state.doc.content.size, to + plan.count);
+            view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, nextPos)));
+            return;
+          }
+          if (plan.kind === 'convertToClose') {
+            const tr = state.tr.insertText(plan.insert, from, to);
+            view.dispatch(
+              tr.setSelection(TextSelection.create(tr.doc, from + plan.insert.length)),
+            );
+            return;
+          }
+          if (plan.kind === 'pair') {
+            const insert = `${plan.open}${plan.close}`;
+            const tr = state.tr.insertText(insert, from, to);
+            view.dispatch(
+              tr.setSelection(TextSelection.create(tr.doc, from + plan.open.length)),
+            );
+            return;
+          }
+          const selected = state.doc.textBetween(from, to, '\n', '\0');
+          const insert = `${plan.open}${selected}${plan.close}`;
+          const tr = state.tr.insertText(insert, from, to);
+          view.dispatch(
+            tr.setSelection(TextSelection.create(tr.doc, from + insert.length)),
+          );
+          return;
+        }
+
+        if (inputType === 'deleteContentBackward') {
+          if (!empty || from === 0) return;
+          if (isProtectedProseMirrorRange(state, from, to)) return;
+          const beforeChar = getProseMirrorCharBefore(state, from);
+          const afterChar = getProseMirrorCharAfter(state, to);
+          const deletion = planPairDeletion(beforeChar, afterChar);
+          if (!deletion) return;
+          event.preventDefault();
+          const start = from - deletion.open.length;
+          const end = to + deletion.close.length;
+          const tr = state.tr.delete(start, end);
+          view.dispatch(tr.setSelection(TextSelection.create(tr.doc, start)));
+        }
+      };
+
+      root.addEventListener('compositionstart', handleCompositionStart, true);
+      root.addEventListener('compositionend', handleCompositionEnd, true);
+      root.addEventListener('focusout', handleCompositionReset, true);
+      root.addEventListener('keydown', handleKeyDownCapture, true);
+      root.addEventListener('beforeinput', handleBeforeInput, true);
+
       return () => {
         disposed = true;
         copySequence += 1;
         if (caretFrame !== null) cancelAnimationFrame(caretFrame);
+        root.removeEventListener('compositionstart', handleCompositionStart, true);
+        root.removeEventListener('compositionend', handleCompositionEnd, true);
+        root.removeEventListener('focusout', handleCompositionReset, true);
+        root.removeEventListener('keydown', handleKeyDownCapture, true);
+        root.removeEventListener('beforeinput', handleBeforeInput, true);
+        compositionTracker.reset();
         root.removeEventListener('paste', handleRemoteImagePaste, true);
         root.removeEventListener('copy', handleImageCopyStart, true);
         root.removeEventListener('cut', handleImageCopyStart, true);

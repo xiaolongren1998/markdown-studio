@@ -4,12 +4,22 @@ import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
-import { bracketMatching, foldGutter, indentOnInput } from '@codemirror/language';
+import { bracketMatching, foldGutter, indentOnInput, syntaxTree } from '@codemirror/language';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { oneDark } from '@codemirror/theme-one-dark';
 import type { EditorHandle } from '../editor/WysiwygEditor';
 import { getScrollProgress, setScrollProgress } from '../editor/bidirectionalScrollSync';
 import { getHeadingScrollAnchor, getScrollTopForHeadingAnchor, type HeadingScrollAnchor } from '../editor/headingScrollSync';
+import {
+  getParagraphBeforeContext,
+  getPunctuationPairByClose,
+  getPunctuationPairByOpen,
+  isInsideMathRange,
+  isProtectedSourceSyntaxNode,
+  planPairDeletion,
+  planPunctuationInput,
+} from '../editor/inputAssist';
+import { createCompositionTracker, isImeComposition } from '../../utils/keyboard';
 import { computeSelectionStats, extractOutline, type SelectionStats } from '../../core/markdown/outline';
 import { shouldRefreshOutline } from './outlineRefresh';
 import { getLinkHrefAtPosition } from './linkAtPosition';
@@ -20,6 +30,8 @@ interface SourceEditorProps {
   theme: 'light' | 'dark';
   typewriterMode?: boolean;
   findActive?: boolean;
+  autoPairPunctuation?: boolean;
+  wrapSelectionWithPair?: boolean;
   onOpenLink?: (href: string) => void;
   onChange?: (markdown: string) => void;
   onSelectionChange?: (stats: SelectionStats | null) => void;
@@ -60,12 +72,28 @@ function insertMarkdownLink(view: EditorView): boolean {
   return true;
 }
 
-const markdownShortcutKeymap = keymap.of([
-  { key: 'Mod-b', run: (view) => wrapSelection(view, '**') },
-  { key: 'Mod-i', run: (view) => wrapSelection(view, '*') },
-  { key: 'Mod-e', run: (view) => wrapSelection(view, '`') },
-  { key: 'Mod-k', run: insertMarkdownLink },
-]);
+const markdownShortcutKeymap = (shouldBlock: (view: EditorView) => boolean) =>
+  keymap.of([
+    { key: 'Mod-b', run: (view) => (shouldBlock(view) ? false : wrapSelection(view, '**')) },
+    { key: 'Mod-i', run: (view) => (shouldBlock(view) ? false : wrapSelection(view, '*')) },
+    { key: 'Mod-e', run: (view) => (shouldBlock(view) ? false : wrapSelection(view, '`')) },
+    { key: 'Mod-k', run: (view) => (shouldBlock(view) ? false : insertMarkdownLink(view)) },
+  ]);
+
+function isProtectedSourcePosition(view: EditorView, from: number, to: number): boolean {
+  const tree = syntaxTree(view.state);
+  const positions = from === to ? [from] : [from, to];
+  for (const position of positions) {
+    const sides = [-1, 1] as const;
+    for (const side of sides) {
+      const startNode = tree.resolveInner(position, side);
+      for (let current: typeof startNode | null = startNode; current; current = current.parent) {
+        if (isProtectedSourceSyntaxNode(current.name)) return true;
+      }
+    }
+  }
+  return isInsideMathRange(view.state.doc.toString(), from, to);
+}
 
 const lightThemeExtension = EditorView.theme({
   '&': {
@@ -83,9 +111,14 @@ const lightThemeExtension = EditorView.theme({
 });
 
 export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
-  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, onOpenLink, onChange, onSelectionChange, onScrollProgress, onReady }, ref) {
+  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, autoPairPunctuation = true, wrapSelectionWithPair = true, onOpenLink, onChange, onSelectionChange, onScrollProgress, onReady }, ref) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
+    const autoPairRef = useRef(autoPairPunctuation);
+    const wrapSelectionRef = useRef(wrapSelectionWithPair);
+    const compositionTrackerRef = useRef(createCompositionTracker());
+    autoPairRef.current = autoPairPunctuation;
+    wrapSelectionRef.current = wrapSelectionWithPair;
     const themeCompartmentRef = useRef<Compartment>(new Compartment());
     const selectionMatchesCompartmentRef = useRef<Compartment>(new Compartment());
     const latestMarkdownRef = useRef<string>(initialValue);
@@ -265,7 +298,10 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
           foldGutter(),
           selectionMatchesCompartmentRef.current.of(findActive ? [] : highlightSelectionMatches()),
           EditorView.lineWrapping,
-          markdownShortcutKeymap,
+          markdownShortcutKeymap(
+            (currentView) =>
+              compositionTrackerRef.current.isComposing() || currentView.composing,
+          ),
           EditorView.domEventHandlers({
             mousedown: (event, view) => {
               if (!event.ctrlKey && !event.metaKey) return false;
@@ -364,8 +400,117 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
       };
       view.scrollDOM.addEventListener('scroll', handleScroll, { passive: true });
 
+      const compositionTracker = compositionTrackerRef.current;
+      const handleCompositionStart = () => compositionTracker.handleStart();
+      const handleCompositionEnd = () => compositionTracker.handleEnd();
+      const handleCompositionReset = () => compositionTracker.reset();
+      const handleKeyDownCapture = (event: KeyboardEvent) => {
+        if (!event.ctrlKey && !event.metaKey && !event.altKey) return;
+        if (compositionTracker.isComposing() || isImeComposition(event)) {
+          event.stopPropagation();
+        }
+      };
+      const handleBeforeInput = (event: InputEvent) => {
+        if (event.isComposing || view.composing || compositionTracker.isComposing()) return;
+        const inputType = event.inputType ?? '';
+        if (
+          inputType.startsWith('insertComposition') ||
+          inputType === 'insertFromComposition' ||
+          inputType === 'deleteCompositionText'
+        ) {
+          return;
+        }
+        const { state: currentState } = view;
+        if (currentState.selection.ranges.length !== 1) return;
+        const range = currentState.selection.main;
+
+        if (inputType === 'insertText') {
+          if (!autoPairRef.current) return;
+          const data = event.data ?? '';
+          if (data.length !== 1) return;
+          if (!getPunctuationPairByOpen(data) && !getPunctuationPairByClose(data)) return;
+          if (isProtectedSourcePosition(view, range.from, range.to)) return;
+          const rawBefore = currentState.doc.sliceString(Math.max(0, range.from - 4000), range.from);
+          const before = getParagraphBeforeContext(rawBefore, rawBefore.length);
+          const after = currentState.doc.sliceString(
+            range.to,
+            Math.min(currentState.doc.length, range.to + 2),
+          );
+          const plan = planPunctuationInput({
+            char: data,
+            hasSelection: !range.empty,
+            before,
+            after,
+            options: {
+              autoPairPunctuation: true,
+              wrapSelectionWithPair: wrapSelectionRef.current,
+            },
+          });
+          if (!plan) return;
+          event.preventDefault();
+          if (plan.kind === 'skip') {
+            const nextPosition = Math.min(currentState.doc.length, range.to + plan.count);
+            view.dispatch({ selection: EditorSelection.cursor(nextPosition) });
+            return;
+          }
+          if (plan.kind === 'pair') {
+            const insert = `${plan.open}${plan.close}`;
+            view.dispatch({
+              changes: { from: range.from, to: range.to, insert },
+              selection: { anchor: range.from + plan.open.length },
+            });
+            return;
+          }
+          if (plan.kind === 'convertToClose') {
+            view.dispatch({
+              changes: { from: range.from, to: range.to, insert: plan.insert },
+              selection: { anchor: range.from + plan.insert.length },
+            });
+            return;
+          }
+          const selected = currentState.doc.sliceString(range.from, range.to);
+          const insert = `${plan.open}${selected}${plan.close}`;
+          view.dispatch({
+            changes: { from: range.from, to: range.to, insert },
+            selection: { anchor: range.from + insert.length },
+          });
+          return;
+        }
+
+        if (inputType === 'deleteContentBackward') {
+          if (!range.empty || range.from === 0) return;
+          if (isProtectedSourcePosition(view, range.from, range.to)) return;
+          const beforeChar = currentState.doc.sliceString(range.from - 1, range.from);
+          const afterChar = currentState.doc.sliceString(
+            range.to,
+            Math.min(currentState.doc.length, range.to + 1),
+          );
+          const deletion = planPairDeletion(beforeChar, afterChar);
+          if (!deletion) return;
+          event.preventDefault();
+          const from = range.from - deletion.open.length;
+          const to = range.to + deletion.close.length;
+          view.dispatch({
+            changes: { from, to, insert: '' },
+            selection: { anchor: from },
+          });
+        }
+      };
+
+      view.dom.addEventListener('compositionstart', handleCompositionStart, true);
+      view.dom.addEventListener('compositionend', handleCompositionEnd, true);
+      view.dom.addEventListener('blur', handleCompositionReset, true);
+      view.dom.addEventListener('keydown', handleKeyDownCapture, true);
+      view.contentDOM.addEventListener('beforeinput', handleBeforeInput, true);
+
       return () => {
+        view.dom.removeEventListener('compositionstart', handleCompositionStart, true);
+        view.dom.removeEventListener('compositionend', handleCompositionEnd, true);
+        view.dom.removeEventListener('blur', handleCompositionReset, true);
+        view.dom.removeEventListener('keydown', handleKeyDownCapture, true);
+        view.contentDOM.removeEventListener('beforeinput', handleBeforeInput, true);
         view.scrollDOM.removeEventListener('scroll', handleScroll);
+        compositionTracker.reset();
         if (viewRef.current === view) {
           viewRef.current = null;
         }

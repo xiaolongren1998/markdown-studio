@@ -11,6 +11,34 @@ export function isImeComposition(event: KeyboardCompositionState): boolean {
   return event.isComposing === true || event.keyCode === 229;
 }
 
+export interface CompositionTracker {
+  handleStart: () => void;
+  handleEnd: () => void;
+  reset: () => void;
+  isComposing: () => boolean;
+}
+
+/**
+ * Tracks compositionstart/compositionend pairs for environments where a
+ * keydown event no longer reports isComposing (notably some Windows IME
+ * candidate confirmation sequences).
+ */
+export function createCompositionTracker(): CompositionTracker {
+  let depth = 0;
+  return {
+    handleStart: () => {
+      depth += 1;
+    },
+    handleEnd: () => {
+      depth = Math.max(0, depth - 1);
+    },
+    reset: () => {
+      depth = 0;
+    },
+    isComposing: () => depth > 0,
+  };
+}
+
 export const CANONICAL_MODIFIER_ORDER = ['Ctrl', 'Alt', 'Shift', 'Meta'] as const;
 export type CanonicalModifier = (typeof CANONICAL_MODIFIER_ORDER)[number];
 

@@ -134,6 +134,14 @@ export function mergeSettingsWithDefaults(loaded: Partial<AppSettings> | null | 
       typeof merged.typographyCheckCodeBlocks === 'boolean'
         ? merged.typographyCheckCodeBlocks
         : DEFAULT_SETTINGS.typographyCheckCodeBlocks,
+    autoPairPunctuation:
+      typeof merged.autoPairPunctuation === 'boolean'
+        ? merged.autoPairPunctuation
+        : DEFAULT_SETTINGS.autoPairPunctuation,
+    wrapSelectionWithPair:
+      typeof merged.wrapSelectionWithPair === 'boolean'
+        ? merged.wrapSelectionWithPair
+        : DEFAULT_SETTINGS.wrapSelectionWithPair,
     historyMaxSnapshots: Math.round(
       clampNumber(
         merged.historyMaxSnapshots,
