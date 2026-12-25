@@ -47,7 +47,7 @@ function normalizePath(path: string): string {
   return /^[a-z]:/i.test(normalized) ? normalized.toLowerCase() : normalized;
 }
 
-function isExternalDestination(value: string): boolean {
+export function isExternalDestination(value: string): boolean {
   return /^(?:https?:|data:|blob:|asset:|mailto:|tel:|#)/i.test(value.trim());
 }
 

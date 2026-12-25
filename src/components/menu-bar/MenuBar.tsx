@@ -38,6 +38,7 @@ interface MenuBarProps {
   onShowShortcuts: () => void;
   onOpenSettings: () => void;
   onOpenHistory: () => void;
+  onOpenHealthCheck: () => void;
 }
 
 type MenuKey = 'file' | 'edit' | 'view' | 'help' | null;
@@ -77,6 +78,7 @@ export function MenuBar({
   onShowShortcuts,
   onOpenSettings,
   onOpenHistory,
+  onOpenHealthCheck,
 }: MenuBarProps) {
   const [openMenu, setOpenMenu] = useState<MenuKey>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -273,6 +275,10 @@ export function MenuBar({
             <button type="button" onClick={() => runAndClose(onOpenMermaidPreview)}>
               <span>Mermaid 图表预览</span>
               <kbd />
+            </button>
+            <button type="button" onClick={() => runAndClose(onOpenHealthCheck)}>
+              <span>文档健康检查...</span>
+              <kbd>{shortcut('view.healthCheck')}</kbd>
             </button>
             <div className="menu-divider" />
             <button type="button" onClick={() => runAndClose(() => onSetEditorMaxWidth(0))}>

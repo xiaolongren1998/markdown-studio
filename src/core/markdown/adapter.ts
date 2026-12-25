@@ -11,10 +11,17 @@ export interface EditorDocument {
   ast: Root;
 }
 
+export interface ValidationWarningDetail {
+  code: 'yaml' | 'html' | 'footnote' | 'parse';
+  message: string;
+  line: number;
+}
+
 export interface ValidationResult {
   valid: boolean;
   warnings: string[];
   specialNodes: string[];
+  warningDetails: ValidationWarningDetail[];
 }
 
 export interface MarkdownAdapter {
@@ -53,6 +60,7 @@ const HTML_TAG_NAMES = new Set([
 interface HtmlNodeInfo {
   value: string;
   offset: number;
+  line: number;
 }
 
 function collectStructure(
@@ -63,12 +71,29 @@ function collectStructure(
   for (const node of nodes) {
     foundTypes.add(node.type);
     if (node.type === 'html' && typeof node.value === 'string') {
-      htmlNodes.push({ value: node.value, offset: node.position?.start.offset ?? -1 });
+      htmlNodes.push({
+        value: node.value,
+        offset: node.position?.start.offset ?? -1,
+        line: node.position?.start.line ?? 1,
+      });
     }
     if ('children' in node && Array.isArray(node.children)) {
       collectStructure(node.children as RootContent[], foundTypes, htmlNodes);
     }
   }
+}
+
+function findFirstNodeLine(nodes: RootContent[], nodeTypes: string[]): number | null {
+  for (const node of nodes) {
+    if (nodeTypes.includes(node.type)) {
+      return node.position?.start.line ?? 1;
+    }
+    if ('children' in node && Array.isArray(node.children)) {
+      const nested = findFirstNodeLine(node.children as RootContent[], nodeTypes);
+      if (nested !== null) return nested;
+    }
+  }
+  return null;
 }
 
 /**
@@ -94,12 +119,12 @@ function isGenericAngleBracket(value: string, offset: number, source: string): b
   return IDENTIFIER_CHAR_PATTERN.test(source[offset - 1] ?? '');
 }
 
-function hasRawHtmlContent(htmlNodes: HtmlNodeInfo[], source: string): boolean {
-  return htmlNodes.some(({ value, offset }) => {
+function findFirstRawHtmlNode(htmlNodes: HtmlNodeInfo[], source: string): HtmlNodeInfo | null {
+  return htmlNodes.find(({ value, offset }) => {
     if (isBreakOnlyHtml(value)) return false;
     if (isGenericAngleBracket(value, offset, source)) return false;
     return true;
-  });
+  }) ?? null;
 }
 
 const processor = unified()
@@ -115,6 +140,11 @@ const processor = unified()
     fences: true,
     listItemIndent: 'one',
   });
+
+/** Parse Markdown with the same syntax extensions the editor adapter uses. */
+export function parseMarkdownAst(markdown: string): Root {
+  return processor.parse(normalizeLineEndings(markdown)) as Root;
+}
 
 export class RemarkMarkdownAdapter implements MarkdownAdapter {
   async parse(markdown: string): Promise<EditorDocument> {
@@ -137,6 +167,7 @@ export class RemarkMarkdownAdapter implements MarkdownAdapter {
   validate(markdown: string): ValidationResult {
     const normalized = normalizeLineEndings(markdown);
     const warnings: string[] = [];
+    const warningDetails: ValidationWarningDetail[] = [];
     const specialNodes = new Set<string>();
 
     try {
@@ -147,30 +178,48 @@ export class RemarkMarkdownAdapter implements MarkdownAdapter {
 
       if (nodeTypes.has('yaml')) {
         specialNodes.add('yaml');
-        warnings.push('检测到 YAML Front Matter：切换模式时请注意核对元数据保留情况。');
+        const message = '检测到 YAML Front Matter：切换模式时请注意核对元数据保留情况。';
+        warnings.push(message);
+        warningDetails.push({
+          code: 'yaml',
+          message,
+          line: findFirstNodeLine(ast.children, ['yaml']) ?? 1,
+        });
       }
-      if (hasRawHtmlContent(htmlNodes, normalized)) {
+      const firstRawHtml = findFirstRawHtmlNode(htmlNodes, normalized);
+      if (firstRawHtml) {
         specialNodes.add('html');
-        warnings.push('检测到原始 HTML 节点：请确认切回 WYSIWYG 后未被静默丢弃。');
+        const message = '检测到原始 HTML 节点：请确认切回 WYSIWYG 后未被静默丢弃。';
+        warnings.push(message);
+        warningDetails.push({ code: 'html', message, line: firstRawHtml.line });
       }
       if (nodeTypes.has('math') || nodeTypes.has('inlineMath')) {
         specialNodes.add('math');
       }
       if (nodeTypes.has('footnoteDefinition') || nodeTypes.has('footnoteReference')) {
         specialNodes.add('footnote');
-        warnings.push('检测到脚注语法：请确认当前编辑器内核是否完整保留。');
+        const message = '检测到脚注语法：请确认当前编辑器内核是否完整保留。';
+        warnings.push(message);
+        warningDetails.push({
+          code: 'footnote',
+          message,
+          line: findFirstNodeLine(ast.children, ['footnoteDefinition', 'footnoteReference']) ?? 1,
+        });
       }
 
       return {
         valid: true,
         warnings,
         specialNodes: Array.from(specialNodes),
+        warningDetails,
       };
     } catch (error) {
+      const message = error instanceof Error ? error.message : 'Markdown 解析失败';
       return {
         valid: false,
-        warnings: [error instanceof Error ? error.message : 'Markdown 解析失败'],
+        warnings: [message],
         specialNodes: [],
+        warningDetails: [{ code: 'parse', message, line: 1 }],
       };
     }
   }

@@ -29,6 +29,7 @@ import { SettingsDialog } from './components/dialogs/SettingsDialog';
 import { AppDialogHost } from './components/dialogs/AppDialogHost';
 import { ConflictDiffDialog } from './components/dialogs/ConflictDiffDialog';
 import { DocumentHistoryDialog } from './components/dialogs/DocumentHistoryDialog';
+import { HealthCheckDialog } from './components/dialogs/HealthCheckDialog';
 import { appDialog } from './components/dialogs/appDialogStore';
 import { ContextMenu } from './components/context-menu/ContextMenu';
 import { buildAppContextMenuItems, type ContextMenuTarget, type ContextMenuTargetInfo, type EditCommand } from './components/context-menu/appContextMenu';
@@ -36,8 +37,10 @@ import type { ContextMenuState } from './components/context-menu/contextMenuMode
 import { copyTextToClipboard } from './utils/clipboard';
 import { ExportDialog } from './components/dialogs/ExportDialog';
 import { MermaidPreviewModal } from './components/preview/MermaidPreviewModal';
-import { analyzeMarkdown, type OutlineItem } from './core/markdown/outline';
+import { analyzeMarkdown, extractOutline, type OutlineItem } from './core/markdown/outline';
 import { findOutlineItemByAnchor } from './core/markdown/headingAnchor';
+import { findNearestHeadingAtOrBefore } from './features/health/healthNavigation';
+import type { DocumentHealthIssue } from './features/health/documentHealth';
 import { hasFileExtension, resolveDocumentLink } from './services/link-service/documentLink';
 import { normalizeNewFileName, validateEntryName } from './features/workspace/entryName';
 import { createFindMatchCounter, findMatches, replaceAllMatchesFromRanges, replaceSingleMatch } from './core/markdown/search';
@@ -240,6 +243,8 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [historyDialogOpen, setHistoryDialogOpen] = useState<boolean>(false);
+  const [healthDialogOpen, setHealthDialogOpen] = useState<boolean>(false);
+  const [healthJumpHint, setHealthJumpHint] = useState<string | null>(null);
   const [conflictDiffOpen, setConflictDiffOpen] = useState<boolean>(false);
   const [exportOpen, setExportOpen] = useState<boolean>(false);
   const [mermaidOpen, setMermaidOpen] = useState<boolean>(false);
@@ -263,6 +268,11 @@ export default function App() {
   const [pendingLinkAnchor, setPendingLinkAnchor] = useState<{
     tabId: string;
     anchor: string;
+    readyRevision: number;
+  } | null>(null);
+  const [pendingHealthNavigation, setPendingHealthNavigation] = useState<{
+    tabId: string;
+    line: number;
     readyRevision: number;
   } | null>(null);
 
@@ -828,6 +838,30 @@ export default function App() {
     }
     setPendingLinkAnchor(null);
   }, [activeTab.id, editorReadyRevision, outlineItems, pendingLinkAnchor]);
+
+  useEffect(() => {
+    const pending = pendingHealthNavigation;
+    if (!pending) return;
+    if (pending.tabId !== activeTab.id) return;
+    if (editorReadyRevision <= pending.readyRevision) return;
+    if (activeTab.mode === 'wysiwyg') {
+      const heading = findNearestHeadingAtOrBefore(outlineItems, pending.line);
+      if (heading) editorRef.current?.scrollToHeading?.(heading.line, heading.text);
+      setHealthJumpHint(
+        `已定位到第 ${pending.line} 行附近；可视化模式无法精确到行，可切换到源码模式查看具体位置。`,
+      );
+    } else {
+      editorRef.current?.scrollToHeading?.(pending.line, '');
+      setHealthJumpHint(null);
+    }
+    setPendingHealthNavigation(null);
+  }, [activeTab.id, activeTab.mode, editorReadyRevision, outlineItems, pendingHealthNavigation]);
+
+  useEffect(() => {
+    if (!healthJumpHint) return;
+    const timer = window.setTimeout(() => setHealthJumpHint(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [healthJumpHint]);
 
   const openFileByPath = useCallback(
     async (
@@ -1598,6 +1632,55 @@ export default function App() {
   }, [activeTab.id, captureHistory, setLastError]);
 
   const handleOpenHistory = useCallback(() => setHistoryDialogOpen(true), []);
+  const handleOpenHealthCheck = useCallback(() => setHealthDialogOpen(true), []);
+
+  const handleHealthJump = useCallback(
+    async (issue: DocumentHealthIssue) => {
+      if (issue.kind === 'unused-image') return;
+      setHealthDialogOpen(false);
+      const previousTabId = useDocumentStore.getState().activeTabId;
+      const currentTab = useDocumentStore.getState().tabs.find((tab) => tab.id === previousTabId);
+      let switchedDocument = false;
+      if (!currentTab?.filePath || !isSameFilePath(currentTab.filePath, issue.filePath)) {
+        const opened = await openFileByPath(issue.filePath, { updateSidebarRoot: false });
+        if (!opened) return;
+        switchedDocument = true;
+      }
+      const state = useDocumentStore.getState();
+      const targetTabId = state.activeTabId;
+      const targetTab = state.tabs.find((tab) => tab.id === targetTabId);
+      if (!targetTab) return;
+      const line = Math.max(1, issue.line || 1);
+      if (targetTabId === previousTabId) {
+        const applyJump = () => {
+          if (targetTab.mode === 'wysiwyg') {
+            const outline = extractOutline(editorRef.current?.getMarkdown() ?? targetTab.content);
+            const heading = findNearestHeadingAtOrBefore(outline, line);
+            if (heading) editorRef.current?.scrollToHeading?.(heading.line, heading.text);
+            setHealthJumpHint(
+              `已定位到第 ${line} 行附近；可视化模式无法精确到行，可切换到源码模式查看具体位置。`,
+            );
+          } else {
+            editorRef.current?.scrollToHeading?.(line, '');
+            setHealthJumpHint(null);
+          }
+        };
+        if (switchedDocument) {
+          // A reused tab updates its document asynchronously; wait for the next frame.
+          window.requestAnimationFrame(applyJump);
+        } else {
+          applyJump();
+        }
+        return;
+      }
+      setPendingHealthNavigation({
+        tabId: targetTabId,
+        line,
+        readyRevision: editorReadyRevision,
+      });
+    },
+    [editorReadyRevision, openFileByPath],
+  );
 
   const handleHistoryRestore = useCallback(
     async (content: string) => {
@@ -2133,6 +2216,7 @@ export default function App() {
       'view.toggleSidebar': toggleSidebar,
       'view.toggleOutline': toggleOutline,
       'view.toggleFocus': () => setFocusMode((v) => !v),
+      'view.healthCheck': handleOpenHealthCheck,
       'app.settings': () => setSettingsOpen(true),
       'file.history': handleOpenHistory,
     }),
@@ -2145,6 +2229,7 @@ export default function App() {
       handleEditorUndo,
       handleNew,
       handleOpen,
+      handleOpenHealthCheck,
       handleOpenHistory,
       handleSave,
       handleSaveAs,
@@ -2252,6 +2337,7 @@ export default function App() {
             onShowShortcuts={() => setShortcutsOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenHistory={handleOpenHistory}
+            onOpenHealthCheck={handleOpenHealthCheck}
           />
 
           <Toolbar
@@ -2348,6 +2434,12 @@ export default function App() {
           ) : (
             <span>提示：{warnings.join(' | ')}</span>
           )}
+        </div>
+      )}
+
+      {healthJumpHint && (
+        <div className="notice" role="status">
+          {healthJumpHint}
         </div>
       )}
 
@@ -2539,6 +2631,29 @@ export default function App() {
         onRestore={handleHistoryRestore}
         onSaveAs={handleHistorySaveAs}
       />
+
+      {healthDialogOpen && (
+        <HealthCheckDialog
+          open
+          filePath={activeTab.filePath}
+          markdown={editorRef.current?.getMarkdown() ?? activeTab.content}
+          workspacePath={sidebarRoot}
+          openDocuments={tabs.flatMap((tab) => {
+            if (!tab.filePath) return [];
+            return [
+              {
+                path: tab.filePath,
+                content:
+                  tab.id === activeTab.id
+                    ? (editorRef.current?.getMarkdown() ?? tab.content)
+                    : tab.content,
+              },
+            ];
+          })}
+          onClose={() => setHealthDialogOpen(false)}
+          onJump={(issue) => void handleHealthJump(issue)}
+        />
+      )}
 
       <ConflictDiffDialog
         open={conflictDiffOpen && activeTab.externalModified}

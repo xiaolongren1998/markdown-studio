@@ -69,6 +69,12 @@ export const COMMANDS: CommandDefinition[] = [
     category: 'view',
     defaultShortcuts: ['Ctrl+Shift+F'],
   },
+  {
+    id: 'view.healthCheck',
+    title: '文档健康检查',
+    category: 'view',
+    defaultShortcuts: ['Ctrl+Shift+J'],
+  },
   { id: 'app.settings', title: '打开设置', category: 'app', defaultShortcuts: ['Ctrl+,'] },
 ];
 

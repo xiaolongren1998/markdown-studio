@@ -3242,3 +3242,208 @@ body.tree-dragging-active * {
 .conflict-diff-meta .history-diff-summary {
   margin-left: auto;
 }
+
+.health-dialog-card {
+  width: 880px;
+  max-width: 92vw;
+}
+
+.health-dialog-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  min-height: 260px;
+  max-height: 70vh;
+  overflow: hidden;
+}
+
+.health-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.health-scope-tabs {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.health-scope-tabs button {
+  padding: 4px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.health-scope-tabs button.active {
+  background: var(--bg-hover);
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+.health-scope-tabs button:disabled,
+.health-toolbar-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.health-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.health-toolbar-actions .secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.health-status,
+.health-summary,
+.health-notice,
+.health-error {
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.health-status {
+  color: var(--text-secondary);
+}
+
+.health-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.health-cancelled {
+  color: var(--warning-text);
+}
+
+.health-notice {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.health-error {
+  margin: 0;
+  color: var(--error-text);
+}
+
+.health-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.health-filters button {
+  padding: 4px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.health-filters button.active {
+  background: var(--bg-hover);
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+.health-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.health-issue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  text-align: left;
+  font-size: 12px;
+}
+
+button.health-issue {
+  cursor: pointer;
+}
+
+button.health-issue:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent-color);
+}
+
+.health-severity {
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.health-severity-error {
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.health-severity-warning {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+.health-severity-info {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+
+.health-kind {
+  color: var(--text-secondary);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.health-location {
+  color: var(--text-secondary);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.health-message {
+  flex: 1 1 100%;
+  word-break: break-word;
+}
+
+.health-fix {
+  flex: 1 1 100%;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.health-empty {
+  padding: 36px 12px;
+}
+

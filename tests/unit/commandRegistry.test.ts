@@ -21,6 +21,7 @@ describe('commandRegistry', () => {
     expect(resolveCommandForShortcut('Ctrl+Y', {})?.id).toBe('edit.redo');
     expect(resolveCommandForShortcut('Ctrl+H', {})?.id).toBe('edit.find');
     expect(resolveCommandForShortcut('Ctrl+/', {})?.id).toBe('edit.toggleMode');
+    expect(resolveCommandForShortcut('Ctrl+Shift+J', {})?.id).toBe('view.healthCheck');
     expect(resolveCommandForShortcut('Ctrl+,', {})?.id).toBe('app.settings');
     expect(resolveCommandForShortcut('Ctrl+K', {})).toBeNull();
   });
