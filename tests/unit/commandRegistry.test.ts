@@ -25,6 +25,7 @@ describe('commandRegistry', () => {
     expect(resolveCommandForShortcut('Ctrl+Shift+J', {})?.id).toBe('view.healthCheck');
     expect(resolveCommandForShortcut('Ctrl+Shift+K', {})?.id).toBe('view.typographyCheck');
     expect(resolveCommandForShortcut('Ctrl+,', {})?.id).toBe('app.settings');
+    expect(resolveCommandForShortcut('Ctrl+Shift+P', {})?.id).toBe('app.commandPalette');
     expect(resolveCommandForShortcut('Ctrl+K', {})).toBeNull();
   });
 

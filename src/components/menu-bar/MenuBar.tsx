@@ -41,6 +41,7 @@ interface MenuBarProps {
   onOpenHistory: () => void;
   onOpenHealthCheck: () => void;
   onOpenTypographyCheck: () => void;
+  onOpenCommandPalette: () => void;
 }
 
 type MenuKey = 'file' | 'edit' | 'view' | 'help' | null;
@@ -83,6 +84,7 @@ export function MenuBar({
   onOpenHistory,
   onOpenHealthCheck,
   onOpenTypographyCheck,
+  onOpenCommandPalette,
 }: MenuBarProps) {
   const [openMenu, setOpenMenu] = useState<MenuKey>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -125,7 +127,7 @@ export function MenuBar({
             </button>
             <button type="button" onClick={() => runAndClose(onOpenWorkspace)}>
               <span>打开工作目录...</span>
-              <kbd />
+              <kbd>{shortcut('file.openWorkspace')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onQuickOpen)}>
               <span>快速打开...</span>
@@ -142,7 +144,7 @@ export function MenuBar({
             </button>
             <button type="button" onClick={() => runAndClose(onExport)}>
               <span>导出 (HTML / PDF)...</span>
-              <kbd />
+              <kbd>{shortcut('file.export')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onOpenHistory)}>
               <span>本地历史...</span>
@@ -177,7 +179,7 @@ export function MenuBar({
             <div className="menu-divider" />
             <button type="button" onClick={() => runAndClose(onLoadSample)}>
               <span>加载验证样本</span>
-              <kbd />
+              <kbd>{shortcut('file.loadSample')}</kbd>
             </button>
           </div>
         )}
@@ -221,7 +223,7 @@ export function MenuBar({
             </button>
             <button type="button" onClick={() => runAndClose(onInsertImage)}>
               <span>插入图片...</span>
-              <kbd />
+              <kbd>{shortcut('edit.insertImage')}</kbd>
             </button>
             <div className="menu-divider" />
             <button type="button" onClick={() => runAndClose(onOpenSettings)}>
@@ -242,6 +244,11 @@ export function MenuBar({
         </button>
         {openMenu === 'view' && (
           <div className="menu-dropdown" role="menu">
+            <button type="button" onClick={() => runAndClose(onOpenCommandPalette)}>
+              <span>命令面板...</span>
+              <kbd>{shortcut('app.commandPalette')}</kbd>
+            </button>
+            <div className="menu-divider" />
             <button
               type="button"
               onClick={() => runAndClose(() => onSwitchMode('wysiwyg'))}
@@ -278,11 +285,11 @@ export function MenuBar({
             </button>
             <button type="button" onClick={() => runAndClose(onToggleTypewriterMode)}>
               <span>{typewriterMode ? '✓ ' : ''}打字机模式</span>
-              <kbd />
+              <kbd>{shortcut('view.typewriterMode')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onOpenMermaidPreview)}>
               <span>Mermaid 图表预览</span>
-              <kbd />
+              <kbd>{shortcut('view.mermaidPreview')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onOpenHealthCheck)}>
               <span>文档健康检查...</span>
@@ -312,15 +319,15 @@ export function MenuBar({
             <div className="menu-divider" />
             <button type="button" onClick={() => runAndClose(() => onSetTheme('system'))}>
               <span>{theme === 'system' ? '✓ ' : ''}主题：跟随系统</span>
-              <kbd />
+              <kbd>{shortcut('view.themeSystem')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(() => onSetTheme('light'))}>
               <span>{theme === 'light' ? '✓ ' : ''}主题：浅色 (Light)</span>
-              <kbd />
+              <kbd>{shortcut('view.themeLight')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(() => onSetTheme('dark'))}>
               <span>{theme === 'dark' ? '✓ ' : ''}主题：深色 (Dark)</span>
-              <kbd />
+              <kbd>{shortcut('view.themeDark')}</kbd>
             </button>
           </div>
         )}
@@ -338,7 +345,7 @@ export function MenuBar({
           <div className="menu-dropdown" role="menu">
             <button type="button" onClick={() => runAndClose(onShowShortcuts)}>
               <span>快捷键与关于</span>
-              <kbd />
+              <kbd>{shortcut('app.shortcuts')}</kbd>
             </button>
           </div>
         )}

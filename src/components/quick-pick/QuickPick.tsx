@@ -1,5 +1,6 @@
 import { Search } from 'lucide-react';
 import {
+  Fragment,
   useEffect,
   useId,
   useRef,
@@ -21,6 +22,10 @@ export interface QuickPickItem {
   description?: QuickPickSegment[];
   descriptionTitle?: string;
   badges?: string[];
+  shortcut?: string;
+  disabled?: boolean;
+  disabledHint?: string;
+  group?: string;
   icon?: ReactNode;
 }
 
@@ -38,6 +43,30 @@ export interface QuickPickProps {
 }
 
 const PAGE_SIZE = 8;
+
+function firstEnabledIndex(items: QuickPickItem[], from = 0): number {
+  for (let index = from; index < items.length; index += 1) {
+    if (!items[index].disabled) return index;
+  }
+  return -1;
+}
+
+function lastEnabledIndex(items: QuickPickItem[], from = items.length - 1): number {
+  for (let index = Math.min(from, items.length - 1); index >= 0; index -= 1) {
+    if (!items[index].disabled) return index;
+  }
+  return -1;
+}
+
+function nearestEnabledIndex(items: QuickPickItem[], current: number): number {
+  if (items.length === 0) return 0;
+  const clamped = Math.max(0, Math.min(current, items.length - 1));
+  if (!items[clamped].disabled) return clamped;
+  const forward = firstEnabledIndex(items, clamped);
+  if (forward !== -1) return forward;
+  const backward = lastEnabledIndex(items, clamped);
+  return backward === -1 ? 0 : backward;
+}
 
 function renderSegments(segments: QuickPickSegment[]) {
   return segments.map((segment, index) =>
@@ -75,18 +104,22 @@ export function QuickPick({
   }, []);
 
   useEffect(() => {
-    setActiveIndex(0);
+    setActiveIndex(() => {
+      if (items.length === 0) return 0;
+      const first = firstEnabledIndex(items);
+      return first === -1 ? 0 : first;
+    });
+    // Only reset when the query changes; background item updates keep the selection.
   }, [query]);
 
   useEffect(() => {
-    setActiveIndex((current) => {
-      if (items.length === 0) return 0;
-      return Math.min(current, items.length - 1);
-    });
+    setActiveIndex((current) => nearestEnabledIndex(items, current));
   }, [items.length]);
 
-  const activeItem = items[activeIndex] ? items[activeIndex] : null;
-  const activeItemId = activeItem ? `${listboxId}-option-${activeIndex}` : undefined;
+  const resolvedActiveIndex =
+    items[activeIndex] && !items[activeIndex].disabled ? activeIndex : -1;
+  const activeItem = resolvedActiveIndex >= 0 ? items[resolvedActiveIndex] : null;
+  const activeItemId = activeItem ? `${listboxId}-option-${resolvedActiveIndex}` : undefined;
 
   useEffect(() => {
     if (!activeItemId) return;
@@ -101,7 +134,17 @@ export function QuickPick({
   const moveActive = (delta: number) => {
     setActiveIndex((current) => {
       if (items.length === 0) return 0;
-      return Math.max(0, Math.min(current + delta, items.length - 1));
+      let index = Math.max(0, Math.min(current, items.length - 1));
+      const direction = delta >= 0 ? 1 : -1;
+      let remaining = Math.abs(delta);
+      while (remaining > 0) {
+        let next = index + direction;
+        while (next >= 0 && next < items.length && items[next].disabled) next += direction;
+        if (next < 0 || next >= items.length) break;
+        index = next;
+        remaining -= 1;
+      }
+      return index;
     });
   };
 
@@ -181,45 +224,68 @@ export function QuickPick({
             </div>
           ) : (
             items.map((item, index) => {
-              const selected = index === activeIndex;
+              const selected = index === resolvedActiveIndex;
+              const showGroup = Boolean(item.group && item.group !== items[index - 1]?.group);
+              const showRightSide = Boolean(
+                item.disabled || item.shortcut || (item.badges && item.badges.length > 0),
+              );
               return (
-                <div
-                  key={item.id}
-                  id={`${listboxId}-option-${index}`}
-                  role="option"
-                  aria-selected={selected}
-                  data-quick-pick-active={selected ? 'true' : undefined}
-                  className={`quick-pick-item ${selected ? 'active' : ''}`}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => onSelect(item)}
-                >
-                  {item.icon && (
-                    <span className="quick-pick-item-icon" aria-hidden="true">
-                      {item.icon}
-                    </span>
+                <Fragment key={item.id}>
+                  {showGroup && (
+                    <div className="quick-pick-group" role="presentation">
+                      {item.group}
+                    </div>
                   )}
-                  <span className="quick-pick-item-main">
-                    <span className="quick-pick-item-label">{renderSegments(item.label)}</span>
-                    {item.description && item.description.length > 0 && (
-                      <span
-                        className="quick-pick-item-description"
-                        title={item.descriptionTitle}
-                      >
-                        {renderSegments(item.description)}
+                  <div
+                    id={`${listboxId}-option-${index}`}
+                    role="option"
+                    aria-selected={selected}
+                    aria-disabled={item.disabled ? 'true' : undefined}
+                    data-quick-pick-active={selected ? 'true' : undefined}
+                    className={`quick-pick-item ${selected ? 'active' : ''}${
+                      item.disabled ? ' disabled' : ''
+                    }`}
+                    onMouseEnter={() => {
+                      if (!item.disabled) setActiveIndex(index);
+                    }}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      if (!item.disabled) onSelect(item);
+                    }}
+                  >
+                    {item.icon && (
+                      <span className="quick-pick-item-icon" aria-hidden="true">
+                        {item.icon}
                       </span>
                     )}
-                  </span>
-                  {item.badges && item.badges.length > 0 && (
-                    <span className="quick-pick-item-badges">
-                      {item.badges.map((badge) => (
-                        <span key={badge} className="quick-pick-badge">
-                          {badge}
+                    <span className="quick-pick-item-main">
+                      <span className="quick-pick-item-label">{renderSegments(item.label)}</span>
+                      {item.description && item.description.length > 0 && (
+                        <span
+                          className="quick-pick-item-description"
+                          title={item.descriptionTitle}
+                        >
+                          {renderSegments(item.description)}
                         </span>
-                      ))}
+                      )}
                     </span>
-                  )}
-                </div>
+                    {showRightSide && (
+                      <span className="quick-pick-item-badges">
+                        {item.badges?.map((badge) => (
+                          <span key={badge} className="quick-pick-badge">
+                            {badge}
+                          </span>
+                        ))}
+                        {item.disabled && (
+                          <span className="quick-pick-badge quick-pick-badge-disabled">
+                            {item.disabledHint ?? '不可用'}
+                          </span>
+                        )}
+                        {item.shortcut && <kbd className="quick-pick-shortcut">{item.shortcut}</kbd>}
+                      </span>
+                    )}
+                  </div>
+                </Fragment>
               );
             })
           )}

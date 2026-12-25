@@ -21,7 +21,9 @@ import { Toolbar } from './components/toolbar/Toolbar';
 import { TabBar } from './components/tabs/TabBar';
 import { FindReplaceBar } from './components/search/FindReplaceBar';
 import { QuickOpen } from './components/quick-pick/QuickOpen';
+import { CommandPalette } from './components/quick-pick/CommandPalette';
 import type { QuickOpenEntry } from './features/quickOpen/quickOpen';
+import { buildCommandPaletteCommands } from './features/commandPalette/commandPalette';
 import { SidebarPanel, type SidebarPanelHandle } from './components/sidebar/SidebarPanel';
 import { OutlinePanel } from './components/outline/OutlinePanel';
 import { StatusBar } from './components/status-bar/StatusBar';
@@ -158,6 +160,20 @@ function isExternalModificationError(error: unknown): boolean {
   return message.includes('文件已在外部修改') || message.includes('已被删除，已阻止覆盖');
 }
 
+const COMMAND_PALETTE_EDITOR_FOCUS_COMMANDS = new Set([
+  'file.new',
+  'file.closeTab',
+  'edit.undo',
+  'edit.redo',
+  'edit.findNext',
+  'edit.findPrev',
+  'edit.toggleMode',
+  'view.toggleSidebar',
+  'view.toggleOutline',
+  'view.toggleFocus',
+  'view.typewriterMode',
+]);
+
 export default function App() {
   const {
     tabs,
@@ -278,6 +294,7 @@ export default function App() {
   const [typewriterMode, setTypewriterMode] = useState<boolean>(false);
   const [findOpen, setFindOpen] = useState<boolean>(false);
   const [quickOpenOpen, setQuickOpenOpen] = useState<boolean>(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
   const [findQuery, setFindQuery] = useState<string>('');
   const [replaceText, setReplaceText] = useState<string>('');
   const [caseSensitive, setCaseSensitive] = useState<boolean>(false);
@@ -2012,18 +2029,19 @@ export default function App() {
     window.requestAnimationFrame(() => editorRef.current?.focus?.());
   }, []);
 
-  const focusEditorAfterQuickOpen = useCallback(() => {
+  const restoreEditorFocus = useCallback(() => {
     window.requestAnimationFrame(() => editorRef.current?.focus?.());
   }, []);
 
   const handleOpenQuickOpen = useCallback(() => {
+    setCommandPaletteOpen(false);
     setQuickOpenOpen(true);
   }, []);
 
   const handleCloseQuickOpen = useCallback(() => {
     setQuickOpenOpen(false);
-    focusEditorAfterQuickOpen();
-  }, [focusEditorAfterQuickOpen]);
+    restoreEditorFocus();
+  }, [restoreEditorFocus]);
 
   const handleToggleQuickOpen = useCallback(() => {
     if (quickOpenOpen) {
@@ -2032,6 +2050,24 @@ export default function App() {
       handleOpenQuickOpen();
     }
   }, [handleCloseQuickOpen, handleOpenQuickOpen, quickOpenOpen]);
+
+  const handleOpenCommandPalette = useCallback(() => {
+    setQuickOpenOpen(false);
+    setCommandPaletteOpen(true);
+  }, []);
+
+  const handleCloseCommandPalette = useCallback(() => {
+    setCommandPaletteOpen(false);
+    restoreEditorFocus();
+  }, [restoreEditorFocus]);
+
+  const handleToggleCommandPalette = useCallback(() => {
+    if (commandPaletteOpen) {
+      handleCloseCommandPalette();
+    } else {
+      handleOpenCommandPalette();
+    }
+  }, [commandPaletteOpen, handleCloseCommandPalette, handleOpenCommandPalette]);
 
   const handleQuickOpenSelect = useCallback(
     (entry: QuickOpenEntry) => {
@@ -2044,14 +2080,14 @@ export default function App() {
       if (existingTab) {
         // Reuse the open tab (keeping unsaved edits) instead of re-reading disk.
         switchTab(existingTab.id, editorRef.current?.getMarkdown());
-        focusEditorAfterQuickOpen();
+        restoreEditorFocus();
         return;
       }
       void openFileByPath(entry.path, { updateSidebarRoot: false }).then((opened) => {
-        if (opened) focusEditorAfterQuickOpen();
+        if (opened) restoreEditorFocus();
       });
     },
-    [focusEditorAfterQuickOpen, openFileByPath, switchTab],
+    [openFileByPath, restoreEditorFocus, switchTab],
   );
 
   const handleToggleCaseSensitive = useCallback(() => {
@@ -2330,10 +2366,14 @@ export default function App() {
     () => ({
       'file.new': handleNew,
       'file.open': () => void handleOpen(),
+      'file.openWorkspace': () => void handleOpenWorkspace(),
       'file.quickOpen': handleToggleQuickOpen,
       'file.save': () => void handleSave(),
       'file.saveAs': () => void handleSaveAs(),
+      'file.export': () => setExportOpen(true),
       'file.closeTab': () => handleCloseTab(activeTab.id),
+      'file.loadSample': handleLoadSample,
+      'file.history': handleOpenHistory,
       'edit.undo': handleEditorUndo,
       'edit.redo': handleEditorRedo,
       'edit.find': () => setFindOpen(true),
@@ -2341,13 +2381,20 @@ export default function App() {
       'edit.findPrev': () => jumpToMatch(activeMatchIdx - 1),
       'edit.toggleMode': () =>
         void handleSwitchMode(activeTab.mode === 'wysiwyg' ? 'source' : 'wysiwyg'),
+      'edit.insertImage': () => void handleInsertImage(),
       'view.toggleSidebar': toggleSidebar,
       'view.toggleOutline': toggleOutline,
       'view.toggleFocus': () => setFocusMode((v) => !v),
+      'view.typewriterMode': () => setTypewriterMode((v) => !v),
+      'view.mermaidPreview': () => setMermaidOpen(true),
       'view.healthCheck': handleOpenHealthCheck,
       'view.typographyCheck': handleOpenTypographyCheck,
+      'view.themeSystem': () => setTheme('system'),
+      'view.themeLight': () => setTheme('light'),
+      'view.themeDark': () => setTheme('dark'),
       'app.settings': () => setSettingsOpen(true),
-      'file.history': handleOpenHistory,
+      'app.shortcuts': () => setShortcutsOpen(true),
+      'app.commandPalette': handleToggleCommandPalette,
     }),
     [
       activeMatchIdx,
@@ -2356,22 +2403,56 @@ export default function App() {
       handleCloseTab,
       handleEditorRedo,
       handleEditorUndo,
+      handleInsertImage,
+      handleLoadSample,
       handleNew,
       handleOpen,
+      handleOpenWorkspace,
       handleOpenHealthCheck,
       handleOpenTypographyCheck,
       handleOpenHistory,
+      handleSwitchMode,
+      handleToggleCommandPalette,
       handleToggleQuickOpen,
       handleSave,
       handleSaveAs,
-      handleSwitchMode,
       jumpToMatch,
+      setTheme,
       toggleOutline,
       toggleSidebar,
     ],
   );
   const commandHandlersRef = useRef(commandHandlers);
   commandHandlersRef.current = commandHandlers;
+
+  const commandPaletteCommands = useMemo(
+    () =>
+      buildCommandPaletteCommands({
+        keybindings,
+        context: {
+          hasActiveDocument: Boolean(activeTab),
+          hasFilePath: Boolean(activeTab.filePath),
+          findOpen,
+        },
+      }),
+    [activeTab, findOpen, keybindings],
+  );
+
+  const handleExecuteCommandPaletteCommand = useCallback(
+    (commandId: string) => {
+      setCommandPaletteOpen(false);
+      const handler = commandHandlersRef.current[commandId];
+      if (!handler) {
+        setLastError(`命令暂不可用：${commandId}`);
+        return;
+      }
+      handler();
+      if (COMMAND_PALETTE_EDITOR_FOCUS_COMMANDS.has(commandId)) {
+        restoreEditorFocus();
+      }
+    },
+    [restoreEditorFocus, setLastError],
+  );
 
   useEffect(() => {
     const tracker = compositionTrackerRef.current;
@@ -2397,9 +2478,13 @@ export default function App() {
       const command = resolveCommandForShortcut(shortcut, keybindings);
       if (!command) return;
 
-      // While the quick open panel is visible only its own toggle shortcut may
-      // fire; other global commands would otherwise hijack the focused input.
-      if (quickOpenOpen && command.id !== 'file.quickOpen') return;
+      // While a palette panel is visible only its own toggle shortcut may fire;
+      // other global commands would otherwise hijack the focused input.
+      if (quickOpenOpen) {
+        if (command.id !== 'file.quickOpen') return;
+      } else if (commandPaletteOpen) {
+        if (command.id !== 'app.commandPalette') return;
+      }
 
       if ((command.id === 'edit.findNext' || command.id === 'edit.findPrev') && !findOpen) return;
 
@@ -2414,7 +2499,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [findOpen, keybindings, quickOpenOpen]);
+  }, [commandPaletteOpen, findOpen, keybindings, quickOpenOpen]);
 
   const editorContentMaxWidth = editorMaxWidth > 0 ? `${editorMaxWidth}px` : 'none';
   const editorStyleVariables = {
@@ -2491,6 +2576,7 @@ export default function App() {
             onOpenHistory={handleOpenHistory}
             onOpenHealthCheck={handleOpenHealthCheck}
             onOpenTypographyCheck={handleOpenTypographyCheck}
+            onOpenCommandPalette={handleOpenCommandPalette}
           />
 
           <Toolbar
@@ -2811,6 +2897,14 @@ export default function App() {
           activeTabId={activeTab.id}
           onSelect={handleQuickOpenSelect}
           onClose={handleCloseQuickOpen}
+        />
+      )}
+
+      {commandPaletteOpen && (
+        <CommandPalette
+          commands={commandPaletteCommands}
+          onExecute={handleExecuteCommandPaletteCommand}
+          onClose={handleCloseCommandPalette}
         />
       )}
 
