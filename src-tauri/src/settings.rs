@@ -50,6 +50,12 @@ pub struct AppSettings {
     pub code_font_family: String,
     #[serde(default = "default_paragraph_spacing")]
     pub paragraph_spacing: f64,
+    #[serde(default = "default_history_enabled")]
+    pub history_enabled: bool,
+    #[serde(default = "default_history_max_snapshots")]
+    pub history_max_snapshots: u32,
+    #[serde(default = "default_history_max_days")]
+    pub history_max_days: u32,
     #[serde(default)]
     pub keybindings: HashMap<String, String>,
     #[serde(default)]
@@ -90,6 +96,18 @@ fn default_paragraph_spacing() -> f64 {
     1.0
 }
 
+fn default_history_enabled() -> bool {
+    true
+}
+
+fn default_history_max_snapshots() -> u32 {
+    30
+}
+
+fn default_history_max_days() -> u32 {
+    30
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
@@ -108,6 +126,9 @@ impl Default for AppSettings {
             body_font_family: default_body_font_family(),
             code_font_family: default_code_font_family(),
             paragraph_spacing: default_paragraph_spacing(),
+            history_enabled: default_history_enabled(),
+            history_max_snapshots: default_history_max_snapshots(),
+            history_max_days: default_history_max_days(),
             keybindings: HashMap::new(),
             custom_themes: Vec::new(),
             active_theme_id: None,

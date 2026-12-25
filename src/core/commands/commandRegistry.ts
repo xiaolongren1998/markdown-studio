@@ -24,6 +24,7 @@ export const COMMANDS: CommandDefinition[] = [
   { id: 'file.save', title: '保存文档', category: 'file', defaultShortcuts: ['Ctrl+S'] },
   { id: 'file.saveAs', title: '另存为', category: 'file', defaultShortcuts: ['Ctrl+Shift+S'] },
   { id: 'file.closeTab', title: '关闭当前标签页', category: 'file', defaultShortcuts: ['Ctrl+W'] },
+  { id: 'file.history', title: '本地历史', category: 'file', defaultShortcuts: ['Ctrl+Shift+H'] },
   { id: 'edit.undo', title: '撤销', category: 'edit', defaultShortcuts: ['Ctrl+Z'] },
   {
     id: 'edit.redo',

@@ -99,6 +99,9 @@ describe('settings export', () => {
       editorMaxWidth: 1200,
       autoSave: false,
       autoSaveDelay: 2500,
+      historyEnabled: true,
+      historyMaxSnapshots: 30,
+      historyMaxDays: 30,
       defaultFontSize: 18,
       editorLineHeight: 2,
       typographyPreset: 'comfortable',
@@ -146,6 +149,9 @@ describe('settings import validation', () => {
   });
 
   it('rejects type mismatches and out-of-range values with clear messages', () => {
+    expect(() => parseSettingsImport(wrap({ historyEnabled: 'yes' }))).toThrow('historyEnabled');
+    expect(() => parseSettingsImport(wrap({ historyMaxSnapshots: 0 }))).toThrow('historyMaxSnapshots');
+    expect(() => parseSettingsImport(wrap({ historyMaxDays: 9999 }))).toThrow('historyMaxDays');
     expect(() => parseSettingsImport(wrap({ theme: 'blue' }))).toThrow('theme');
     expect(() => parseSettingsImport(wrap({ defaultMode: 'split' }))).toThrow('defaultMode');
     expect(() => parseSettingsImport(wrap({ autoSave: 'yes' }))).toThrow('autoSave 必须是布尔值');

@@ -27,6 +27,7 @@ import { ResizeHandle } from './components/layout/ResizeHandle';
 import { ShortcutsDialog } from './components/dialogs/ShortcutsDialog';
 import { SettingsDialog } from './components/dialogs/SettingsDialog';
 import { AppDialogHost } from './components/dialogs/AppDialogHost';
+import { DocumentHistoryDialog } from './components/dialogs/DocumentHistoryDialog';
 import { appDialog } from './components/dialogs/appDialogStore';
 import { ContextMenu } from './components/context-menu/ContextMenu';
 import { buildAppContextMenuItems, type ContextMenuTarget, type ContextMenuTargetInfo, type EditCommand } from './components/context-menu/appContextMenu';
@@ -45,6 +46,10 @@ import { imageService, type WorkspaceMarkdownUpdate } from './services/image-ser
 import { resolveLocalImagePath } from './services/image-service/imagePath';
 import { exportService } from './services/export-service/exportService';
 import { recoveryService } from './services/recovery-service/recoveryService';
+import {
+  documentHistoryService,
+  type DocumentHistoryReason,
+} from './services/history-service/documentHistoryService';
 import { useDocumentStore, getActiveTabWarnings } from './stores/documentStore';
 import { flushSettingsSave, resolveSystemTheme, useSettingsStore } from './stores/settingsStore';
 import type { EditorMode } from './core/document/types';
@@ -192,6 +197,9 @@ export default function App() {
     bodyFontFamily,
     codeFontFamily,
     paragraphSpacing,
+    historyEnabled,
+    historyMaxSnapshots,
+    historyMaxDays,
     lastWorkspace,
     sidebarRoot,
     recentFiles,
@@ -224,6 +232,7 @@ export default function App() {
   const [splitPreviewMarkdown, setSplitPreviewMarkdown] = useState<string>(activeTab.content);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [historyDialogOpen, setHistoryDialogOpen] = useState<boolean>(false);
   const [exportOpen, setExportOpen] = useState<boolean>(false);
   const [mermaidOpen, setMermaidOpen] = useState<boolean>(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -477,6 +486,18 @@ export default function App() {
       void refreshWorkspaceTree(sidebarRoot);
     }
   }, [hydrated, sidebarRoot, refreshWorkspaceTree]);
+
+  const captureHistory = useCallback(
+    (filePath: string, content: string, reason: DocumentHistoryReason) => {
+      const policy = documentHistoryService.policyFromSettings({
+        historyEnabled,
+        historyMaxSnapshots,
+        historyMaxDays,
+      });
+      void documentHistoryService.capture(filePath, content, reason, policy).catch(() => undefined);
+    },
+    [historyEnabled, historyMaxDays, historyMaxSnapshots],
+  );
 
   const documentMoveRecoveryCheckedRootRef = useRef<string | null>(null);
   useEffect(() => {
@@ -1090,6 +1111,7 @@ export default function App() {
         }
         const mtime = await fileService.saveMarkdownFile(targetPath, currentContent, snapshot.lastKnownMtime);
         markTabSaved(tabId, targetPath, currentContent, savedRevision, mtime);
+        captureHistory(targetPath, currentContent, 'save');
         const savedTab = useDocumentStore.getState().tabs.find((tab) => tab.id === tabId);
         if (savedTab && !savedTab.dirty && savedTab.revision === savedRevision) {
           await recoveryService.remove(tabId);
@@ -1105,6 +1127,7 @@ export default function App() {
         );
         if (saved) {
           markTabSaved(tabId, saved.filePath, currentContent, savedRevision, saved.mtime);
+          captureHistory(saved.filePath, currentContent, 'save');
           const savedTab = useDocumentStore.getState().tabs.find((tab) => tab.id === tabId);
           if (savedTab && !savedTab.dirty && savedTab.revision === savedRevision) {
             await recoveryService.remove(tabId);
@@ -1117,7 +1140,7 @@ export default function App() {
       if (isExternalModificationError(error)) setTabExternalModified(tabId, true);
       setLastError(error instanceof Error ? error.message : String(error) || '保存文件失败');
     }
-  }, [activeTab.id, addRecentFile, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, setTabExternalModified, sidebarRoot]);
+  }, [activeTab.id, addRecentFile, captureHistory, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, setTabExternalModified, sidebarRoot]);
 
   const handleSaveAs = useCallback(async () => {
     const snapshot = useDocumentStore.getState().tabs.find((tab) => tab.id === activeTab.id);
@@ -1137,6 +1160,7 @@ export default function App() {
       );
       if (saved) {
         markTabSaved(tabId, saved.filePath, currentContent, savedRevision, saved.mtime);
+        captureHistory(saved.filePath, currentContent, 'save');
         const savedTab = useDocumentStore.getState().tabs.find((tab) => tab.id === tabId);
         if (savedTab && !savedTab.dirty && savedTab.revision === savedRevision) {
           await recoveryService.remove(tabId);
@@ -1147,7 +1171,7 @@ export default function App() {
     } catch (error) {
       setLastError(error instanceof Error ? error.message : '另存为失败');
     }
-  }, [activeTab.id, addRecentFile, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, sidebarRoot]);
+  }, [activeTab.id, addRecentFile, captureHistory, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, sidebarRoot]);
 
   // Debounced document auto-save. Unsaved documents and externally modified files are skipped.
   useEffect(() => {
@@ -1184,6 +1208,7 @@ export default function App() {
 
           const mtime = await fileService.saveMarkdownFile(filePath, content, lastKnownMtime);
           markTabSaved(id, filePath, content, revision, mtime);
+          captureHistory(filePath, content, 'save');
           const savedTab = useDocumentStore.getState().tabs.find((item) => item.id === id);
           if (savedTab && !savedTab.dirty && savedTab.revision === revision) {
             await recoveryService.remove(id);
@@ -1203,6 +1228,7 @@ export default function App() {
     hydrated,
     autoSave,
     autoSaveDelay,
+    captureHistory,
     markTabSaved,
     setLastError,
     setTabExternalModified,
@@ -1415,13 +1441,15 @@ export default function App() {
 
   const handleReloadExternal = useCallback(async () => {
     if (!activeTab.filePath) return;
+    const localContent = editorRef.current?.getMarkdown() ?? activeTab.content;
+    captureHistory(activeTab.filePath, localContent, 'external-reload');
     try {
       const result = await fileService.readMarkdownFileWithMeta(activeTab.filePath);
       reloadTabContent(activeTab.id, result.content, result.mtime);
     } catch (error) {
       setLastError(error instanceof Error ? error.message : '重新加载失败');
     }
-  }, [activeTab.filePath, activeTab.id, reloadTabContent, setLastError]);
+  }, [activeTab.content, activeTab.filePath, activeTab.id, captureHistory, reloadTabContent, setLastError]);
 
   const handleIgnoreExternal = useCallback(async () => {
     if (!activeTab.filePath) return;
@@ -1438,6 +1466,43 @@ export default function App() {
       ),
     }));
   }, [activeTab.filePath, activeTab.id]);
+
+  const handleOpenHistory = useCallback(() => setHistoryDialogOpen(true), []);
+
+  const handleHistoryRestore = useCallback(
+    async (content: string) => {
+      const tab = useDocumentStore.getState().tabs.find((item) => item.id === activeTab.id);
+      if (!tab) return;
+      const currentContent = editorRef.current?.getMarkdown() ?? tab.content;
+      if (tab.filePath) captureHistory(tab.filePath, currentContent, 'before-restore');
+      useDocumentStore.setState((state) => ({
+        tabs: state.tabs.map((item) =>
+          item.id === tab.id
+            ? {
+                ...item,
+                content,
+                dirty: true,
+                revision: item.revision + 1,
+                editorVersion: item.editorVersion + 1,
+                externalModified: false,
+              }
+            : item,
+        ),
+      }));
+    },
+    [activeTab.id, captureHistory],
+  );
+
+  const handleHistorySaveAs = useCallback(
+    async (content: string) => {
+      const baseName = activeTab.fileName.replace(/\.(md|markdown|mdown|txt)$/i, '');
+      const saved = await fileService.saveMarkdownFileAs(content, `${baseName}-历史版本.md`);
+      if (!saved) return;
+      addRecentFile(saved.filePath);
+      if (sidebarRoot) void refreshWorkspaceTree(sidebarRoot);
+    },
+    [activeTab.fileName, addRecentFile, refreshWorkspaceTree, sidebarRoot],
+  );
 
   const handleSwitchMode = useCallback(
     async (targetMode: EditorMode) => {
@@ -1940,6 +2005,7 @@ export default function App() {
       'view.toggleOutline': toggleOutline,
       'view.toggleFocus': () => setFocusMode((v) => !v),
       'app.settings': () => setSettingsOpen(true),
+      'file.history': handleOpenHistory,
     }),
     [
       activeMatchIdx,
@@ -1950,6 +2016,7 @@ export default function App() {
       handleEditorUndo,
       handleNew,
       handleOpen,
+      handleOpenHistory,
       handleSave,
       handleSaveAs,
       handleSwitchMode,
@@ -2053,6 +2120,7 @@ export default function App() {
             onSetTheme={setTheme}
             onShowShortcuts={() => setShortcutsOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
+            onOpenHistory={handleOpenHistory}
           />
 
           <Toolbar
@@ -2289,6 +2357,15 @@ export default function App() {
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+
+      <DocumentHistoryDialog
+        open={historyDialogOpen}
+        filePath={activeTab.filePath}
+        currentContent={editorRef.current?.getMarkdown() ?? activeTab.content}
+        onClose={() => setHistoryDialogOpen(false)}
+        onRestore={handleHistoryRestore}
+        onSaveAs={handleHistorySaveAs}
+      />
 
       <ExportDialog
         open={exportOpen}

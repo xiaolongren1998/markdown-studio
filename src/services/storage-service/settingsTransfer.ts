@@ -8,6 +8,8 @@ import {
   DEFAULT_SETTINGS,
   EDITOR_FONT_SIZE_RANGE,
   EDITOR_LINE_HEIGHT_RANGE,
+  HISTORY_MAX_DAYS_RANGE,
+  HISTORY_MAX_SNAPSHOTS_RANGE,
   PARAGRAPH_SPACING_RANGE,
   type AppSettings,
 } from '../../types/settings';
@@ -212,6 +214,30 @@ function validatePortableField(key: PortableSettingKey, value: unknown, warnings
           AUTO_SAVE_DELAY_RANGE.min,
           AUTO_SAVE_DELAY_RANGE.max,
           'ms',
+        ),
+      );
+    case 'historyEnabled':
+      if (typeof value !== 'boolean') {
+        throw new SettingsImportError(`字段 ${key} 必须是布尔值`);
+      }
+      return value;
+    case 'historyMaxSnapshots':
+      return Math.round(
+        validateNumberField(
+          key,
+          value,
+          HISTORY_MAX_SNAPSHOTS_RANGE.min,
+          HISTORY_MAX_SNAPSHOTS_RANGE.max,
+        ),
+      );
+    case 'historyMaxDays':
+      return Math.round(
+        validateNumberField(
+          key,
+          value,
+          HISTORY_MAX_DAYS_RANGE.min,
+          HISTORY_MAX_DAYS_RANGE.max,
+          '天',
         ),
       );
     case 'keybindings': {

@@ -1,3 +1,4 @@
+mod document_history;
 mod fs_commands;
 mod image_commands;
 mod pdf_export;
@@ -6,6 +7,9 @@ mod settings;
 mod workspace_document_move;
 mod workspace_image_assets;
 
+use document_history::{
+    create_document_history_snapshot, list_document_history, read_document_history_snapshot,
+};
 use fs_commands::{
     create_directory, create_markdown_file, delete_entry, get_file_metadata, get_file_mtime,
     list_workspace_tree, move_entry_to_trash, rename_entry, search_workspace_content,
@@ -278,6 +282,9 @@ pub fn run() {
             save_recovery_snapshot,
             list_recovery_snapshots,
             delete_recovery_snapshot,
+            create_document_history_snapshot,
+            list_document_history,
+            read_document_history_snapshot,
             append_app_log
         ])
         .run(tauri::generate_context!())

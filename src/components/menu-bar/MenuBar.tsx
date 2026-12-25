@@ -37,6 +37,7 @@ interface MenuBarProps {
   onSetTheme: (theme: ThemeMode) => void;
   onShowShortcuts: () => void;
   onOpenSettings: () => void;
+  onOpenHistory: () => void;
 }
 
 type MenuKey = 'file' | 'edit' | 'view' | 'help' | null;
@@ -75,6 +76,7 @@ export function MenuBar({
   onSetTheme,
   onShowShortcuts,
   onOpenSettings,
+  onOpenHistory,
 }: MenuBarProps) {
   const [openMenu, setOpenMenu] = useState<MenuKey>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -131,6 +133,10 @@ export function MenuBar({
             <button type="button" onClick={() => runAndClose(onExport)}>
               <span>导出 (HTML / PDF)...</span>
               <kbd />
+            </button>
+            <button type="button" onClick={() => runAndClose(onOpenHistory)}>
+              <span>本地历史...</span>
+              <kbd>{shortcut('file.history')}</kbd>
             </button>
             <button type="button" onClick={() => runAndClose(onCloseTab)}>
               <span>关闭当前标签页</span>

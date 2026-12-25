@@ -18,6 +18,9 @@ export const EDITOR_FONT_SIZE_RANGE = { min: 12, max: 24 } as const;
 export const EDITOR_LINE_HEIGHT_RANGE = { min: 1.2, max: 2.4 } as const;
 export const PARAGRAPH_SPACING_RANGE = { min: 0, max: 2.5 } as const;
 export const AUTO_SAVE_DELAY_RANGE = { min: 500, max: 10000 } as const;
+export const HISTORY_MAX_SNAPSHOTS_RANGE = { min: 1, max: 200 } as const;
+export const HISTORY_MAX_DAYS_RANGE = { min: 1, max: 365 } as const;
+export const DEFAULT_HISTORY_MAX_FILE_BYTES = 2 * 1024 * 1024;
 
 export type TypographyPresetId = 'default' | 'comfortable' | 'compact' | 'custom';
 
@@ -50,6 +53,9 @@ export interface AppSettings {
   bodyFontFamily: string;
   codeFontFamily: string;
   paragraphSpacing: number;
+  historyEnabled: boolean;
+  historyMaxSnapshots: number;
+  historyMaxDays: number;
   keybindings: Record<string, string>;
   customThemes: ThemePack[];
   activeThemeId: string | null;
@@ -76,6 +82,9 @@ export const DEFAULT_SETTINGS: AppSettings = {  theme: 'system',
   bodyFontFamily: DEFAULT_BODY_FONT_FAMILY,
   codeFontFamily: DEFAULT_CODE_FONT_FAMILY,
   paragraphSpacing: 1,
+  historyEnabled: true,
+  historyMaxSnapshots: 30,
+  historyMaxDays: 30,
   keybindings: {},
   customThemes: [],
   activeThemeId: null,

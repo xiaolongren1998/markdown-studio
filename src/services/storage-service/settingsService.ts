@@ -6,6 +6,8 @@ import {
   DEFAULT_SETTINGS,
   EDITOR_FONT_SIZE_RANGE,
   EDITOR_LINE_HEIGHT_RANGE,
+  HISTORY_MAX_DAYS_RANGE,
+  HISTORY_MAX_SNAPSHOTS_RANGE,
   PARAGRAPH_SPACING_RANGE,
   type AppSettings,
 } from '../../types/settings';
@@ -94,6 +96,26 @@ export function mergeSettingsWithDefaults(loaded: Partial<AppSettings> | null | 
         AUTO_SAVE_DELAY_RANGE.min,
         AUTO_SAVE_DELAY_RANGE.max,
         DEFAULT_SETTINGS.autoSaveDelay,
+      ),
+    ),
+    historyEnabled:
+      typeof merged.historyEnabled === 'boolean'
+        ? merged.historyEnabled
+        : DEFAULT_SETTINGS.historyEnabled,
+    historyMaxSnapshots: Math.round(
+      clampNumber(
+        merged.historyMaxSnapshots,
+        HISTORY_MAX_SNAPSHOTS_RANGE.min,
+        HISTORY_MAX_SNAPSHOTS_RANGE.max,
+        DEFAULT_SETTINGS.historyMaxSnapshots,
+      ),
+    ),
+    historyMaxDays: Math.round(
+      clampNumber(
+        merged.historyMaxDays,
+        HISTORY_MAX_DAYS_RANGE.min,
+        HISTORY_MAX_DAYS_RANGE.max,
+        DEFAULT_SETTINGS.historyMaxDays,
       ),
     ),
     keybindings: sanitizeKeybindings(source.keybindings),

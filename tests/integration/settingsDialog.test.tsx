@@ -279,4 +279,42 @@ describe('SettingsDialog', () => {
     });
     expect(container.querySelector('.settings-template-preview')).toBeNull();
   });
+
+  it('configures local history retention settings', async () => {
+    const container = await mountDialog(() => undefined);
+    const navButtons = Array.from(container.querySelectorAll('.settings-nav button')) as HTMLButtonElement[];
+    await act(async () => {
+      navButtons[2].click();
+    });
+
+    const checkboxes = Array.from(
+      container.querySelectorAll('.settings-pane input[type="checkbox"]'),
+    ) as HTMLInputElement[];
+    expect(checkboxes).toHaveLength(2);
+    await act(async () => {
+      checkboxes[1].click();
+    });
+    expect(useSettingsStore.getState().historyEnabled).toBe(false);
+
+    const ranges = Array.from(
+      container.querySelectorAll('.settings-pane input[type="range"]'),
+    ) as HTMLInputElement[];
+    expect(ranges[1].disabled).toBe(true);
+    expect(ranges[2].disabled).toBe(true);
+
+    await act(async () => {
+      checkboxes[1].click();
+    });
+    expect(useSettingsStore.getState().historyEnabled).toBe(true);
+
+    await act(async () => {
+      setNativeInputValue(ranges[1], '50');
+    });
+    expect(useSettingsStore.getState().historyMaxSnapshots).toBe(50);
+
+    await act(async () => {
+      setNativeInputValue(ranges[2], '7');
+    });
+    expect(useSettingsStore.getState().historyMaxDays).toBe(7);
+  });
 });

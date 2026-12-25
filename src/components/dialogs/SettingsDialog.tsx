@@ -22,6 +22,8 @@ import {
   AUTO_SAVE_DELAY_RANGE,
   EDITOR_FONT_SIZE_RANGE,
   EDITOR_LINE_HEIGHT_RANGE,
+  HISTORY_MAX_DAYS_RANGE,
+  HISTORY_MAX_SNAPSHOTS_RANGE,
   PARAGRAPH_SPACING_RANGE,
   type ThemePack,
   type TypographyPresetId,
@@ -123,6 +125,12 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     setEditorMaxWidth,
     setAutoSave,
     setAutoSaveDelay,
+    historyEnabled,
+    historyMaxSnapshots,
+    historyMaxDays,
+    setHistoryEnabled,
+    setHistoryMaxSnapshots,
+    setHistoryMaxDays,
     setKeybinding,
     resetKeybinding,
     resetAllKeybindings,
@@ -726,6 +734,55 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
                       onChange={(e) => setAutoSaveDelay(Number(e.target.value))}
                     />
                     <span className="settings-range-value">{autoSaveDelay} ms</span>
+                  </span>
+                </label>
+                <div className="settings-divider" />
+                <h4 className="settings-section-title">本地历史</h4>
+                <label className="settings-row">
+                  <span className="settings-row-label">
+                    <span>启用本地历史快照</span>
+                    <small>保存或外部重载前在应用数据目录记录版本，单文件超过 2 MB 自动跳过</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={historyEnabled}
+                    onChange={(e) => setHistoryEnabled(e.target.checked)}
+                  />
+                </label>
+                <label className="settings-row">
+                  <span className="settings-row-label">
+                    <span>每份文档最多保留份数</span>
+                    <small>超出后按时间从旧到新清理，崩溃恢复快照不受影响</small>
+                  </span>
+                  <span className="settings-range">
+                    <input
+                      type="range"
+                      min={HISTORY_MAX_SNAPSHOTS_RANGE.min}
+                      max={HISTORY_MAX_SNAPSHOTS_RANGE.max}
+                      step={1}
+                      value={historyMaxSnapshots}
+                      disabled={!historyEnabled}
+                      onChange={(e) => setHistoryMaxSnapshots(Number(e.target.value))}
+                    />
+                    <span className="settings-range-value">{historyMaxSnapshots} 份</span>
+                  </span>
+                </label>
+                <label className="settings-row">
+                  <span className="settings-row-label">
+                    <span>历史保留天数</span>
+                    <small>超过天数的快照自动清理</small>
+                  </span>
+                  <span className="settings-range">
+                    <input
+                      type="range"
+                      min={HISTORY_MAX_DAYS_RANGE.min}
+                      max={HISTORY_MAX_DAYS_RANGE.max}
+                      step={1}
+                      value={historyMaxDays}
+                      disabled={!historyEnabled}
+                      onChange={(e) => setHistoryMaxDays(Number(e.target.value))}
+                    />
+                    <span className="settings-range-value">{historyMaxDays} 天</span>
                   </span>
                 </label>
                 <div className="settings-divider" />

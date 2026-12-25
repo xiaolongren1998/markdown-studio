@@ -8,6 +8,8 @@ import {
   DEFAULT_SETTINGS,
   EDITOR_FONT_SIZE_RANGE,
   EDITOR_LINE_HEIGHT_RANGE,
+  HISTORY_MAX_DAYS_RANGE,
+  HISTORY_MAX_SNAPSHOTS_RANGE,
   PARAGRAPH_SPACING_RANGE,
   type AppSettings,
   type ThemeMode,
@@ -35,6 +37,9 @@ interface SettingsStore extends AppSettings {
   setTypographyPreset: (presetId: TypographyPresetId) => void;
   setAutoSave: (enabled: boolean) => void;
   setAutoSaveDelay: (delay: number) => void;
+  setHistoryEnabled: (enabled: boolean) => void;
+  setHistoryMaxSnapshots: (count: number) => void;
+  setHistoryMaxDays: (days: number) => void;
   setKeybinding: (commandId: string, shortcut: string) => void;
   resetKeybinding: (commandId: string) => void;
   resetAllKeybindings: () => void;
@@ -72,6 +77,9 @@ function buildPayload(s: SettingsStore): AppSettings {
     editorMaxWidth: s.editorMaxWidth,
     autoSave: s.autoSave,
     autoSaveDelay: s.autoSaveDelay,
+    historyEnabled: s.historyEnabled,
+    historyMaxSnapshots: s.historyMaxSnapshots,
+    historyMaxDays: s.historyMaxDays,
     defaultFontSize: s.defaultFontSize,
     editorLineHeight: s.editorLineHeight,
     typographyPreset: s.typographyPreset,
@@ -256,6 +264,31 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
       Math.min(AUTO_SAVE_DELAY_RANGE.max, Math.round(delay)),
     );
     set({ autoSaveDelay: clamped });
+    scheduleSave(get);
+  },
+
+  setHistoryEnabled: (historyEnabled) => {
+    set({ historyEnabled });
+    scheduleSave(get);
+  },
+
+  setHistoryMaxSnapshots: (count) => {
+    if (!Number.isFinite(count)) return;
+    const clamped = Math.max(
+      HISTORY_MAX_SNAPSHOTS_RANGE.min,
+      Math.min(HISTORY_MAX_SNAPSHOTS_RANGE.max, Math.round(count)),
+    );
+    set({ historyMaxSnapshots: clamped });
+    scheduleSave(get);
+  },
+
+  setHistoryMaxDays: (days) => {
+    if (!Number.isFinite(days)) return;
+    const clamped = Math.max(
+      HISTORY_MAX_DAYS_RANGE.min,
+      Math.min(HISTORY_MAX_DAYS_RANGE.max, Math.round(days)),
+    );
+    set({ historyMaxDays: clamped });
     scheduleSave(get);
   },
 
