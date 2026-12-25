@@ -1,4 +1,4 @@
-import { forwardRef, memo, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, memo, useEffect, useImperativeHandle, useRef, type CSSProperties } from 'react';
 import { basicSetup } from 'codemirror';
 import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
@@ -20,6 +20,12 @@ import {
   planPunctuationInput,
 } from '../editor/inputAssist';
 import { createCompositionTracker, isImeComposition } from '../../utils/keyboard';
+import {
+  PARAGRAPH_FOCUS_DIM_OPACITY,
+  type ParagraphFocusDimLevel,
+  type ParagraphFocusMode,
+} from '../../core/markdown/focus';
+import { createSourceFocusPlugin, refreshSourceFocusEffect } from './sourceFocus';
 import { computeSelectionStats, extractOutline, type SelectionStats } from '../../core/markdown/outline';
 import { shouldRefreshOutline } from './outlineRefresh';
 import { getLinkHrefAtPosition } from './linkAtPosition';
@@ -32,6 +38,9 @@ interface SourceEditorProps {
   findActive?: boolean;
   autoPairPunctuation?: boolean;
   wrapSelectionWithPair?: boolean;
+  paragraphFocusMode?: ParagraphFocusMode;
+  paragraphFocusDimLevel?: ParagraphFocusDimLevel;
+  sentenceFocusHighlight?: boolean;
   onOpenLink?: (href: string) => void;
   onChange?: (markdown: string) => void;
   onSelectionChange?: (stats: SelectionStats | null) => void;
@@ -111,7 +120,7 @@ const lightThemeExtension = EditorView.theme({
 });
 
 export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
-  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, autoPairPunctuation = true, wrapSelectionWithPair = true, onOpenLink, onChange, onSelectionChange, onScrollProgress, onReady }, ref) {
+  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, autoPairPunctuation = true, wrapSelectionWithPair = true, paragraphFocusMode = 'off', paragraphFocusDimLevel = 'medium', sentenceFocusHighlight = false, onOpenLink, onChange, onSelectionChange, onScrollProgress, onReady }, ref) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
     const autoPairRef = useRef(autoPairPunctuation);
@@ -133,12 +142,17 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
     const onReadyRef = useRef(onReady);
     const suppressScrollEventRef = useRef(false);
     const typewriterRef = useRef(typewriterMode);
+    const focusConfigRef = useRef({ mode: paragraphFocusMode, sentenceHighlight: sentenceFocusHighlight });
     onChangeRef.current = onChange;
     onSelectionChangeRef.current = onSelectionChange;
     onOpenLinkRef.current = onOpenLink;
     onScrollProgressRef.current = onScrollProgress;
     onReadyRef.current = onReady;
     typewriterRef.current = typewriterMode;
+    focusConfigRef.current = {
+      mode: paragraphFocusMode,
+      sentenceHighlight: sentenceFocusHighlight,
+    };
 
     useImperativeHandle(
       ref,
@@ -293,6 +307,7 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
           basicSetup,
           history(),
           markdown(),
+          createSourceFocusPlugin(() => focusConfigRef.current),
           bracketMatching(),
           indentOnInput(),
           foldGutter(),
@@ -547,10 +562,25 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
       });
     }, [typewriterMode]);
 
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view) return;
+      view.dispatch({ effects: refreshSourceFocusEffect.of(null) });
+    }, [paragraphFocusMode, sentenceFocusHighlight]);
+
+    const focusEnabled = paragraphFocusMode !== 'off';
+    const focusDim = paragraphFocusMode === 'dim';
+    const focusStyle = focusDim
+      ? ({
+          '--focus-dim-opacity': String(PARAGRAPH_FOCUS_DIM_OPACITY[paragraphFocusDimLevel]),
+        } as CSSProperties)
+      : undefined;
+
     return (
       <div
         ref={containerRef}
-        className="source-editor-host"
+        className={`source-editor-host${focusEnabled ? ' source-focus-enabled' : ''}${focusDim ? ' source-focus-dim' : ''}`}
+        style={focusStyle}
         data-testid="source-editor"
       />
     );

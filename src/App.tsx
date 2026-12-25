@@ -212,6 +212,9 @@ export default function App() {
     typographyCheckCodeBlocks,
     autoPairPunctuation,
     wrapSelectionWithPair,
+    paragraphFocusMode,
+    paragraphFocusDimLevel,
+    sentenceFocusHighlight,
     sidebarWidth,
     outlineWidth,
     editorMaxWidth,
@@ -2636,6 +2639,9 @@ export default function App() {
                 typewriterMode={typewriterMode}
                 autoPairPunctuation={autoPairPunctuation}
                 wrapSelectionWithPair={wrapSelectionWithPair}
+                paragraphFocusMode={paragraphFocusMode}
+                paragraphFocusDimLevel={paragraphFocusDimLevel}
+                sentenceFocusHighlight={sentenceFocusHighlight}
                 onUploadImage={handleUploadWysiwygImage}
                 onImportRemoteImage={handleImportRemoteImage}
                 proxyImageUrl={proxyImageUrl}
@@ -2656,6 +2662,9 @@ export default function App() {
                 findActive={findOpen}
                 autoPairPunctuation={autoPairPunctuation}
                 wrapSelectionWithPair={wrapSelectionWithPair}
+                paragraphFocusMode={paragraphFocusMode}
+                paragraphFocusDimLevel={paragraphFocusDimLevel}
+                sentenceFocusHighlight={sentenceFocusHighlight}
                 onOpenLink={(href) => void handleOpenLink(href)}
                 onReady={handleEditorReady}
                 onChange={handleEditorChange}
@@ -2675,6 +2684,9 @@ export default function App() {
                     findActive={findOpen}
                     autoPairPunctuation={autoPairPunctuation}
                     wrapSelectionWithPair={wrapSelectionWithPair}
+                    paragraphFocusMode={paragraphFocusMode}
+                    paragraphFocusDimLevel={paragraphFocusDimLevel}
+                    sentenceFocusHighlight={sentenceFocusHighlight}
                     onOpenLink={(href) => void handleOpenLink(href)}
                     onReady={handleEditorReady}
                     onChange={handleEditorChange}

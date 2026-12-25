@@ -168,6 +168,64 @@ function lineContainsInlineMath(line: string, relativePosition: number): boolean
 }
 
 /**
+ * Collect approximate math ranges (fenced $$ blocks across the document and
+ * inline $...$ spans within a line) for highlighting exclusions.
+ */
+export function findMathRanges(text: string): Array<{ from: number; to: number }> {
+  const ranges: Array<{ from: number; to: number }> = [];
+  if (!text) return ranges;
+  let blockStart = -1;
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] === '\\') {
+      index += 1;
+      continue;
+    }
+    if (text[index] === '$' && text[index + 1] === '$') {
+      if (blockStart === -1) {
+        blockStart = index;
+      } else {
+        ranges.push({ from: blockStart, to: index + 2 });
+        blockStart = -1;
+      }
+      index += 1;
+    }
+  }
+  if (blockStart !== -1) {
+    ranges.push({ from: blockStart, to: text.length });
+  }
+  const insideBlock = (position: number) =>
+    ranges.some((range) => position >= range.from && position < range.to);
+
+  let lineStart = 0;
+  while (lineStart <= text.length) {
+    let lineEnd = text.indexOf('\n', lineStart);
+    if (lineEnd === -1) lineEnd = text.length;
+    const line = text.slice(lineStart, lineEnd);
+    const delimiters: number[] = [];
+    for (let index = 0; index < line.length; index += 1) {
+      const char = line[index];
+      if (char === '\\') {
+        index += 1;
+        continue;
+      }
+      if (char !== '$') continue;
+      if (line[index + 1] === '$' || (index > 0 && line[index - 1] === '$')) continue;
+      const position = lineStart + index;
+      if (insideBlock(position)) continue;
+      delimiters.push(index);
+    }
+    for (let index = 0; index + 1 < delimiters.length; index += 2) {
+      const from = lineStart + delimiters[index];
+      const to = lineStart + delimiters[index + 1] + 1;
+      if (!insideBlock(from)) ranges.push({ from, to });
+    }
+    if (lineEnd === text.length) break;
+    lineStart = lineEnd + 1;
+  }
+  return ranges.sort((a, b) => a.from - b.from || a.to - b.to);
+}
+
+/**
  * Approximate math protection for the source editor: fenced $$ blocks and
  * inline $...$ spans on the current line.
  */

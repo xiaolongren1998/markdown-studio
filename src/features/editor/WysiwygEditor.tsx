@@ -1,4 +1,4 @@
-import { forwardRef, memo, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, memo, useEffect, useImperativeHandle, useRef, type CSSProperties } from 'react';
 import { Crepe } from '@milkdown/crepe';
 import { editorViewCtx, parserCtx, serializerCtx } from '@milkdown/kit/core';
 import { Plugin, PluginKey, TextSelection, type EditorState, type Selection } from '@milkdown/kit/prose/state';
@@ -18,6 +18,12 @@ import {
   planPunctuationInput,
 } from './inputAssist';
 import { createCompositionTracker, isImeComposition } from '../../utils/keyboard';
+import {
+  PARAGRAPH_FOCUS_DIM_OPACITY,
+  type ParagraphFocusDimLevel,
+  type ParagraphFocusMode,
+} from '../../core/markdown/focus';
+import { buildWysiwygFocusDecorations } from './wysiwygFocus';
 import {
   collectClipboardImages,
   embedHtmlImageSources,
@@ -75,6 +81,9 @@ interface WysiwygEditorProps {
   typewriterMode?: boolean;
   autoPairPunctuation?: boolean;
   wrapSelectionWithPair?: boolean;
+  paragraphFocusMode?: ParagraphFocusMode;
+  paragraphFocusDimLevel?: ParagraphFocusDimLevel;
+  sentenceFocusHighlight?: boolean;
   onUploadImage?: (file: File) => Promise<string>;
   onImportRemoteImage?: (url: string) => Promise<string>;
   proxyImageUrl?: (url: string) => Promise<string> | string;
@@ -289,6 +298,9 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       typewriterMode = false,
       autoPairPunctuation = true,
       wrapSelectionWithPair = true,
+      paragraphFocusMode = 'off',
+      paragraphFocusDimLevel = 'medium',
+      sentenceFocusHighlight = false,
       onUploadImage,
       onImportRemoteImage,
       proxyImageUrl,
@@ -321,9 +333,17 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     const typewriterRef = useRef(typewriterMode);
     const autoPairRef = useRef(autoPairPunctuation);
     const wrapSelectionRef = useRef(wrapSelectionWithPair);
+    const focusConfigRef = useRef({
+      mode: paragraphFocusMode,
+      sentenceHighlight: sentenceFocusHighlight,
+    });
     const compositionTrackerRef = useRef(createCompositionTracker());
     autoPairRef.current = autoPairPunctuation;
     wrapSelectionRef.current = wrapSelectionWithPair;
+    focusConfigRef.current = {
+      mode: paragraphFocusMode,
+      sentenceHighlight: sentenceFocusHighlight,
+    };
 
     onOpenLinkRef.current = onOpenLink;
     onChangeRef.current = onChange;
@@ -650,6 +670,13 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
 
       crepe.editor.use(htmlBreakPlugin);
       crepe.editor.use(searchHighlightPlugin);
+      crepe.editor.use($prose(() => new Plugin({
+        props: {
+          decorations(state) {
+            return buildWysiwygFocusDecorations(state, focusConfigRef.current);
+          },
+        },
+      })));
       crepe.editor.use(createDocumentLinkClickPlugin(() => onOpenLinkRef.current));
 
       // Browser context-menu image copies often provide an HTML fragment plus
@@ -1128,10 +1155,30 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       }
     }, [typewriterMode]);
 
+    useEffect(() => {
+      const crepe = crepeRef.current;
+      if (!crepe) return;
+      try {
+        const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+        view.dispatch(view.state.tr);
+      } catch {
+        // The editor may not be ready yet; decorations refresh on the next transaction.
+      }
+    }, [paragraphFocusMode, sentenceFocusHighlight]);
+
+    const focusEnabled = paragraphFocusMode !== 'off';
+    const focusDim = paragraphFocusMode === 'dim';
+    const focusStyle = focusDim
+      ? ({
+          '--focus-dim-opacity': String(PARAGRAPH_FOCUS_DIM_OPACITY[paragraphFocusDimLevel]),
+        } as CSSProperties)
+      : undefined;
+
     return (
       <div
         ref={containerRef}
-        className="wysiwyg-editor-host"
+        className={`wysiwyg-editor-host${focusEnabled ? ' wysiwyg-focus-enabled' : ''}${focusDim ? ' wysiwyg-focus-dim' : ''}`}
+        style={focusStyle}
         data-testid="wysiwyg-editor"
       />
     );

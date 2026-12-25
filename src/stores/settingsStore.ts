@@ -19,6 +19,7 @@ import {
 } from '../types/settings';
 import { validateThemePackObject } from '../features/theme/themePack';
 import type { TypographyRuleId } from '../core/markdown/typography';
+import type { ParagraphFocusDimLevel, ParagraphFocusMode } from '../core/markdown/focus';
 import {
   getTypographyPreset,
   matchTypographyPresetIds,
@@ -56,6 +57,9 @@ interface SettingsStore extends AppSettings {
   setTypographyCheckCodeBlocks: (enabled: boolean) => void;
   setAutoPairPunctuation: (enabled: boolean) => void;
   setWrapSelectionWithPair: (enabled: boolean) => void;
+  setParagraphFocusMode: (mode: ParagraphFocusMode) => void;
+  setParagraphFocusDimLevel: (level: ParagraphFocusDimLevel) => void;
+  setSentenceFocusHighlight: (enabled: boolean) => void;
   setSidebarWidth: (width: number) => void;
   setOutlineWidth: (width: number) => void;
   resizeSidebarBy: (delta: number) => void;
@@ -85,6 +89,9 @@ function buildPayload(s: SettingsStore): AppSettings {
     typographyCheckCodeBlocks: s.typographyCheckCodeBlocks,
     autoPairPunctuation: s.autoPairPunctuation,
     wrapSelectionWithPair: s.wrapSelectionWithPair,
+    paragraphFocusMode: s.paragraphFocusMode,
+    paragraphFocusDimLevel: s.paragraphFocusDimLevel,
+    sentenceFocusHighlight: s.sentenceFocusHighlight,
     sidebarWidth: s.sidebarWidth,
     outlineWidth: s.outlineWidth,
     editorMaxWidth: s.editorMaxWidth,
@@ -405,6 +412,21 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 
   setWrapSelectionWithPair: (wrapSelectionWithPair) => {
     set({ wrapSelectionWithPair });
+    scheduleSave(get);
+  },
+
+  setParagraphFocusMode: (paragraphFocusMode) => {
+    set({ paragraphFocusMode });
+    scheduleSave(get);
+  },
+
+  setParagraphFocusDimLevel: (paragraphFocusDimLevel) => {
+    set({ paragraphFocusDimLevel });
+    scheduleSave(get);
+  },
+
+  setSentenceFocusHighlight: (sentenceFocusHighlight) => {
+    set({ sentenceFocusHighlight });
     scheduleSave(get);
   },
 

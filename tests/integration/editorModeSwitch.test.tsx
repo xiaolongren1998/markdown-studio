@@ -1611,4 +1611,309 @@ describe('Source and WYSIWYG mode switching', () => {
       window.removeEventListener('keydown', windowKeydown);
     }
   });
+
+  it('highlights the current paragraph and sentence and dims other paragraphs in Source mode', async () => {
+    installBrowserStubs();
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    mountedContainers.push(container);
+    const root = createRoot(container);
+    mountedRoots.push(root);
+    const editorRef = createRef<EditorHandle>();
+    const initialValue = '第一句。第二句。\n\n第二段。\n\n```\n代码。\n```';
+
+    async function renderSource(props: Record<string, unknown>) {
+      await act(async () => {
+        root.render(createElement(SourceEditor, {
+          ref: editorRef,
+          initialValue,
+          docVersion: 1,
+          theme: 'light',
+          ...props,
+        }));
+      });
+      await waitForElement(container, '.cm-editor');
+    }
+
+    await renderSource({
+      paragraphFocusMode: 'dim',
+      paragraphFocusDimLevel: 'high',
+      sentenceFocusHighlight: true,
+    });
+    let host = container.querySelector('.source-editor-host') as HTMLElement;
+    expect(host.className).toContain('source-focus-enabled');
+    expect(host.className).toContain('source-focus-dim');
+    expect(host.style.getPropertyValue('--focus-dim-opacity')).toBe('0.5');
+
+    const lines = () => Array.from(container.querySelectorAll('.cm-line')) as HTMLElement[];
+    const sentenceText = () =>
+      Array.from(container.querySelectorAll('.cm-focus-sentence'))
+        .map((element) => element.textContent ?? '')
+        .join('');
+
+    expect(lines()[0].className).toContain('cm-focus-current-line');
+    expect(lines()[2].className).not.toContain('cm-focus-current-line');
+    expect(sentenceText()).toBe('第一句。');
+
+    await act(async () => {
+      editorRef.current?.selectRange?.(11, 11);
+    });
+    expect(lines()[2].className).toContain('cm-focus-current-line');
+    expect(lines()[0].className).not.toContain('cm-focus-current-line');
+    expect(sentenceText()).toBe('第二段。');
+
+    await act(async () => {
+      editorRef.current?.selectRange?.(20, 20);
+    });
+    expect(lines()[5].className).toContain('cm-focus-current-line');
+    expect(container.querySelectorAll('.cm-focus-sentence').length).toBe(0);
+
+    await renderSource({
+      paragraphFocusMode: 'highlight',
+      paragraphFocusDimLevel: 'low',
+      sentenceFocusHighlight: false,
+    });
+    host = container.querySelector('.source-editor-host') as HTMLElement;
+    expect(host.className).toContain('source-focus-enabled');
+    expect(host.className).not.toContain('source-focus-dim');
+    expect(host.style.getPropertyValue('--focus-dim-opacity')).toBe('');
+    expect(container.querySelectorAll('.cm-focus-current-line').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('.cm-focus-sentence').length).toBe(0);
+
+    await renderSource({
+      paragraphFocusMode: 'off',
+      sentenceFocusHighlight: true,
+    });
+    host = container.querySelector('.source-editor-host') as HTMLElement;
+    expect(host.className).not.toContain('source-focus-enabled');
+    expect(host.className).not.toContain('source-focus-dim');
+    expect(container.querySelectorAll('.cm-focus-current-line').length).toBe(0);
+    expect(container.querySelectorAll('.cm-focus-sentence').length).toBe(0);
+
+    await act(async () => {
+      root.render(createElement(SourceEditor, {
+        key: 'source-focus-inline-code',
+        ref: editorRef,
+        initialValue: '使用 `代码。` 完成。',
+        docVersion: 1,
+        theme: 'light',
+        paragraphFocusMode: 'highlight',
+        sentenceFocusHighlight: true,
+      }));
+    });
+    await waitForElement(container, '.cm-editor');
+    await act(async () => {
+      editorRef.current?.selectRange?.(0, 0);
+    });
+    const inlineSentenceText = Array.from(container.querySelectorAll('.cm-focus-sentence'))
+      .map((element) => element.textContent ?? '')
+      .join('');
+    expect(inlineSentenceText).not.toContain('代码');
+
+    await act(async () => {
+      root.render(createElement(SourceEditor, {
+        key: 'source-focus-math',
+        ref: editorRef,
+        initialValue: '公式 $x+y。$ 结束。',
+        docVersion: 1,
+        theme: 'light',
+        paragraphFocusMode: 'highlight',
+        sentenceFocusHighlight: true,
+      }));
+    });
+    await waitForElement(container, '.cm-editor');
+    await act(async () => {
+      editorRef.current?.selectRange?.(0, 0);
+    });
+    const mathSentenceText = Array.from(container.querySelectorAll('.cm-focus-sentence'))
+      .map((element) => element.textContent ?? '')
+      .join('');
+    expect(mathSentenceText).not.toContain('$');
+    expect(mathSentenceText).not.toContain('x+y');
+  });
+
+  it('highlights the current block and sentence and dims nested siblings in WYSIWYG mode', async () => {
+    installBrowserStubs();
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    mountedContainers.push(container);
+    const root = createRoot(container);
+    mountedRoots.push(root);
+    const editorRef = createRef<EditorHandle>();
+
+    async function waitReady() {
+      await waitForElement(container, '.ProseMirror');
+      const deadline = Date.now() + 3000;
+      while (!editorRef.current && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    }
+
+    const initialValue = '第一句。第二句。\n\n第二段。';
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-focus',
+        ref: editorRef,
+        initialValue,
+        docVersion: 1,
+        paragraphFocusMode: 'dim',
+        paragraphFocusDimLevel: 'low',
+        sentenceFocusHighlight: true,
+      }));
+    });
+    await waitReady();
+
+    const host = container.querySelector('.wysiwyg-editor-host') as HTMLElement;
+    expect(host.className).toContain('wysiwyg-focus-enabled');
+    expect(host.className).toContain('wysiwyg-focus-dim');
+    expect(host.style.getPropertyValue('--focus-dim-opacity')).toBe('0.8');
+
+    const paragraphs = () =>
+      Array.from(container.querySelectorAll('.ProseMirror > p')) as HTMLElement[];
+    const sentenceText = () =>
+      Array.from(container.querySelectorAll('.focus-sentence'))
+        .map((element) => element.textContent ?? '')
+        .join('');
+
+    await act(async () => {
+      expect(editorRef.current?.selectTextMatch?.('第一句', false, 0)).toBe(true);
+    });
+    expect(paragraphs()[0].className).toContain('focus-path');
+    expect(paragraphs()[0].className).toContain('focus-current-block');
+    expect(paragraphs()[1].className).not.toContain('focus-current-block');
+    expect(sentenceText()).toBe('第一句。');
+
+    await act(async () => {
+      editorRef.current?.setSearchHighlights?.('第一句', false, 0);
+    });
+    expect(container.querySelectorAll('.wysiwyg-search-match').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('.focus-sentence').length).toBeGreaterThan(0);
+
+    await act(async () => {
+      expect(editorRef.current?.selectTextMatch?.('第二段', false, 0)).toBe(true);
+    });
+    expect(paragraphs()[1].className).toContain('focus-path');
+    expect(paragraphs()[1].className).toContain('focus-current-block');
+    expect(paragraphs()[0].className).not.toContain('focus-current-block');
+    expect(sentenceText()).toBe('第二段。');
+
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-focus',
+        ref: editorRef,
+        initialValue,
+        docVersion: 1,
+        paragraphFocusMode: 'off',
+        sentenceFocusHighlight: true,
+      }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const updatedHost = container.querySelector('.wysiwyg-editor-host') as HTMLElement;
+    expect(updatedHost.className).not.toContain('wysiwyg-focus-enabled');
+    expect(updatedHost.className).not.toContain('wysiwyg-focus-dim');
+    expect(container.querySelectorAll('.focus-current-block').length).toBe(0);
+    expect(container.querySelectorAll('.focus-sentence').length).toBe(0);
+
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-focus-inline-code',
+        ref: editorRef,
+        initialValue: '使用 `代码。` 完成。',
+        docVersion: 1,
+        paragraphFocusMode: 'highlight',
+        sentenceFocusHighlight: true,
+      }));
+    });
+    await waitReady();
+    await act(async () => {
+      expect(editorRef.current?.selectTextMatch?.('使用', false, 0)).toBe(true);
+    });
+    const codeSentenceText = Array.from(container.querySelectorAll('.focus-sentence'))
+      .map((element) => element.textContent ?? '')
+      .join('');
+    expect(codeSentenceText).not.toContain('代码');
+
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-focus-code-block',
+        ref: editorRef,
+        initialValue: '```\n代码。\n```',
+        docVersion: 1,
+        paragraphFocusMode: 'highlight',
+        sentenceFocusHighlight: true,
+      }));
+    });
+    await waitReady();
+    await act(async () => {
+      expect(editorRef.current?.selectTextMatch?.('代码', false, 0)).toBe(true);
+    });
+    expect(container.querySelectorAll('.focus-sentence').length).toBe(0);
+    expect(container.querySelectorAll('.focus-current-block').length).toBeGreaterThan(0);
+
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-focus-link',
+        ref: editorRef,
+        initialValue: '[链接文字。](https://example.com)',
+        docVersion: 1,
+        paragraphFocusMode: 'highlight',
+        sentenceFocusHighlight: true,
+      }));
+    });
+    await waitReady();
+    await act(async () => {
+      expect(editorRef.current?.selectTextMatch?.('链接文字', false, 0)).toBe(true);
+    });
+    const linkSentenceText = Array.from(container.querySelectorAll('.focus-sentence'))
+      .map((element) => element.textContent ?? '')
+      .join('');
+    expect(linkSentenceText).not.toContain('链接');
+
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-focus-list',
+        ref: editorRef,
+        initialValue: '- 第一项。\n- 第二项。',
+        docVersion: 1,
+        paragraphFocusMode: 'dim',
+        paragraphFocusDimLevel: 'medium',
+        sentenceFocusHighlight: false,
+      }));
+    });
+    await waitReady();
+    await act(async () => {
+      expect(editorRef.current?.selectTextMatch?.('第二项', false, 0)).toBe(true);
+    });
+    const listBlocks = Array.from(
+      container.querySelectorAll('.ProseMirror .milkdown-list-item-block'),
+    ) as HTMLElement[];
+    expect(listBlocks.length).toBe(2);
+    expect(listBlocks[0].className).toContain('focus-dim-node');
+    expect(listBlocks[1].className).not.toContain('focus-dim-node');
+    expect(
+      container.querySelectorAll('.ProseMirror .focus-current-block').length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      root.render(createElement(WysiwygEditor, {
+        key: 'wysiwyg-focus-table',
+        ref: editorRef,
+        initialValue: '| 第一格 | 第二格 |\n| --- | --- |\n| 甲 | 乙 |',
+        docVersion: 1,
+        paragraphFocusMode: 'dim',
+        paragraphFocusDimLevel: 'medium',
+        sentenceFocusHighlight: false,
+      }));
+    });
+    await waitReady();
+    await act(async () => {
+      expect(editorRef.current?.selectTextMatch?.('乙', false, 0)).toBe(true);
+    });
+    expect(container.querySelectorAll('.focus-current-block').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('.focus-dim-node').length).toBeGreaterThan(0);
+  });
 });

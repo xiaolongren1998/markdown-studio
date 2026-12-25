@@ -106,6 +106,9 @@ describe('settings export', () => {
       typographyCheckCodeBlocks: false,
       autoPairPunctuation: true,
       wrapSelectionWithPair: true,
+      paragraphFocusMode: 'off',
+      paragraphFocusDimLevel: 'medium',
+      sentenceFocusHighlight: false,
       sidebarWidth: 260,
       outlineWidth: 220,
       editorMaxWidth: 1200,
@@ -202,6 +205,15 @@ describe('settings import validation', () => {
     );
     expect(() => parseSettingsImport(wrap({ wrapSelectionWithPair: 0 }))).toThrow(
       'wrapSelectionWithPair 必须是布尔值',
+    );
+    expect(() => parseSettingsImport(wrap({ sentenceFocusHighlight: 'yes' }))).toThrow(
+      'sentenceFocusHighlight 必须是布尔值',
+    );
+    expect(() => parseSettingsImport(wrap({ paragraphFocusMode: 'focus' }))).toThrow(
+      'paragraphFocusMode 必须是 off、highlight 或 dim',
+    );
+    expect(() => parseSettingsImport(wrap({ paragraphFocusDimLevel: 'strong' }))).toThrow(
+      'paragraphFocusDimLevel 必须是 low、medium 或 high',
     );
     expect(() => parseSettingsImport(wrap({ typographyRules: [] }))).toThrow(
       'typographyRules 必须是规则开关映射对象',

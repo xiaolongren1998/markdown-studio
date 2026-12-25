@@ -9,6 +9,10 @@ import {
 } from '../../core/markdown/typography';
 import { validateThemePackObject } from '../../features/theme/themePack';
 import {
+  isParagraphFocusDimLevel,
+  isParagraphFocusMode,
+} from '../../core/markdown/focus';
+import {
   AUTO_SAVE_DELAY_RANGE,
   DEFAULT_SETTINGS,
   EDITOR_FONT_SIZE_RANGE,
@@ -144,6 +148,7 @@ function validatePortableField(key: PortableSettingKey, value: unknown, warnings
     case 'typographyCheckCodeBlocks':
     case 'autoPairPunctuation':
     case 'wrapSelectionWithPair':
+    case 'sentenceFocusHighlight':
     case 'autoSave':
       if (typeof value !== 'boolean') {
         throw new SettingsImportError(`字段 ${key} 必须是布尔值`);
@@ -170,6 +175,16 @@ function validatePortableField(key: PortableSettingKey, value: unknown, warnings
       }
       return rules;
     }
+    case 'paragraphFocusMode':
+      if (!isParagraphFocusMode(value)) {
+        throw new SettingsImportError('字段 paragraphFocusMode 必须是 off、highlight 或 dim');
+      }
+      return value;
+    case 'paragraphFocusDimLevel':
+      if (!isParagraphFocusDimLevel(value)) {
+        throw new SettingsImportError('字段 paragraphFocusDimLevel 必须是 low、medium 或 high');
+      }
+      return value;
     case 'sidebarWidth':
       return Math.round(validateNumberField(key, value, 180, 420, 'px'));
     case 'outlineWidth':

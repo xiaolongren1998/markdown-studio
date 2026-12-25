@@ -3694,3 +3694,42 @@ button.health-issue:hover {
   border-top: none;
 }
 
+/* Focus enhancement: paragraph focus / dim others / current sentence */
+.source-focus-enabled .cm-editor .cm-line.cm-focus-current-line {
+  background: var(--focus-highlight-bg);
+  box-shadow: inset 3px 0 0 var(--focus-highlight-accent);
+  border-radius: 3px;
+}
+
+.source-focus-enabled .cm-editor .cm-focus-sentence:not(.cm-searchMatch):not(.cm-searchMatch-selected) {
+  background: var(--focus-sentence-bg);
+  border-radius: 2px;
+}
+
+.source-focus-dim .cm-editor .cm-line {
+  opacity: var(--focus-dim-opacity, 0.6);
+}
+
+.source-focus-dim .cm-editor .cm-line.cm-focus-current-line {
+  opacity: 1;
+}
+
+.wysiwyg-focus-enabled .milkdown .ProseMirror .focus-current-block {
+  background: var(--focus-highlight-bg);
+  box-shadow: inset 3px 0 0 var(--focus-highlight-accent);
+  border-radius: 3px;
+}
+
+.wysiwyg-focus-enabled .milkdown .ProseMirror .focus-sentence:not(.wysiwyg-search-match):not(.wysiwyg-search-match-active) {
+  background: var(--focus-sentence-bg);
+  border-radius: 2px;
+}
+
+.wysiwyg-focus-dim .milkdown .ProseMirror > *:not(.focus-path):not(:has(.focus-path)) {
+  opacity: var(--focus-dim-opacity, 0.6);
+}
+
+.wysiwyg-focus-dim .milkdown .ProseMirror .focus-dim-node {
+  opacity: var(--focus-dim-opacity, 0.6);
+}
+

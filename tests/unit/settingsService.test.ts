@@ -46,6 +46,9 @@ describe('settingsService compatibility', () => {
     expect(loaded.typographyCheckCodeBlocks).toBe(false);
     expect(loaded.autoPairPunctuation).toBe(true);
     expect(loaded.wrapSelectionWithPair).toBe(true);
+    expect(loaded.paragraphFocusMode).toBe('off');
+    expect(loaded.paragraphFocusDimLevel).toBe('medium');
+    expect(loaded.sentenceFocusHighlight).toBe(false);
     expect(loaded.openFiles).toEqual([]);
     expect(loaded.activeFilePath).toBeNull();
     expect(loaded.window).toEqual({
@@ -124,6 +127,9 @@ describe('settingsService compatibility', () => {
       typographyCheckCodeBlocks: 1 as never,
       autoPairPunctuation: 'yes' as never,
       wrapSelectionWithPair: 0 as never,
+      paragraphFocusMode: 'focus' as never,
+      paragraphFocusDimLevel: 'strong' as never,
+      sentenceFocusHighlight: 'yes' as never,
       typographyRules: {
         'cjk-latin-spacing': false,
         'spacing-whitespace': 'yes' as never,
@@ -134,6 +140,9 @@ describe('settingsService compatibility', () => {
     expect(normalized.typographyCheckCodeBlocks).toBe(false);
     expect(normalized.autoPairPunctuation).toBe(true);
     expect(normalized.wrapSelectionWithPair).toBe(true);
+    expect(normalized.paragraphFocusMode).toBe('off');
+    expect(normalized.paragraphFocusDimLevel).toBe('medium');
+    expect(normalized.sentenceFocusHighlight).toBe(false);
     expect(normalized.typographyRules).toEqual({
       'cjk-latin-spacing': false,
       'halfwidth-punctuation': true,

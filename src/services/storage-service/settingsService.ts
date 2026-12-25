@@ -13,6 +13,10 @@ import {
 } from '../../types/settings';
 import { sanitizeKeybindings } from '../../core/commands/commandRegistry';
 import {
+  isParagraphFocusDimLevel,
+  isParagraphFocusMode,
+} from '../../core/markdown/focus';
+import {
   DEFAULT_TYPOGRAPHY_RULES,
   TYPOGRAPHY_RULE_ORDER,
   type TypographyRuleId,
@@ -142,6 +146,16 @@ export function mergeSettingsWithDefaults(loaded: Partial<AppSettings> | null | 
       typeof merged.wrapSelectionWithPair === 'boolean'
         ? merged.wrapSelectionWithPair
         : DEFAULT_SETTINGS.wrapSelectionWithPair,
+    paragraphFocusMode: isParagraphFocusMode(merged.paragraphFocusMode)
+      ? merged.paragraphFocusMode
+      : DEFAULT_SETTINGS.paragraphFocusMode,
+    paragraphFocusDimLevel: isParagraphFocusDimLevel(merged.paragraphFocusDimLevel)
+      ? merged.paragraphFocusDimLevel
+      : DEFAULT_SETTINGS.paragraphFocusDimLevel,
+    sentenceFocusHighlight:
+      typeof merged.sentenceFocusHighlight === 'boolean'
+        ? merged.sentenceFocusHighlight
+        : DEFAULT_SETTINGS.sentenceFocusHighlight,
     historyMaxSnapshots: Math.round(
       clampNumber(
         merged.historyMaxSnapshots,

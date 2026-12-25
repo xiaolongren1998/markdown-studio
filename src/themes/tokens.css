@@ -24,6 +24,9 @@
   --selection-bg: #c9d8ff;
   --search-highlight-bg: #c9d8ff;
   --search-highlight-active-bg: #9cb8ff;
+  --focus-highlight-bg: color-mix(in srgb, var(--accent-color) 9%, transparent);
+  --focus-highlight-accent: color-mix(in srgb, var(--accent-color) 55%, transparent);
+  --focus-sentence-bg: color-mix(in srgb, var(--accent-color) 18%, transparent);
   --shadow-floating: 0 16px 40px rgb(15 23 42 / 14%), 0 2px 8px rgb(15 23 42 / 8%);
 }
 
@@ -52,6 +55,9 @@
   --selection-bg: #2c3a5e;
   --search-highlight-bg: #2c3a5e;
   --search-highlight-active-bg: #40578a;
+  --focus-highlight-bg: color-mix(in srgb, var(--accent-color) 14%, transparent);
+  --focus-highlight-accent: color-mix(in srgb, var(--accent-color) 65%, transparent);
+  --focus-sentence-bg: color-mix(in srgb, var(--accent-color) 24%, transparent);
   --shadow-floating: 0 18px 44px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 32%);
 }
 

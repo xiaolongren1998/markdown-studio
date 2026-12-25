@@ -385,4 +385,55 @@ describe('SettingsDialog', () => {
     expect(state.autoPairPunctuation).toBe(false);
     expect(state.wrapSelectionWithPair).toBe(false);
   });
+
+  it('configures paragraph focus enhancement switches in the editor section', async () => {
+    const container = await mountDialog(() => undefined);
+    const navButtons = Array.from(
+      container.querySelectorAll('.settings-nav button'),
+    ) as HTMLButtonElement[];
+    await act(async () => {
+      navButtons[1].click();
+    });
+
+    const rows = Array.from(container.querySelectorAll('.settings-row')) as HTMLElement[];
+    const rowFor = (text: string) => rows.find((item) => item.textContent?.includes(text));
+    const modeSelect = rowFor('段落聚焦模式')?.querySelector('select') as HTMLSelectElement | null;
+    const dimSelect = rowFor('其余段落暗化程度')?.querySelector('select') as HTMLSelectElement | null;
+    const sentenceInput = rowFor('高亮当前句')?.querySelector(
+      'input[type="checkbox"]',
+    ) as HTMLInputElement | null;
+
+    expect(modeSelect).not.toBeNull();
+    expect(dimSelect).not.toBeNull();
+    expect(sentenceInput).not.toBeNull();
+    expect(modeSelect?.value).toBe('off');
+    expect(dimSelect?.disabled).toBe(true);
+    expect(sentenceInput?.disabled).toBe(true);
+
+    await act(async () => {
+      if (modeSelect) {
+        modeSelect.value = 'dim';
+        modeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    expect(useSettingsStore.getState().paragraphFocusMode).toBe('dim');
+
+    await act(async () => {
+      if (dimSelect) {
+        dimSelect.value = 'high';
+        dimSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    expect(useSettingsStore.getState().paragraphFocusDimLevel).toBe('high');
+
+    await act(async () => {
+      sentenceInput?.click();
+    });
+    expect(useSettingsStore.getState().sentenceFocusHighlight).toBe(true);
+
+    const updatedDimSelect = Array.from(container.querySelectorAll('.settings-row'))
+      .find((item) => item.textContent?.includes('其余段落暗化程度'))
+      ?.querySelector('select') as HTMLSelectElement | null;
+    expect(updatedDimSelect?.disabled).toBe(false);
+  });
 });

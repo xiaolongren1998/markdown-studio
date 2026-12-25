@@ -405,4 +405,19 @@ describe('settingsStore typography check preferences', () => {
     expect(state.autoPairPunctuation).toBe(true);
     expect(state.wrapSelectionWithPair).toBe(true);
   });
+
+  it('updates paragraph focus preferences', () => {
+    const store = useSettingsStore.getState();
+    store.setParagraphFocusMode('dim');
+    store.setParagraphFocusDimLevel('high');
+    store.setSentenceFocusHighlight(true);
+
+    const state = useSettingsStore.getState();
+    expect(state.paragraphFocusMode).toBe('dim');
+    expect(state.paragraphFocusDimLevel).toBe('high');
+    expect(state.sentenceFocusHighlight).toBe(true);
+
+    store.setParagraphFocusMode('off');
+    expect(useSettingsStore.getState().paragraphFocusMode).toBe('off');
+  });
 });

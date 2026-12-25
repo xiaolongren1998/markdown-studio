@@ -24,6 +24,14 @@ import {
   TYPOGRAPHY_RULE_ORDER,
 } from '../../core/markdown/typography';
 import {
+  PARAGRAPH_FOCUS_DIM_LEVELS,
+  PARAGRAPH_FOCUS_DIM_LEVEL_LABELS,
+  PARAGRAPH_FOCUS_MODE_LABELS,
+  PARAGRAPH_FOCUS_MODE_ORDER,
+  type ParagraphFocusDimLevel,
+  type ParagraphFocusMode,
+} from '../../core/markdown/focus';
+import {
   AUTO_SAVE_DELAY_RANGE,
   EDITOR_FONT_SIZE_RANGE,
   EDITOR_LINE_HEIGHT_RANGE,
@@ -115,6 +123,9 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     typographyCheckCodeBlocks,
     autoPairPunctuation,
     wrapSelectionWithPair,
+    paragraphFocusMode,
+    paragraphFocusDimLevel,
+    sentenceFocusHighlight,
     defaultFontSize,
     editorLineHeight,
     typographyPreset,
@@ -135,6 +146,9 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     setTypographyCheckCodeBlocks,
     setAutoPairPunctuation,
     setWrapSelectionWithPair,
+    setParagraphFocusMode,
+    setParagraphFocusDimLevel,
+    setSentenceFocusHighlight,
     setDefaultFontSize,
     setEditorLineHeight,
     setParagraphSpacing,
@@ -788,6 +802,58 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
                     type="checkbox"
                     checked={wrapSelectionWithPair}
                     onChange={(e) => setWrapSelectionWithPair(e.target.checked)}
+                  />
+                </label>
+                <h4 className="settings-section-title">专注增强（段落聚焦）</h4>
+                <label className="settings-row">
+                  <span className="settings-row-label">
+                    <span>段落聚焦模式</span>
+                    <small>
+                      独立开关：开启后在普通模式与专注模式下均生效，仅调整视觉突出程度，不改文档内容与导出；关闭即完全恢复默认样式
+                    </small>
+                  </span>
+                  <select
+                    value={paragraphFocusMode}
+                    onChange={(e) => setParagraphFocusMode(e.target.value as ParagraphFocusMode)}
+                  >
+                    {PARAGRAPH_FOCUS_MODE_ORDER.map((mode) => (
+                      <option key={mode} value={mode}>
+                        {PARAGRAPH_FOCUS_MODE_LABELS[mode]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="settings-row">
+                  <span className="settings-row-label">
+                    <span>其余段落暗化程度</span>
+                    <small>仅在“高亮当前段并弱化其余段落”时生效，保证变暗后仍可阅读</small>
+                  </span>
+                  <select
+                    value={paragraphFocusDimLevel}
+                    disabled={paragraphFocusMode !== 'dim'}
+                    onChange={(e) =>
+                      setParagraphFocusDimLevel(e.target.value as ParagraphFocusDimLevel)
+                    }
+                  >
+                    {PARAGRAPH_FOCUS_DIM_LEVELS.map((level) => (
+                      <option key={level} value={level}>
+                        {PARAGRAPH_FOCUS_DIM_LEVEL_LABELS[level]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="settings-row">
+                  <span className="settings-row-label">
+                    <span>高亮当前句</span>
+                    <small>
+                      按中英文句末标点断句，仅高亮光标所在句；代码块、行内代码、链接与公式内不生效（需先开启段落聚焦）
+                    </small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={sentenceFocusHighlight}
+                    disabled={paragraphFocusMode === 'off'}
+                    onChange={(e) => setSentenceFocusHighlight(e.target.checked)}
                   />
                 </label>
               </>

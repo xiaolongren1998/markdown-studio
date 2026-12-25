@@ -1,4 +1,5 @@
 import { DEFAULT_TYPOGRAPHY_RULES, type TypographyRuleId } from '../core/markdown/typography';
+import type { ParagraphFocusDimLevel, ParagraphFocusMode } from '../core/markdown/focus';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -50,6 +51,9 @@ export interface AppSettings {
   typographyCheckCodeBlocks: boolean;
   autoPairPunctuation: boolean;
   wrapSelectionWithPair: boolean;
+  paragraphFocusMode: ParagraphFocusMode;
+  paragraphFocusDimLevel: ParagraphFocusDimLevel;
+  sentenceFocusHighlight: boolean;
   sidebarWidth: number;
   outlineWidth: number;
   editorMaxWidth: number;
@@ -85,6 +89,9 @@ export const DEFAULT_SETTINGS: AppSettings = {  theme: 'system',
   typographyCheckCodeBlocks: false,
   autoPairPunctuation: true,
   wrapSelectionWithPair: true,
+  paragraphFocusMode: 'off',
+  paragraphFocusDimLevel: 'medium',
+  sentenceFocusHighlight: false,
   sidebarWidth: 240,
   outlineWidth: 220,
   editorMaxWidth: 0,

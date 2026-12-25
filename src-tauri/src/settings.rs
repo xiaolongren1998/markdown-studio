@@ -45,6 +45,12 @@ pub struct AppSettings {
     pub auto_pair_punctuation: bool,
     #[serde(default = "default_wrap_selection_with_pair")]
     pub wrap_selection_with_pair: bool,
+    #[serde(default = "default_paragraph_focus_mode")]
+    pub paragraph_focus_mode: String,
+    #[serde(default = "default_paragraph_focus_dim_level")]
+    pub paragraph_focus_dim_level: String,
+    #[serde(default)]
+    pub sentence_focus_highlight: bool,
     pub sidebar_width: u32,
     pub outline_width: u32,
     #[serde(default)]
@@ -136,6 +142,14 @@ fn default_wrap_selection_with_pair() -> bool {
     true
 }
 
+fn default_paragraph_focus_mode() -> String {
+    "off".to_string()
+}
+
+fn default_paragraph_focus_dim_level() -> String {
+    "medium".to_string()
+}
+
 fn default_typography_rules() -> HashMap<String, bool> {
     let mut rules = HashMap::new();
     rules.insert("cjk-latin-spacing".to_string(), true);
@@ -159,6 +173,9 @@ impl Default for AppSettings {
             typography_check_code_blocks: default_typography_check_code_blocks(),
             auto_pair_punctuation: default_auto_pair_punctuation(),
             wrap_selection_with_pair: default_wrap_selection_with_pair(),
+            paragraph_focus_mode: default_paragraph_focus_mode(),
+            paragraph_focus_dim_level: default_paragraph_focus_dim_level(),
+            sentence_focus_highlight: false,
             sidebar_width: 240,
             outline_width: 220,
             editor_max_width: 0,
@@ -298,6 +315,9 @@ mod tests {
         assert!(!settings.typography_check_code_blocks);
         assert!(settings.auto_pair_punctuation);
         assert!(settings.wrap_selection_with_pair);
+        assert_eq!(settings.paragraph_focus_mode, "off");
+        assert_eq!(settings.paragraph_focus_dim_level, "medium");
+        assert!(!settings.sentence_focus_highlight);
         assert_eq!(
             settings.typography_rules.get("cjk-latin-spacing").copied(),
             Some(true)
