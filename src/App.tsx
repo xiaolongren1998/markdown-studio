@@ -2154,7 +2154,7 @@ export default function App() {
               onCommitCreateFile={handleCommitCreateFile}
               onCommitCreateFolder={handleCommitCreateFolder}
               onCommitRenameEntry={handleCommitRenameEntry}
-              onMoveEntry={(node, targetDir) => void handleMoveEntry(node, targetDir)}
+              onMoveEntry={handleMoveEntry}
               onDeleteEntry={(node) => void handleDeleteEntry(node)}
               onClose={toggleSidebar}
             />
