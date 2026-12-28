@@ -49,6 +49,12 @@ describe('settingsService compatibility', () => {
     expect(loaded.paragraphFocusMode).toBe('off');
     expect(loaded.paragraphFocusDimLevel).toBe('medium');
     expect(loaded.sentenceFocusHighlight).toBe(false);
+    expect(loaded.extensions).toEqual({
+      highlight: false,
+      superscript: false,
+      subscript: false,
+      definitionList: false,
+    });
     expect(loaded.openFiles).toEqual([]);
     expect(loaded.activeFilePath).toBeNull();
     expect(loaded.outlineVisibleLevels).toEqual([1, 2, 3, 4, 5, 6]);
@@ -58,6 +64,28 @@ describe('settingsService compatibility', () => {
       x: null,
       y: null,
       maximized: false,
+    });
+  });
+
+  it('normalizes extension switches and falls back to disabled defaults', () => {
+    const normalized = mergeSettingsWithDefaults({
+      extensions: {
+        highlight: true,
+        superscript: 'yes' as never,
+        definitionList: true,
+      },
+    });
+    expect(normalized.extensions).toEqual({
+      highlight: true,
+      superscript: false,
+      subscript: false,
+      definitionList: true,
+    });
+    expect(mergeSettingsWithDefaults({}).extensions).toEqual({
+      highlight: false,
+      superscript: false,
+      subscript: false,
+      definitionList: false,
     });
   });
 

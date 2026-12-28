@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EditorMode } from '../../core/document/types';
+import type { MarkdownExtensionsConfig } from '../../core/markdown/extensions';
 import {
   analyzeModeSwitchPreview,
   loadModeSwitchPreviewSkip,
@@ -9,6 +10,7 @@ import {
 import {
   computeWysiwygTargetMarkdown,
   type WysiwygRoundTripResult,
+  type WysiwygRoundTripOptions,
 } from './wysiwygRoundTrip';
 
 export interface ModeSwitchPreviewDialogState {
@@ -37,8 +39,9 @@ export interface UseModeSwitchPreviewFlowOptions {
   onCommitSwitch: (targetMode: EditorMode, content: string) => void;
   computeTarget?: (
     markdown: string,
-    options?: { signal?: AbortSignal; maxChars?: number },
+    options?: WysiwygRoundTripOptions,
   ) => Promise<WysiwygRoundTripResult>;
+  extensions?: Partial<MarkdownExtensionsConfig> | null;
   loadingDelayMs?: number;
   loadSessionSkip?: () => boolean;
   saveSessionSkip?: (skip: boolean) => void;
@@ -80,6 +83,8 @@ export function useModeSwitchPreviewFlow(
   const abortRef = useRef<AbortController | null>(null);
   const loadingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onCommitRef = useRef(options.onCommitSwitch);
+  const extensionsRef = useRef(options.extensions);
+  extensionsRef.current = options.extensions;
 
   useEffect(() => {
     onCommitRef.current = options.onCommitSwitch;
@@ -136,7 +141,10 @@ export function useModeSwitchPreviewFlow(
 
       let result: WysiwygRoundTripResult;
       try {
-        result = await computeTarget(content, { signal: abortController.signal });
+        result = await computeTarget(content, {
+          signal: abortController.signal,
+          extensions: extensionsRef.current,
+        });
       } catch (error) {
         result = {
           status: 'error',
@@ -173,7 +181,7 @@ export function useModeSwitchPreviewFlow(
         return true;
       }
 
-      const preview = analyzeModeSwitchPreview(content, result.markdown);
+      const preview = analyzeModeSwitchPreview(content, result.markdown, extensionsRef.current);
       if (!preview.changed) {
         setDialog(CLOSED_DIALOG);
         onCommitRef.current(targetMode, content);

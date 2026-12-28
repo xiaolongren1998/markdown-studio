@@ -26,6 +26,10 @@ import {
   type TypographyMetrics,
 } from '../features/typography/typographyPresets';
 import { normalizeOutlineVisibleLevels } from '../features/outline/outlineView';
+import {
+  normalizeMarkdownExtensions,
+  type MarkdownExtensionId,
+} from '../core/markdown/extensions';
 
 interface SettingsStore extends AppSettings {
   hydrated: boolean;
@@ -61,6 +65,7 @@ interface SettingsStore extends AppSettings {
   setParagraphFocusMode: (mode: ParagraphFocusMode) => void;
   setParagraphFocusDimLevel: (level: ParagraphFocusDimLevel) => void;
   setSentenceFocusHighlight: (enabled: boolean) => void;
+  setMarkdownExtension: (id: MarkdownExtensionId, enabled: boolean) => void;
   setSidebarWidth: (width: number) => void;
   setOutlineWidth: (width: number) => void;
   setOutlineVisibleLevels: (levels: number[]) => void;
@@ -94,6 +99,7 @@ function buildPayload(s: SettingsStore): AppSettings {
     paragraphFocusMode: s.paragraphFocusMode,
     paragraphFocusDimLevel: s.paragraphFocusDimLevel,
     sentenceFocusHighlight: s.sentenceFocusHighlight,
+    extensions: s.extensions,
     sidebarWidth: s.sidebarWidth,
     outlineWidth: s.outlineWidth,
     outlineVisibleLevels: s.outlineVisibleLevels,
@@ -430,6 +436,13 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 
   setSentenceFocusHighlight: (sentenceFocusHighlight) => {
     set({ sentenceFocusHighlight });
+    scheduleSave(get);
+  },
+
+  setMarkdownExtension: (id, enabled) => {
+    set((state) => ({
+      extensions: normalizeMarkdownExtensions({ ...state.extensions, [id]: enabled }),
+    }));
     scheduleSave(get);
   },
 

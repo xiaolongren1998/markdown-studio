@@ -431,4 +431,22 @@ describe('settingsStore typography check preferences', () => {
     store.setParagraphFocusMode('off');
     expect(useSettingsStore.getState().paragraphFocusMode).toBe('off');
   });
+
+  it('toggles extension syntax switches', () => {
+    const store = useSettingsStore.getState();
+    store.setMarkdownExtension('highlight', true);
+    store.setMarkdownExtension('definitionList', true);
+    let state = useSettingsStore.getState();
+    expect(state.extensions).toEqual({
+      highlight: true,
+      superscript: false,
+      subscript: false,
+      definitionList: true,
+    });
+
+    store.setMarkdownExtension('highlight', false);
+    state = useSettingsStore.getState();
+    expect(state.extensions.highlight).toBe(false);
+    expect(state.extensions.definitionList).toBe(true);
+  });
 });

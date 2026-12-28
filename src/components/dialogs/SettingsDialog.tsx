@@ -32,6 +32,11 @@ import {
   type ParagraphFocusMode,
 } from '../../core/markdown/focus';
 import {
+  MARKDOWN_EXTENSION_DESCRIPTIONS,
+  MARKDOWN_EXTENSION_LABELS,
+  MARKDOWN_EXTENSION_ORDER,
+} from '../../core/markdown/extensions';
+import {
   AUTO_SAVE_DELAY_RANGE,
   EDITOR_FONT_SIZE_RANGE,
   EDITOR_LINE_HEIGHT_RANGE,
@@ -126,6 +131,7 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     paragraphFocusMode,
     paragraphFocusDimLevel,
     sentenceFocusHighlight,
+    extensions,
     defaultFontSize,
     editorLineHeight,
     typographyPreset,
@@ -149,6 +155,7 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     setParagraphFocusMode,
     setParagraphFocusDimLevel,
     setSentenceFocusHighlight,
+    setMarkdownExtension,
     setDefaultFontSize,
     setEditorLineHeight,
     setParagraphSpacing,
@@ -856,6 +863,26 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
                     onChange={(e) => setSentenceFocusHighlight(e.target.checked)}
                   />
                 </label>
+                <h4 className="settings-section-title">扩展语法（Markdown 扩展）</h4>
+                <p className="settings-note">
+                  以下语法默认全部关闭，开启后解析、可视化编辑、源码切换与导出保持一致；关闭时按普通文本显示且不会误报告警。启用任一扩展后，导出的 HTML/PDF 不再是纯 GFM，分享或发布前请注意兼容性。
+                </p>
+                {MARKDOWN_EXTENSION_ORDER.map((extensionId) => (
+                  <label key={extensionId} className="settings-row">
+                    <span className="settings-row-label">
+                      <span>{MARKDOWN_EXTENSION_LABELS[extensionId]}</span>
+                      <small>{MARKDOWN_EXTENSION_DESCRIPTIONS[extensionId]}</small>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={extensions[extensionId]}
+                      onChange={(e) => setMarkdownExtension(extensionId, e.target.checked)}
+                    />
+                  </label>
+                ))}
+                <p className="settings-note">
+                  切换开关后当前文档会按新配置自动重新解析并保留未保存内容。
+                </p>
               </>
             )}
 

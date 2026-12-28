@@ -1,5 +1,9 @@
 import { DEFAULT_TYPOGRAPHY_RULES, type TypographyRuleId } from '../core/markdown/typography';
 import type { ParagraphFocusDimLevel, ParagraphFocusMode } from '../core/markdown/focus';
+import {
+  DEFAULT_MARKDOWN_EXTENSIONS,
+  type MarkdownExtensionsConfig,
+} from '../core/markdown/extensions';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -54,6 +58,7 @@ export interface AppSettings {
   paragraphFocusMode: ParagraphFocusMode;
   paragraphFocusDimLevel: ParagraphFocusDimLevel;
   sentenceFocusHighlight: boolean;
+  extensions: MarkdownExtensionsConfig;
   sidebarWidth: number;
   outlineWidth: number;
   outlineVisibleLevels: number[];
@@ -93,6 +98,7 @@ export const DEFAULT_SETTINGS: AppSettings = {  theme: 'system',
   paragraphFocusMode: 'off',
   paragraphFocusDimLevel: 'medium',
   sentenceFocusHighlight: false,
+  extensions: { ...DEFAULT_MARKDOWN_EXTENSIONS },
   sidebarWidth: 240,
   outlineWidth: 220,
   outlineVisibleLevels: [1, 2, 3, 4, 5, 6],

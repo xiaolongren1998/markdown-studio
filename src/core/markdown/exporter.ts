@@ -1,4 +1,4 @@
-import { unified } from 'unified';
+import { unified, type PluggableList } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import remarkFrontmatter from 'remark-frontmatter';
@@ -21,6 +21,13 @@ import {
   parseFrontMatterRegion,
   type FrontMatterEntry,
 } from './frontMatter';
+import {
+  hasAnyMarkdownExtension,
+  markdownExtensionRehypeHandlers,
+  markdownExtensionsRemarkPlugin,
+  normalizeMarkdownExtensions,
+  type MarkdownExtensionsConfig,
+} from './extensions';
 
 export type ExportTheme = 'light' | 'dark' | 'paper';
 export type PdfPageSize = 'A4' | 'Letter';
@@ -45,6 +52,8 @@ export interface ExportOptions {
   typography?: ExportTypography;
   resolveImageSrc?: ImageSrcResolver;
   renderMermaid?: (code: string, theme: 'default' | 'dark') => Promise<{ svg?: string; error?: string }>;
+  /** Optional syntax extensions enabled for this export (defaults to GFM only). */
+  extensions?: Partial<MarkdownExtensionsConfig> | null;
 }
 
 export interface ParsedFrontMatter {
@@ -203,18 +212,27 @@ export function extractFrontMatter(markdown: string): ParsedFrontMatter {
 export async function markdownToHtmlFragment(
   markdown: string,
   resolveImageSrc?: ImageSrcResolver,
+  extensions?: Partial<MarkdownExtensionsConfig> | null,
 ): Promise<string> {
+  const extensionConfig = normalizeMarkdownExtensions(extensions);
+  const extensionPlugins: PluggableList = hasAnyMarkdownExtension(extensionConfig)
+    ? [markdownExtensionsRemarkPlugin(extensionConfig)]
+    : [];
   const processor = unified()
     .use(remarkParse)
     .use(remarkGfm)
     .use(remarkFrontmatter, ['yaml'])
     .use(remarkMath)
+    .use(extensionPlugins)
     .use(remarkRehype, {
       allowDangerousHtml: true,
       clobberPrefix: '',
       footnoteLabel: '脚注',
       footnoteBackLabel: (referenceIndex: number, rereferenceIndex: number) =>
         `返回引用 ${referenceIndex + 1}${rereferenceIndex > 1 ? `-${rereferenceIndex}` : ''}`,
+      handlers: hasAnyMarkdownExtension(extensionConfig)
+        ? (markdownExtensionRehypeHandlers as never)
+        : undefined,
     })
     .use(rehypeRaw)
     .use(rehypeResolveImages, { resolveImageSrc })
@@ -379,6 +397,29 @@ function getThemeStyles(
     sup {
       line-height: 0;
     }
+    sub {
+      line-height: 0;
+    }
+    mark {
+      padding: 0 0.15em;
+      border-radius: 3px;
+      background: ${palette.accent}33;
+      color: inherit;
+    }
+    dl {
+      margin: 16px 0;
+    }
+    dt {
+      margin-top: 10px;
+      font-weight: 600;
+    }
+    dt:first-child {
+      margin-top: 0;
+    }
+    dd {
+      margin: 4px 0 0 1.5em;
+      color: ${palette.muted};
+    }
     sup a[data-footnote-ref] {
       color: ${palette.accent};
       font-weight: 600;
@@ -523,7 +564,11 @@ export async function buildStandaloneHtml(
   const pageSize = options.pageSize ?? 'A4';
   const marginMm = options.marginMm ?? 18;
 
-  let fragment = await markdownToHtmlFragment(fm.body, options.resolveImageSrc);
+  let fragment = await markdownToHtmlFragment(
+    fm.body,
+    options.resolveImageSrc,
+    options.extensions,
+  );
   fragment = await replaceMermaidBlocks(fragment, options.theme, options.renderMermaid);
 
   const metaEntries = Object.entries(fm.fields);

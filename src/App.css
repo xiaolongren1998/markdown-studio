@@ -4999,3 +4999,63 @@ button.health-issue:hover {
   text-decoration-color: var(--accent-color);
   text-underline-offset: 2px;
 }
+
+/* Optional Markdown extension syntax */
+.wysiwyg-editor-host mark[data-highlight='true'],
+.wysiwyg-editor-host mark {
+  padding: 0 0.15em;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent-color) 24%, transparent);
+  color: inherit;
+}
+
+.wysiwyg-editor-host sup {
+  font-size: 0.78em;
+  line-height: 0;
+}
+
+.wysiwyg-editor-host sub {
+  font-size: 0.78em;
+  line-height: 0;
+}
+
+.wysiwyg-editor-host dl {
+  margin: 0.8em 0;
+}
+
+.wysiwyg-editor-host dt {
+  margin-top: 0.5em;
+  font-weight: 600;
+}
+
+.wysiwyg-editor-host dt:first-child {
+  margin-top: 0;
+}
+
+.wysiwyg-editor-host dd {
+  margin: 0.25em 0 0 1.5em;
+  color: var(--text-secondary);
+}
+
+.source-editor-host .cm-markdown-highlight {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent-color) 24%, transparent);
+}
+
+.source-editor-host .cm-markdown-superscript,
+.source-editor-host .cm-markdown-subscript {
+  border-radius: 3px;
+  color: var(--accent-color);
+  text-decoration: underline dotted;
+  text-decoration-color: var(--accent-color);
+  text-underline-offset: 2px;
+}
+
+.source-editor-host .cm-markdown-deflist-term-line {
+  font-weight: 600;
+}
+
+.source-editor-host .cm-markdown-deflist-description-line {
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--accent-color) 7%, transparent);
+}

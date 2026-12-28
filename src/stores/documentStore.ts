@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { markdownAdapter } from '../core/markdown/adapter';
+import type { MarkdownExtensionsConfig } from '../core/markdown/extensions';
 import type { DocumentState, EditorMode } from '../core/document/types';
 import { useSettingsStore } from './settingsStore';
 
@@ -52,10 +53,11 @@ export function extractFileName(filePath: string | null): string {
 export function getActiveTabWarnings(
   tabs: Array<Pick<TabDocument, 'id' | 'content'>>,
   activeTabId: string,
+  extensions?: Partial<MarkdownExtensionsConfig> | null,
 ): string[] {
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   if (!activeTab) return [];
-  return markdownAdapter.validate(activeTab.content).warnings;
+  return markdownAdapter.validate(activeTab.content, extensions).warnings;
 }
 
 function resolveNewTabMode(): EditorMode {

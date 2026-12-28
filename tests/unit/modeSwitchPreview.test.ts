@@ -64,6 +64,28 @@ describe('modeSwitchPreview', () => {
     expect(preview.summary.highRiskCount).toBe(0);
   });
 
+  it('reports lost extension nodes only when extension syntax is enabled', () => {
+    const source = '==高亮== 与 ^上标^\n';
+    const preserved = analyzeModeSwitchPreview(source, source, {
+      highlight: true,
+      superscript: true,
+    });
+    expect(preserved.changed).toBe(false);
+    expect(preserved.items).toEqual([]);
+
+    const lost = analyzeModeSwitchPreview(source, '==高亮== 与 上标\n', {
+      highlight: true,
+      superscript: true,
+    });
+    expect(
+      lost.items.some(
+        (item) =>
+          item.code === 'structure-changed' &&
+          item.detail.includes('上标：1 → 0'),
+      ),
+    ).toBe(true);
+  });
+
   it('warns about complex or invalid YAML Front Matter while keeping safe loss detection', () => {
     const complex =
       '---\n# 注释\ntitle: 测试\ndescription: |\n  第一行\n---\n\n正文段落。';

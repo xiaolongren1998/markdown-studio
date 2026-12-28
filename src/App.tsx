@@ -228,9 +228,10 @@ export default function App() {
 
   // Derive warnings from the active document so switching tabs, loading files,
   // or editing content always reflects the current tab instead of stale global state.
+  const extensionSettings = useSettingsStore((state) => state.extensions);
   const warnings = useMemo(
-    () => getActiveTabWarnings(tabs, activeTabId),
-    [tabs, activeTabId],
+    () => getActiveTabWarnings(tabs, activeTabId, extensionSettings),
+    [tabs, activeTabId, extensionSettings],
   );
 
   // Editor components only need a fresh initial document when the active
@@ -299,6 +300,7 @@ export default function App() {
     setTypographyRule,
     setTypographyCheckCodeBlocks,
   } = useSettingsStore();
+  const extensions = extensionSettings;
 
   const [workspaceTree, setWorkspaceTree] = useState<FileTreeNode[]>([]);
   const [liveMarkdown, setLiveMarkdown] = useState<string>(activeTab.content);
@@ -2094,7 +2096,15 @@ export default function App() {
       const latestContent = editorRef.current?.getMarkdown() ?? content;
       setActiveMode(targetMode, latestContent);
     },
+    extensions,
   });
+
+  useEffect(() => {
+    if (activeTab.mode !== 'split') return;
+    const latest = editorRef.current?.getMarkdown() ?? activeTab.content;
+    splitPreviewSyncRef.current?.cancel();
+    setSplitPreviewMarkdown(latest);
+  }, [extensions]);
 
   useEffect(() => {
     cancelModeSwitchPreview();
@@ -3384,6 +3394,7 @@ export default function App() {
                 paragraphFocusMode={paragraphFocusMode}
                 paragraphFocusDimLevel={paragraphFocusDimLevel}
                 sentenceFocusHighlight={sentenceFocusHighlight}
+                extensions={extensions}
                 onUploadImage={handleUploadWysiwygImage}
                 onImportRemoteImage={handleImportRemoteImage}
                 proxyImageUrl={proxyImageUrl}
@@ -3409,6 +3420,7 @@ export default function App() {
                 paragraphFocusMode={paragraphFocusMode}
                 paragraphFocusDimLevel={paragraphFocusDimLevel}
                 sentenceFocusHighlight={sentenceFocusHighlight}
+                extensions={extensions}
                 onOpenLink={(href) => void handleOpenLink(href)}
                 onReady={handleEditorReady}
                 onChange={handleEditorChange}
@@ -3433,6 +3445,7 @@ export default function App() {
                     paragraphFocusMode={paragraphFocusMode}
                     paragraphFocusDimLevel={paragraphFocusDimLevel}
                     sentenceFocusHighlight={sentenceFocusHighlight}
+                    extensions={extensions}
                     onOpenLink={(href) => void handleOpenLink(href)}
                     onReady={handleEditorReady}
                     onChange={handleEditorChange}
@@ -3446,6 +3459,7 @@ export default function App() {
                     ref={splitPreviewEditorRef}
                     initialValue={splitPreviewMarkdown}
                     docVersion={activeTab.editorVersion}
+                    extensions={extensions}
                     proxyImageUrl={proxyImageUrl}
                     resolveImageDataUrl={resolveImageDataUrl}
                     onOpenLink={(href) => void handleOpenLink(href)}
@@ -3601,6 +3615,7 @@ export default function App() {
             await exportService.exportHtml(current, activeTab.fileName, {
               ...opts,
               typography: exportTypography,
+              extensions,
             }, {
               documentPath: activeTab.filePath,
               workspacePath: lastWorkspace,
@@ -3620,6 +3635,7 @@ export default function App() {
               marginMm: opts.marginMm,
               showPageHeader: opts.showPageHeader,
               typography: exportTypography,
+              extensions,
             }, {
               documentPath: activeTab.filePath,
               workspacePath: lastWorkspace,

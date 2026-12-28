@@ -47,6 +47,12 @@ import { FOOTNOTE_PLACEHOLDER, suggestFootnoteIdentifier } from '../../core/mark
 import { insertEmptyFrontMatter } from '../../core/markdown/frontMatter';
 import { createCodeBlockCopyFeedback } from './codeBlockCopyFeedback';
 import { createBlockPointerDrag } from './blockDrag';
+import { installMarkdownExtensions } from './extensions/markdownExtensionsExtension';
+import {
+  markdownExtensionsKey,
+  normalizeMarkdownExtensions,
+  type MarkdownExtensionsConfig,
+} from '../../core/markdown/extensions';
 import { computeSelectionStats, type SelectionStats } from '../../core/markdown/outline';
 import {
   crepeBlockEditLocale,
@@ -102,6 +108,7 @@ interface WysiwygEditorProps {
   paragraphFocusMode?: ParagraphFocusMode;
   paragraphFocusDimLevel?: ParagraphFocusDimLevel;
   sentenceFocusHighlight?: boolean;
+  extensions?: Partial<MarkdownExtensionsConfig> | null;
   onUploadImage?: (file: File) => Promise<string>;
   onImportRemoteImage?: (url: string) => Promise<string>;
   proxyImageUrl?: (url: string) => Promise<string> | string;
@@ -348,6 +355,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       paragraphFocusMode = 'off',
       paragraphFocusDimLevel = 'medium',
       sentenceFocusHighlight = false,
+      extensions,
       onUploadImage,
       onImportRemoteImage,
       proxyImageUrl,
@@ -364,6 +372,10 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     const containerRef = useRef<HTMLDivElement | null>(null);
     const crepeRef = useRef<Crepe | null>(null);
     const latestMarkdownRef = useRef<string>(initialValue);
+    const extensionConfigRef = useRef(normalizeMarkdownExtensions(extensions));
+    extensionConfigRef.current = normalizeMarkdownExtensions(extensions);
+    const extensionsKey = markdownExtensionsKey(extensions);
+    const lastExtensionsKeyRef = useRef(extensionsKey);
     const outlineHeadingCountRef = useRef(0);
     const initialValueRef = useRef(initialValue);
     initialValueRef.current = initialValue;
@@ -721,7 +733,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           }
           let blockIndex = 0;
           try {
-            const ast = parseMarkdownAst(markdown);
+            const ast = parseMarkdownAst(markdown, extensionConfigRef.current);
             const blocks = ast.children.filter((child) => Boolean(child.position));
             if (blocks.length > 0) {
               let found = 0;
@@ -767,8 +779,14 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           centerActiveCaretInScrollContainer(root);
         });
       };
-      const initialDocument = initialValueRef.current;
-      latestMarkdownRef.current = initialDocument;
+      const preserveLatestMarkdown = lastExtensionsKeyRef.current !== extensionsKey;
+      lastExtensionsKeyRef.current = extensionsKey;
+      const initialDocument = preserveLatestMarkdown && !readOnly
+        ? latestMarkdownRef.current
+        : initialValueRef.current;
+      if (!preserveLatestMarkdown) {
+        latestMarkdownRef.current = initialDocument;
+      }
       outlineHeadingCountRef.current = 0;
       const copyFeedback = createCodeBlockCopyFeedback({ root });
       const blockDrag = createBlockPointerDrag({
@@ -833,6 +851,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       crepe.editor.use(frontMatterSchema);
       crepe.editor.use(createFrontMatterViewPlugin(readOnly));
       crepe.editor.use(createFootnoteViewPlugin(readOnly));
+      installMarkdownExtensions(crepe.editor, extensionConfigRef.current);
       crepe.editor.use(searchHighlightPlugin);
       crepe.editor.use($prose(() => new Plugin({
         props: {
@@ -1292,13 +1311,20 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
         root.removeEventListener('keyup', handleCaretActivity);
         root.removeEventListener('mouseup', handleCaretActivity);
         if (crepeRef.current === crepe) {
+          if (!readOnly) {
+            try {
+              latestMarkdownRef.current = crepe.getMarkdown();
+            } catch {
+              // Keep the last markdown observed from update events.
+            }
+          }
           crepeRef.current = null;
         }
         copyFeedback.destroy();
         blockDrag.destroy();
         crepe.destroy();
       };
-    }, [readOnly, readOnly ? undefined : docVersion]);
+    }, [readOnly, readOnly ? undefined : docVersion, extensionsKey]);
 
     useEffect(() => {
       const root = containerRef.current;

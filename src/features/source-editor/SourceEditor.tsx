@@ -29,6 +29,12 @@ import { createSourceFocusPlugin, refreshSourceFocusEffect } from './sourceFocus
 import { computeSelectionStats, extractOutline, type SelectionStats } from '../../core/markdown/outline';
 import { shouldRefreshOutline } from './outlineRefresh';
 import { createFootnoteHighlightPlugin } from './footnoteHighlight';
+import { createExtensionHighlightPlugin } from './extensionHighlight';
+import {
+  markdownExtensionsKey,
+  normalizeMarkdownExtensions,
+  type MarkdownExtensionsConfig,
+} from '../../core/markdown/extensions';
 import { getLinkHrefAtPosition } from './linkAtPosition';
 
 interface SourceEditorProps {
@@ -42,6 +48,7 @@ interface SourceEditorProps {
   paragraphFocusMode?: ParagraphFocusMode;
   paragraphFocusDimLevel?: ParagraphFocusDimLevel;
   sentenceFocusHighlight?: boolean;
+  extensions?: Partial<MarkdownExtensionsConfig> | null;
   onOpenLink?: (href: string) => void;
   onChange?: (markdown: string) => void;
   onSelectionChange?: (stats: SelectionStats | null) => void;
@@ -122,7 +129,7 @@ const lightThemeExtension = EditorView.theme({
 });
 
 export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
-  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, autoPairPunctuation = true, wrapSelectionWithPair = true, paragraphFocusMode = 'off', paragraphFocusDimLevel = 'medium', sentenceFocusHighlight = false, onOpenLink, onChange, onSelectionChange, onScrollProgress, onCursorLineChange, onReady }, ref) {
+  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, autoPairPunctuation = true, wrapSelectionWithPair = true, paragraphFocusMode = 'off', paragraphFocusDimLevel = 'medium', sentenceFocusHighlight = false, extensions, onOpenLink, onChange, onSelectionChange, onScrollProgress, onCursorLineChange, onReady }, ref) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
     const autoPairRef = useRef(autoPairPunctuation);
@@ -132,6 +139,10 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
     wrapSelectionRef.current = wrapSelectionWithPair;
     const themeCompartmentRef = useRef<Compartment>(new Compartment());
     const selectionMatchesCompartmentRef = useRef<Compartment>(new Compartment());
+    const extensionHighlightCompartmentRef = useRef<Compartment>(new Compartment());
+    const extensionConfigRef = useRef(normalizeMarkdownExtensions(extensions));
+    extensionConfigRef.current = normalizeMarkdownExtensions(extensions);
+    const extensionsKey = markdownExtensionsKey(extensions);
     const latestMarkdownRef = useRef<string>(initialValue);
     const outlineItemsRef = useRef(extractOutline(initialValue));
     const initialValueRef = useRef(initialValue);
@@ -334,6 +345,9 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
           indentOnInput(),
           foldGutter(),
           selectionMatchesCompartmentRef.current.of(findActive ? [] : highlightSelectionMatches()),
+          extensionHighlightCompartmentRef.current.of(
+            createExtensionHighlightPlugin(extensionConfigRef.current),
+          ),
           EditorView.lineWrapping,
           markdownShortcutKeymap(
             (currentView) =>
@@ -571,6 +585,16 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
         ),
       });
     }, [findActive]);
+
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view) return;
+      view.dispatch({
+        effects: extensionHighlightCompartmentRef.current.reconfigure(
+          createExtensionHighlightPlugin(extensionConfigRef.current),
+        ),
+      });
+    }, [extensionsKey]);
 
     useEffect(() => {
       const view = viewRef.current;

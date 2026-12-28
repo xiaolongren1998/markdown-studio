@@ -24,6 +24,11 @@ import {
 } from '../../types/settings';
 import { sanitizeFontFamily } from '../../utils/fontFamily';
 import { normalizeOutlineVisibleLevels } from '../../features/outline/outlineView';
+import {
+  MARKDOWN_EXTENSION_ORDER,
+  normalizeMarkdownExtensions,
+  type MarkdownExtensionId,
+} from '../../core/markdown/extensions';
 
 export const SETTINGS_EXPORT_SCHEMA_VERSION = 1;
 
@@ -175,6 +180,25 @@ function validatePortableField(key: PortableSettingKey, value: unknown, warnings
         warnings.push(`已忽略未知排版规则：${unknownRules.join('、')}`);
       }
       return rules;
+    }
+    case 'extensions': {
+      if (!isPlainRecord(value)) {
+        throw new SettingsImportError('字段 extensions 必须是扩展语法开关对象');
+      }
+      const unknown: string[] = [];
+      for (const [id, enabled] of Object.entries(value)) {
+        if (!MARKDOWN_EXTENSION_ORDER.includes(id as MarkdownExtensionId)) {
+          unknown.push(id);
+          continue;
+        }
+        if (typeof enabled !== 'boolean') {
+          throw new SettingsImportError(`字段 extensions.${id} 必须是布尔值`);
+        }
+      }
+      if (unknown.length > 0) {
+        warnings.push(`已忽略未知扩展语法：${unknown.join('、')}`);
+      }
+      return normalizeMarkdownExtensions(value);
     }
     case 'paragraphFocusMode':
       if (!isParagraphFocusMode(value)) {

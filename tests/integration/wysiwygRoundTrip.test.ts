@@ -119,6 +119,30 @@ describe('WYSIWYG mode switch round trip', () => {
     }
   });
 
+  it('round-trips extension syntax fixtures with the extensions enabled', async () => {
+    const extensions = {
+      highlight: true,
+      superscript: true,
+      subscript: true,
+      definitionList: true,
+    };
+    for (const fixture of [
+      'extension-highlight.md',
+      'extension-super-sub.md',
+      'extension-deflist.md',
+      'extension-mixed.md',
+    ]) {
+      const source = readFileSync(resolve(FIXTURES_DIR, fixture), 'utf8');
+      const result = await computeWysiwygTargetMarkdown(source, { extensions });
+      expect(result.status, fixture).toBe('ok');
+      if (result.status !== 'ok') continue;
+      expect(result.markdown, fixture).toBe(source);
+      const preview = analyzeModeSwitchPreview(source, result.markdown, extensions);
+      expect(preview.changed, fixture).toBe(false);
+      expect(preview.items, fixture).toEqual([]);
+    }
+  });
+
   it('round-trips GFM footnotes without preview warnings', async () => {
     for (const fixture of [
       'footnote-simple.md',

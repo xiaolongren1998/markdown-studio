@@ -1,4 +1,5 @@
 import { parseMarkdownAst } from '../../core/markdown/adapter';
+import type { MarkdownExtensionsConfig } from '../../core/markdown/extensions';
 import {
   FRONT_MATTER_COMPLEX_REASON_LABELS,
   analyzeFrontMatter,
@@ -132,6 +133,12 @@ const STRUCTURE_LABELS: Array<[string, string]> = [
   ['emphasis', '斜体'],
   ['delete', '删除线'],
   ['definition', '链接定义'],
+  ['highlight', '高亮'],
+  ['superscript', '上标'],
+  ['subscript', '下标'],
+  ['definitionList', '定义列表'],
+  ['definitionTerm', '定义术语'],
+  ['definitionDescription', '定义描述'],
 ];
 
 const EMPTY_FEATURES: FeatureCollection = {
@@ -261,9 +268,12 @@ function collectFeaturesFromAst(ast: LooseNode): Omit<FeatureCollection, 'semant
   return features;
 }
 
-function collectFeatures(markdown: string): FeatureCollection {
+function collectFeatures(
+  markdown: string,
+  extensions?: Partial<MarkdownExtensionsConfig> | null,
+): FeatureCollection {
   try {
-    const ast = parseMarkdownAst(markdown) as unknown as LooseNode;
+    const ast = parseMarkdownAst(markdown, extensions) as unknown as LooseNode;
     return {
       ...collectFeaturesFromAst(ast),
       semanticSignature: JSON.stringify(stripPositions(ast)),
@@ -455,11 +465,12 @@ export function detectNonCanonicalListMarkers(
 export function analyzeModeSwitchPreview(
   originalMarkdown: string,
   targetMarkdown: string,
+  extensions?: Partial<MarkdownExtensionsConfig> | null,
 ): ModeSwitchPreview {
   const diff = computeLineDiff(originalMarkdown, targetMarkdown);
   const rawEquivalent = isEquivalentMarkdownForModeSwitch(originalMarkdown, targetMarkdown);
-  const before = collectFeatures(originalMarkdown);
-  const after = collectFeatures(targetMarkdown);
+  const before = collectFeatures(originalMarkdown, extensions);
+  const after = collectFeatures(targetMarkdown, extensions);
   const semanticEqual = before.semanticSignature === after.semanticSignature;
   const items: ModeSwitchChangeItem[] = [];
   const changedLine = firstChangedLine(diff);

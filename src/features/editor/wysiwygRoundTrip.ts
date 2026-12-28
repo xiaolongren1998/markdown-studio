@@ -2,6 +2,11 @@ import { Crepe } from '@milkdown/crepe';
 import { uploadConfig } from '@milkdown/kit/plugin/upload';
 import { htmlBreakPlugin } from './htmlBreaks';
 import { frontMatterRemarkPlugin, frontMatterSchema } from './frontMatter/frontMatterExtension';
+import { installMarkdownExtensions } from './extensions/markdownExtensionsExtension';
+import {
+  markdownExtensionsKey,
+  type MarkdownExtensionsConfig,
+} from '../../core/markdown/extensions';
 import { MODE_SWITCH_PREVIEW_MAX_CHARS } from './modeSwitchPreview';
 
 export type WysiwygRoundTripResult =
@@ -13,9 +18,10 @@ export type WysiwygRoundTripResult =
 export interface WysiwygRoundTripOptions {
   signal?: AbortSignal;
   maxChars?: number;
+  extensions?: Partial<MarkdownExtensionsConfig> | null;
 }
 
-let cachedRoundTrip: { source: string; markdown: string } | null = null;
+let cachedRoundTrip: { source: string; extensionsKey: string; markdown: string } | null = null;
 
 export function clearWysiwygRoundTripCache(): void {
   cachedRoundTrip = null;
@@ -68,13 +74,18 @@ export async function computeWysiwygTargetMarkdown(
   options: WysiwygRoundTripOptions = {},
 ): Promise<WysiwygRoundTripResult> {
   const maxChars = options.maxChars ?? MODE_SWITCH_PREVIEW_MAX_CHARS;
+  const extensionsKey = markdownExtensionsKey(options.extensions);
   if (markdown.length > maxChars) {
     return { status: 'skipped', reason: 'too-large' };
   }
   if (options.signal?.aborted) {
     return { status: 'cancelled' };
   }
-  if (cachedRoundTrip && cachedRoundTrip.source === markdown) {
+  if (
+    cachedRoundTrip &&
+    cachedRoundTrip.source === markdown &&
+    cachedRoundTrip.extensionsKey === extensionsKey
+  ) {
     return { status: 'ok', markdown: cachedRoundTrip.markdown };
   }
   if (typeof document === 'undefined' || typeof window === 'undefined') {
@@ -127,6 +138,7 @@ export async function computeWysiwygTargetMarkdown(
     // editor; the hidden preview instance skips the card NodeView.
     instance.editor.use(frontMatterRemarkPlugin);
     instance.editor.use(frontMatterSchema);
+    installMarkdownExtensions(instance.editor, options.extensions);
     instance.editor.config((ctx) => {
       ctx.update(uploadConfig.key, (previous) => ({
         ...previous,
@@ -163,7 +175,7 @@ export async function computeWysiwygTargetMarkdown(
     }
 
     const targetMarkdown = instance.getMarkdown();
-    cachedRoundTrip = { source: markdown, markdown: targetMarkdown };
+    cachedRoundTrip = { source: markdown, extensionsKey, markdown: targetMarkdown };
     await cleanup();
     return { status: 'ok', markdown: targetMarkdown };
   } catch (error) {

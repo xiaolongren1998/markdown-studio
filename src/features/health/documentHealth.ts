@@ -1,5 +1,6 @@
 import { auditMarkdownImageAssets } from '../image-assets/imageAssetAudit';
 import { markdownAdapter, parseMarkdownAst, type ValidationWarningDetail } from '../../core/markdown/adapter';
+import type { MarkdownExtensionsConfig } from '../../core/markdown/extensions';
 import { hasFileExtension, resolveDocumentLink } from '../../services/link-service/documentLink';
 import { resolveLocalImagePath } from '../../services/image-service/imagePath';
 
@@ -72,6 +73,7 @@ export interface DocumentHealthFileContext {
 
 export interface DocumentHealthAnalysisOptions extends DocumentHealthFileContext {
   signal?: AbortSignal;
+  extensions?: Partial<MarkdownExtensionsConfig> | null;
 }
 
 export interface DocumentHealthAnalysisResult {
@@ -105,6 +107,7 @@ export interface AnalyzeWorkspaceHealthInput {
   fileExists?: (absolutePath: string) => Promise<boolean> | boolean;
   maxIssues?: number;
   signal?: AbortSignal;
+  extensions?: Partial<MarkdownExtensionsConfig> | null;
   onProgress?: (processed: number, total: number) => void;
   skippedLargeDocuments?: number;
   skippedUnreadableDocuments?: number;
@@ -258,8 +261,9 @@ export function collectMarkdownDocumentLinks(markdown: string): MarkdownLinkRefe
 export function analyzeMarkdownCompatibility(
   markdown: string,
   filePath: string,
+  extensions?: Partial<MarkdownExtensionsConfig> | null,
 ): DocumentHealthIssue[] {
-  const validation = markdownAdapter.validate(markdown);
+  const validation = markdownAdapter.validate(markdown, extensions);
   const details: ValidationWarningDetail[] =
     validation.warningDetails.length > 0
       ? validation.warningDetails
@@ -278,7 +282,9 @@ export function analyzeMarkdownCompatibility(
         ? '解析失败可能影响切换模式或导出，请检查该行附近的 Markdown 语法。'
         : detail.code === 'footnote'
           ? '请检查脚注引用与定义是否成对：未定义引用会按普通文本显示，未引用定义不会出现在导出脚注区。'
-          : '这是当前解析器的兼容性提醒；切换编辑模式前请确认特殊语法会被保留。',
+          : detail.code === 'extension'
+            ? '请检查扩展语法是否闭合或格式完整；也可以在设置中关闭对应扩展语法，关闭后将按普通文本显示且不再告警。'
+            : '这是当前解析器的兼容性提醒；切换编辑模式前请确认特殊语法会被保留。',
   }));
 }
 
@@ -458,7 +464,7 @@ export async function analyzeDocumentHealth(
   }
 
   if (!cancelled) {
-    issues.push(...analyzeMarkdownCompatibility(markdown, filePath));
+    issues.push(...analyzeMarkdownCompatibility(markdown, filePath, options.extensions));
   }
 
   return {
@@ -495,6 +501,7 @@ export async function analyzeWorkspaceHealth(
       assetPaths,
       fileExists: input.fileExists,
       signal: input.signal,
+      extensions: input.extensions,
     });
     scannedDocuments += 1;
     scannedLinks += result.scannedLinks;

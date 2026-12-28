@@ -77,6 +77,40 @@ describe('SettingsDialog', () => {
     expect(useSettingsStore.getState().defaultMode).toBe('source');
   });
 
+  it('toggles optional extension syntax switches with export compatibility guidance', async () => {
+    const container = await mountDialog(() => undefined);
+    const navButtons = Array.from(
+      container.querySelectorAll('.settings-nav button'),
+    ) as HTMLButtonElement[];
+    await act(async () => {
+      navButtons[1].click();
+    });
+
+    expect(container.textContent).toContain('扩展语法（Markdown 扩展）');
+    expect(container.textContent).toContain('不再是纯 GFM');
+
+    const highlightRow = Array.from(container.querySelectorAll('.settings-row')).find((row) =>
+      row.textContent?.includes('高亮 ==text=='),
+    );
+    const highlightInput = highlightRow?.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(highlightInput.checked).toBe(false);
+    await act(async () => {
+      highlightInput.click();
+    });
+    expect(useSettingsStore.getState().extensions.highlight).toBe(true);
+
+    const definitionRow = Array.from(container.querySelectorAll('.settings-row')).find((row) =>
+      row.textContent?.includes('定义列表'),
+    );
+    const definitionInput = definitionRow?.querySelector(
+      'input[type="checkbox"]',
+    ) as HTMLInputElement;
+    await act(async () => {
+      definitionInput.click();
+    });
+    expect(useSettingsStore.getState().extensions.definitionList).toBe(true);
+  });
+
   it('closes on Escape', async () => {
     let closed = 0;
     await mountDialog(() => {

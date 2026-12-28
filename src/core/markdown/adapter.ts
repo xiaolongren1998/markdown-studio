@@ -5,9 +5,15 @@ import {
 } from './frontMatter';
 import { analyzeFootnotes } from './footnote';
 import {
-  markdownProcessor,
+  applyMarkdownExtensionsToAst,
+  normalizeMarkdownExtensions,
+  type MarkdownExtensionsConfig,
+} from './extensions';
+import {
+  getMarkdownProcessor,
   normalizeMarkdownLineEndings,
   parseMarkdownAst,
+  serializeMarkdownAst,
 } from './markdownProcessor';
 
 export { parseMarkdownAst };
@@ -18,7 +24,7 @@ export interface EditorDocument {
 }
 
 export interface ValidationWarningDetail {
-  code: 'yaml' | 'html' | 'footnote' | 'parse';
+  code: 'yaml' | 'html' | 'footnote' | 'parse' | 'extension';
   message: string;
   line: number;
 }
@@ -31,9 +37,18 @@ export interface ValidationResult {
 }
 
 export interface MarkdownAdapter {
-  parse(markdown: string): Promise<EditorDocument>;
-  serialize(document: EditorDocument): Promise<string>;
-  validate(markdown: string): ValidationResult;
+  parse(
+    markdown: string,
+    extensions?: Partial<MarkdownExtensionsConfig> | null,
+  ): Promise<EditorDocument>;
+  serialize(
+    document: EditorDocument,
+    extensions?: Partial<MarkdownExtensionsConfig> | null,
+  ): Promise<string>;
+  validate(
+    markdown: string,
+    extensions?: Partial<MarkdownExtensionsConfig> | null,
+  ): ValidationResult;
 }
 
 function normalizeLineEndings(markdown: string): string {
@@ -129,35 +144,60 @@ function findFirstRawHtmlNode(htmlNodes: HtmlNodeInfo[], source: string): HtmlNo
 }
 
 export class RemarkMarkdownAdapter implements MarkdownAdapter {
-  async parse(markdown: string): Promise<EditorDocument> {
+  async parse(
+    markdown: string,
+    extensions?: Partial<MarkdownExtensionsConfig> | null,
+  ): Promise<EditorDocument> {
     const normalized = normalizeLineEndings(markdown);
-    const ast = markdownProcessor.parse(normalized) as Root;
+    const config = normalizeMarkdownExtensions(extensions);
+    const ast = parseMarkdownAst(normalized, config);
     return {
       markdown: normalized,
       ast,
     };
   }
 
-  async serialize(document: EditorDocument): Promise<string> {
+  async serialize(
+    document: EditorDocument,
+    extensions?: Partial<MarkdownExtensionsConfig> | null,
+  ): Promise<string> {
     if (document.markdown !== undefined) {
       return normalizeLineEndings(document.markdown);
     }
-    const serialized = markdownProcessor.stringify(document.ast);
-    return normalizeLineEndings(String(serialized));
+    const serialized = serializeMarkdownAst(document.ast, extensions);
+    return normalizeLineEndings(serialized);
   }
 
-  validate(markdown: string): ValidationResult {
+  validate(
+    markdown: string,
+    extensions?: Partial<MarkdownExtensionsConfig> | null,
+  ): ValidationResult {
     const normalized = normalizeLineEndings(markdown);
+    const config = normalizeMarkdownExtensions(extensions);
     const warnings: string[] = [];
     const warningDetails: ValidationWarningDetail[] = [];
     const specialNodes = new Set<string>();
 
     try {
-      const ast = markdownProcessor.parse(normalized) as Root;
+    const ast = getMarkdownProcessor().parse(normalized) as Root;
+    const extensionIssues = applyMarkdownExtensionsToAst(ast, config, normalized);
       const nodeTypes = new Set<string>();
       const htmlNodes: HtmlNodeInfo[] = [];
       const yamlNodes: HtmlNodeInfo[] = [];
       collectStructure(ast.children, nodeTypes, htmlNodes, yamlNodes);
+
+      for (const issue of extensionIssues) {
+        warnings.push(issue.message);
+        warningDetails.push({ code: 'extension', message: issue.message, line: issue.line });
+      }
+      if (
+        nodeTypes.has('highlight') ||
+        nodeTypes.has('superscript') ||
+        nodeTypes.has('subscript') ||
+        nodeTypes.has('definitionList')
+      ) {
+        specialNodes.add('extension');
+      }
 
       if (nodeTypes.has('yaml')) {
         specialNodes.add('yaml');

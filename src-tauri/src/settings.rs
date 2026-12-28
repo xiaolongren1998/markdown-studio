@@ -26,6 +26,26 @@ impl Default for WindowState {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MarkdownExtensions {
+    pub highlight: bool,
+    pub superscript: bool,
+    pub subscript: bool,
+    pub definition_list: bool,
+}
+
+impl Default for MarkdownExtensions {
+    fn default() -> Self {
+        Self {
+            highlight: false,
+            superscript: false,
+            subscript: false,
+            definition_list: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -51,6 +71,8 @@ pub struct AppSettings {
     pub paragraph_focus_dim_level: String,
     #[serde(default)]
     pub sentence_focus_highlight: bool,
+    #[serde(default)]
+    pub extensions: MarkdownExtensions,
     pub sidebar_width: u32,
     pub outline_width: u32,
     #[serde(default)]
@@ -176,6 +198,7 @@ impl Default for AppSettings {
             paragraph_focus_mode: default_paragraph_focus_mode(),
             paragraph_focus_dim_level: default_paragraph_focus_dim_level(),
             sentence_focus_highlight: false,
+            extensions: MarkdownExtensions::default(),
             sidebar_width: 240,
             outline_width: 220,
             editor_max_width: 0,
@@ -318,6 +341,10 @@ mod tests {
         assert_eq!(settings.paragraph_focus_mode, "off");
         assert_eq!(settings.paragraph_focus_dim_level, "medium");
         assert!(!settings.sentence_focus_highlight);
+        assert!(!settings.extensions.highlight);
+        assert!(!settings.extensions.superscript);
+        assert!(!settings.extensions.subscript);
+        assert!(!settings.extensions.definition_list);
         assert_eq!(
             settings.typography_rules.get("cjk-latin-spacing").copied(),
             Some(true)
@@ -336,6 +363,22 @@ mod tests {
         assert!(settings.keybindings.is_empty());
         assert!(settings.custom_themes.is_empty());
         assert!(settings.active_theme_id.is_none());
+    }
+
+    #[test]
+    fn serializes_and_restores_markdown_extensions() {
+        let mut settings: AppSettings = serde_json::from_str(LEGACY_SETTINGS).unwrap();
+        settings.extensions.highlight = true;
+        settings.extensions.definition_list = true;
+
+        let serialized = serde_json::to_string(&settings).unwrap();
+        assert!(serialized.contains("\"definitionList\":true"));
+        let restored: AppSettings = serde_json::from_str(&serialized).unwrap();
+
+        assert!(restored.extensions.highlight);
+        assert!(!restored.extensions.superscript);
+        assert!(!restored.extensions.subscript);
+        assert!(restored.extensions.definition_list);
     }
 
     #[test]

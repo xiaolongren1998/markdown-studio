@@ -28,6 +28,7 @@ import {
 import { matchTypographyPresetIds } from '../../features/typography/typographyPresets';
 import { sanitizeFontFamily } from '../../utils/fontFamily';
 import { normalizeOutlineVisibleLevels } from '../../features/outline/outlineView';
+import { normalizeMarkdownExtensions } from '../../core/markdown/extensions';
 
 const LOCAL_STORAGE_KEY = 'markdown-studio.settings';
 
@@ -157,6 +158,7 @@ export function mergeSettingsWithDefaults(loaded: Partial<AppSettings> | null | 
       typeof merged.sentenceFocusHighlight === 'boolean'
         ? merged.sentenceFocusHighlight
         : DEFAULT_SETTINGS.sentenceFocusHighlight,
+    extensions: normalizeMarkdownExtensions(source.extensions),
     historyMaxSnapshots: Math.round(
       clampNumber(
         merged.historyMaxSnapshots,

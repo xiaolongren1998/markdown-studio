@@ -111,6 +111,7 @@ describe('settings export', () => {
       paragraphFocusMode: 'off',
       paragraphFocusDimLevel: 'medium',
       sentenceFocusHighlight: false,
+      extensions: { ...DEFAULT_SETTINGS.extensions },
       sidebarWidth: 260,
       outlineWidth: 220,
       outlineVisibleLevels: [1, 2],
@@ -268,6 +269,32 @@ describe('settings import validation', () => {
       'spacing-whitespace': true,
     });
     expect(parsed.warnings).toContain('已忽略未知排版规则：future-rule');
+  });
+
+  it('validates extension switches and warns about unknown extension ids', () => {
+    const parsed = parseSettingsImport(
+      wrap({
+        extensions: {
+          highlight: true,
+          definitionList: true,
+          futureExtension: true,
+        },
+      }),
+    );
+    expect(parsed.settings.extensions).toEqual({
+      highlight: true,
+      superscript: false,
+      subscript: false,
+      definitionList: true,
+    });
+    expect(parsed.warnings).toContain('已忽略未知扩展语法：futureExtension');
+
+    expect(() =>
+      parseSettingsImport(wrap({ extensions: { highlight: 'yes' } })),
+    ).toThrow('字段 extensions.highlight 必须是布尔值');
+    expect(() =>
+      parseSettingsImport(wrap({ extensions: 'all' })),
+    ).toThrow('字段 extensions 必须是扩展语法开关对象');
   });
 
   it('accepts theme packs and warns when the active theme is missing', () => {

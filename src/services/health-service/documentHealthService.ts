@@ -7,6 +7,7 @@ import {
   DEFAULT_MAX_HEALTH_ISSUES,
   type DocumentHealthReport,
 } from '../../features/health/documentHealth';
+import { useSettingsStore } from '../../stores/settingsStore';
 
 const MAX_HEALTH_DOCUMENT_BYTES = 5 * 1024 * 1024;
 const MARKDOWN_EXTENSION_PATTERN = /\.(?:md|markdown|mdown|txt)$/i;
@@ -73,6 +74,7 @@ export const documentHealthService = {
         workspacePath: input.workspacePath,
         assetPaths: [],
         fileExists: fileExistsOnDisk,
+        extensions: useSettingsStore.getState().extensions,
       });
       return {
         issues: result.issues,
@@ -206,6 +208,7 @@ export const documentHealthService = {
         referenced: asset.referenced,
       })),
       fileExists: fileExistsOnDisk,
+      extensions: useSettingsStore.getState().extensions,
       maxIssues,
       signal: cancelledDuringRead ? undefined : signal,
       skippedLargeDocuments: Math.max(skippedLargeDocuments, imageScan.skippedLargeDocuments),

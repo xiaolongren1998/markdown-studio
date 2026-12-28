@@ -185,6 +185,25 @@ describe('documentHealth', () => {
     expect(invalidIssues[0].message).toContain('无法解析的 YAML Front Matter');
   });
 
+  it('reports extension syntax warnings only when the matching extension is enabled', () => {
+    const markdown = ['未闭合 ==高亮 与未闭合 ^上标。', ''].join('\n');
+    expect(analyzeMarkdownCompatibility(markdown, 'C:/ws/a.md')).toEqual([]);
+
+    const issues = analyzeMarkdownCompatibility(markdown, 'C:/ws/a.md', {
+      highlight: true,
+      superscript: true,
+    });
+    expect(issues).toHaveLength(2);
+    expect(issues[0]).toMatchObject({
+      kind: 'markdown-compat',
+      severity: 'warning',
+      line: 1,
+    });
+    expect(issues[0].message).toContain('高亮');
+    expect(issues[0].fixHint).toContain('扩展语法');
+    expect(issues[1].message).toContain('上标');
+  });
+
   it('does not warn about supported <br> tags or TypeScript generics', () => {
     expect(analyzeMarkdownCompatibility('第一行<br>第二行\n\n第三行<br/>第四行', 'C:/ws/a.md')).toEqual([]);
     expect(analyzeMarkdownCompatibility('返回 Promise<string>；接收 Array<number>；自定义 foo<T>。', 'C:/ws/a.md')).toEqual([]);
