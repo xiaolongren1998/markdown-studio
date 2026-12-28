@@ -165,6 +165,19 @@ describe('commandPalette', () => {
     expect(noDocument.disabledReason).toBe('当前没有可用的文档');
   });
 
+  it('exposes the insert footnote command and disables it without an active document', () => {
+    const commands = build();
+    const command = byId(commands, 'edit.insertFootnote');
+    expect(command.title).toBe('插入脚注');
+    expect(command.category).toBe('edit');
+    expect(command.keywords).toContain('footnote');
+    expect(command.enabled).toBe(true);
+
+    const noDocument = byId(build({ hasActiveDocument: false }), 'edit.insertFootnote');
+    expect(noDocument.enabled).toBe(false);
+    expect(noDocument.disabledReason).toBe('当前没有可用的文档');
+  });
+
   it('truncates results beyond the configured limit', () => {
     const template = byId(build(), 'file.save');
     const many: CommandPaletteCommand[] = Array.from({ length: 65 }, (_, index) => ({

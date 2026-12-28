@@ -142,4 +142,39 @@ describe('RemarkMarkdownAdapter', () => {
     ).toBe(true);
     expect(invalid.warningDetails[0]).toMatchObject({ code: 'yaml', line: 1 });
   });
+
+  it('does not warn for paired footnotes and reports missing or unreferenced definitions', () => {
+    const paired = markdownAdapter.validate('正文[^1] 与 [^a]。\n\n[^1]: 一\n[^a]: 甲');
+    expect(paired.specialNodes).toContain('footnote');
+    expect(paired.warnings).toEqual([]);
+    expect(paired.warningDetails).toEqual([]);
+
+    const broken = markdownAdapter.validate(
+      '正文[^missing] 与 [^a]。\n\n[^a]: 甲\n[^unused]: 乙',
+    );
+    expect(broken.valid).toBe(true);
+    expect(broken.specialNodes).toContain('footnote');
+    expect(broken.warnings).toEqual([
+      '检测到未定义的脚注引用：[^missing]，将按普通文本显示。',
+      '脚注定义未被引用：[^unused]，不会出现在导出脚注区。',
+    ]);
+    expect(broken.warningDetails).toEqual([
+      {
+        code: 'footnote',
+        message: '检测到未定义的脚注引用：[^missing]，将按普通文本显示。',
+        line: 1,
+      },
+      {
+        code: 'footnote',
+        message: '脚注定义未被引用：[^unused]，不会出现在导出脚注区。',
+        line: 4,
+      },
+    ]);
+
+    const codeOnly = markdownAdapter.validate(
+      '`[^inline]` 与 \\[^escaped]\n\n```text\n[^fenced]\n```',
+    );
+    expect(codeOnly.specialNodes).not.toContain('footnote');
+    expect(codeOnly.warnings).toEqual([]);
+  });
 });

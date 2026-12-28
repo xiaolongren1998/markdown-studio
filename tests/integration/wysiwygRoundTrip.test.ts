@@ -119,6 +119,25 @@ describe('WYSIWYG mode switch round trip', () => {
     }
   });
 
+  it('round-trips GFM footnotes without preview warnings', async () => {
+    for (const fixture of [
+      'footnote-simple.md',
+      'footnote-multi.md',
+      'footnote-paragraphs.md',
+      'footnote-chinese.md',
+      'footnote-missing.md',
+    ]) {
+      const source = readFileSync(resolve(FIXTURES_DIR, fixture), 'utf8');
+      const result = await computeWysiwygTargetMarkdown(source);
+      expect(result.status, fixture).toBe('ok');
+      if (result.status !== 'ok') continue;
+      expect(result.markdown, fixture).toBe(source);
+      const preview = analyzeModeSwitchPreview(source, result.markdown);
+      expect(preview.changed, fixture).toBe(false);
+      expect(preview.items, fixture).toEqual([]);
+    }
+  });
+
   it('flags non-canonical list markers as low-risk formatting differences', async () => {
     const source = '* 项目一\n* 项目二';
     const result = await computeWysiwygTargetMarkdown(source);

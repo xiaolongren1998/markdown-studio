@@ -408,7 +408,7 @@ describe('Front Matter card in Crepe', () => {
     expect(root.querySelector('.front-matter-summary')?.textContent).toContain('0 个字段');
 
     root.querySelector<HTMLButtonElement>('[data-front-matter-add="true"]')?.click();
-    await settle(30);
+    await waitFor(() => root.querySelector('[data-front-matter-field]'));
     expect(crepe.getMarkdown()).toBe('---\nnew_field: ""\n---\n\n# 无元数据文档\n\n正文。\n');
     expect(root.querySelectorAll('[data-front-matter-field]')).toHaveLength(1);
   });

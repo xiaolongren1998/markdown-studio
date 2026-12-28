@@ -28,6 +28,7 @@ import {
 import { createSourceFocusPlugin, refreshSourceFocusEffect } from './sourceFocus';
 import { computeSelectionStats, extractOutline, type SelectionStats } from '../../core/markdown/outline';
 import { shouldRefreshOutline } from './outlineRefresh';
+import { createFootnoteHighlightPlugin } from './footnoteHighlight';
 import { getLinkHrefAtPosition } from './linkAtPosition';
 
 interface SourceEditorProps {
@@ -327,6 +328,7 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
           basicSetup,
           history(),
           markdown(),
+          createFootnoteHighlightPlugin(),
           createSourceFocusPlugin(() => focusConfigRef.current),
           bracketMatching(),
           indentOnInput(),

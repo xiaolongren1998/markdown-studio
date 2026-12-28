@@ -560,15 +560,6 @@ export function analyzeModeSwitchPreview(
       detail: `脚注定义/引用数量：${before.footnotes.length} → ${after.footnotes.length}。`,
       line: firstLineOf(before.footnotes) ?? firstLineOf(after.footnotes),
     });
-  } else if (before.footnotes.length > 0) {
-    push({
-      code: 'footnote-risk',
-      category: 'structure',
-      risk: 'high',
-      title: '脚注语法需核对保留情况',
-      detail: `检测到 ${before.footnotes.length} 处脚注定义/引用，当前预计算显示可保留；请确认当前编辑器内核完整保留脚注语法。`,
-      line: firstLineOf(before.footnotes),
-    });
   }
 
   // Math syntax risks.

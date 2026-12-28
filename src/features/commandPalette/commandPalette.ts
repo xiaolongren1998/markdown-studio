@@ -51,6 +51,7 @@ const DOCUMENT_COMMAND_IDS = new Set([
   'edit.findPrev',
   'edit.toggleMode',
   'edit.insertFrontMatter',
+  'edit.insertFootnote',
   'view.toggleOutline',
   'view.healthCheck',
   'view.typographyCheck',

@@ -48,6 +48,7 @@ import { ConflictDiffDialog } from './components/dialogs/ConflictDiffDialog';
 import { ModeSwitchPreviewDialog } from './components/dialogs/ModeSwitchPreviewDialog';
 import { useModeSwitchPreviewFlow } from './features/editor/useModeSwitchPreviewFlow';
 import { insertEmptyFrontMatter } from './core/markdown/frontMatter';
+import { insertFootnoteIntoMarkdown } from './core/markdown/footnote';
 import { DocumentHistoryDialog } from './components/dialogs/DocumentHistoryDialog';
 import { HealthCheckDialog } from './components/dialogs/HealthCheckDialog';
 import { TypographyCheckDialog } from './components/dialogs/TypographyCheckDialog';
@@ -2292,6 +2293,36 @@ export default function App() {
     }
   }, [activeTab.content, activeTab.mode, markActiveDirty, setLastError]);
 
+  const handleInsertFootnote = useCallback(() => {
+    try {
+      setLastError(null);
+      const currentMarkdown = editorRef.current?.getMarkdown() ?? activeTab.content;
+      if (activeTab.mode === 'wysiwyg') {
+        const inserted = editorRef.current?.insertFootnote?.();
+        if (!inserted) {
+          setLastError('请先在正文中放置光标，再插入脚注');
+          return;
+        }
+        markActiveDirty(true);
+      } else {
+        const cursor =
+          editorRef.current?.getNavigationState?.()?.offset ?? currentMarkdown.length;
+        const result = insertFootnoteIntoMarkdown(currentMarkdown, cursor);
+        if (result.changed) {
+          editorRef.current?.replaceRange?.(
+            0,
+            currentMarkdown.length,
+            result.markdown,
+            result.selection,
+          );
+          markActiveDirty(true);
+        }
+      }
+    } catch (error) {
+      setLastError(error instanceof Error ? error.message : '插入脚注失败');
+    }
+  }, [activeTab.content, activeTab.mode, markActiveDirty, setLastError]);
+
   const handleUploadWysiwygImage = useCallback(
     async (file: File): Promise<string> => {
       try {
@@ -2856,6 +2887,7 @@ export default function App() {
           onOpenFind: () => setFindOpen(true),
           onInsertImage: () => void handleInsertImage(),
           onInsertFrontMatter: handleInsertFrontMatter,
+          onInsertFootnote: handleInsertFootnote,
           onSave: () => void handleSave(),
           onSaveAs: () => void handleSaveAs(),
           onExport: () => setExportOpen(true),
@@ -2884,6 +2916,7 @@ export default function App() {
     handleEditCommand,
     handleInsertImage,
     handleInsertFrontMatter,
+    handleInsertFootnote,
     handleNew,
     handleOpen,
     handleOpenLink,
@@ -2921,6 +2954,7 @@ export default function App() {
         void handleSwitchMode(activeTab.mode === 'wysiwyg' ? 'source' : 'wysiwyg'),
       'edit.insertImage': () => void handleInsertImage(),
       'edit.insertFrontMatter': handleInsertFrontMatter,
+      'edit.insertFootnote': handleInsertFootnote,
       'view.toggleSidebar': toggleSidebar,
       'view.toggleOutline': toggleOutline,
       'view.toggleFocus': () => setFocusMode((v) => !v),
@@ -2945,6 +2979,7 @@ export default function App() {
       handleEditorRedo,
       handleEditorUndo,
       handleInsertFrontMatter,
+      handleInsertFootnote,
       handleInsertImage,
       handleLoadSample,
       handleNavigateBack,
@@ -3113,6 +3148,7 @@ export default function App() {
             onOpenFind={() => setFindOpen(true)}
             onInsertImage={() => void handleInsertImage()}
             onInsertFrontMatter={handleInsertFrontMatter}
+            onInsertFootnote={handleInsertFootnote}
             onOpenMermaidPreview={() => setMermaidOpen(true)}
             onSwitchMode={(m) => void handleSwitchMode(m)}
             onToggleSidebar={toggleSidebar}

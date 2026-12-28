@@ -29,6 +29,7 @@ interface MenuBarProps {
   onOpenFind: () => void;
   onInsertImage: () => void;
   onInsertFrontMatter: () => void;
+  onInsertFootnote: () => void;
   onOpenMermaidPreview: () => void;
   onSwitchMode: (mode: EditorMode) => void;
   onToggleSidebar: () => void;
@@ -77,6 +78,7 @@ export function MenuBar({
   onOpenFind,
   onInsertImage,
   onInsertFrontMatter,
+  onInsertFootnote,
   onOpenMermaidPreview,
   onSwitchMode,
   onToggleSidebar,
@@ -238,6 +240,10 @@ export function MenuBar({
             <button type="button" onClick={() => runAndClose(onInsertFrontMatter)}>
               <span>插入 Front Matter</span>
               <kbd>{shortcut('edit.insertFrontMatter')}</kbd>
+            </button>
+            <button type="button" onClick={() => runAndClose(onInsertFootnote)}>
+              <span>插入脚注</span>
+              <kbd>{shortcut('edit.insertFootnote')}</kbd>
             </button>
             <div className="menu-divider" />
             <button type="button" onClick={() => runAndClose(onOpenSettings)}>

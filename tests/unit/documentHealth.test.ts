@@ -113,7 +113,7 @@ describe('documentHealth', () => {
     expect(result.issues.some((issue) => issue.kind === 'missing-image')).toBe(false);
   });
 
-  it('reports raw HTML and footnote compatibility warnings with line numbers', async () => {
+  it('reports raw HTML warnings while ignoring paired footnotes', async () => {
     const markdown = [
       '---',
       'title: Demo',
@@ -130,15 +130,37 @@ describe('documentHealth', () => {
 
     const issues = analyzeMarkdownCompatibility(markdown, 'C:/ws/a.md');
 
-    expect(issues).toHaveLength(2);
+    expect(issues).toHaveLength(1);
     expect(issues[0]).toMatchObject({
       kind: 'markdown-compat',
       severity: 'warning',
       line: 7,
     });
     expect(issues[0].message).toContain('原始 HTML');
-    expect(issues[1]).toMatchObject({ line: 9 });
-    expect(issues[1].message).toContain('脚注');
+  });
+
+  it('reports undefined footnote references and unreferenced definitions', () => {
+    const issues = analyzeMarkdownCompatibility(
+      ['引用[^missing]。', '', '[^unused]: 未引用', ''].join('\n'),
+      'C:/ws/a.md',
+    );
+
+    expect(issues).toHaveLength(2);
+    expect(issues[0]).toMatchObject({
+      kind: 'markdown-compat',
+      severity: 'warning',
+      line: 1,
+    });
+    expect(issues[0].message).toContain('未定义的脚注引用：[^missing]');
+    expect(issues[0].fixHint).toContain('脚注引用与定义');
+    expect(issues[1]).toMatchObject({ line: 3 });
+    expect(issues[1].message).toContain('脚注定义未被引用：[^unused]');
+
+    const codeOnly = analyzeMarkdownCompatibility(
+      ['`[^inline]` 与转义 \\[^escaped]', '', '```text', '[^fenced]', '```'].join('\n'),
+      'C:/ws/a.md',
+    );
+    expect(codeOnly).toEqual([]);
   });
 
   it('reports complex or invalid Front Matter compatibility warnings', () => {

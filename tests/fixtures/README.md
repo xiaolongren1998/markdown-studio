@@ -24,6 +24,11 @@ These fixtures are consumed by `tests/unit/markdownAdapter.test.ts` and selected
 | `html.md` | Raw HTML block and inline HTML | Remark AST + Crepe source preservation (not structured HTML editing) |
 | `math.md` | Inline and block math | Remark AST + real Crepe serialization and transaction |
 | `mermaid.md` | Mermaid fenced code | Remark AST + real Crepe serialization and transaction |
+| `footnote-simple.md` | Single GFM footnote reference and definition | Remark AST + Crepe source preservation + footnote NodeView numbering/navigation |
+| `footnote-multi.md` | Multiple footnotes, repeated reference and inline formatting | Footnote numbering by first reference, edit/delete and round-trip preview |
+| `footnote-paragraphs.md` | Multi-paragraph footnote definition | Multi-block definition preservation + read-only label |
+| `footnote-chinese.md` | Chinese and case-mixed footnote labels | Footnote identifier normalization + navigation |
+| `footnote-missing.md` | Undefined reference and unreferenced definition | Compatibility warnings + non-crashing Crepe display |
 | `complex-document.md` | Combined document with extensions and HTML | Remark AST + Crepe lifecycle smoke test + mixed-syntax preservation while editing a heading |
 | `edge-cases/escapes.md` | Markdown escape sequences | Remark AST + real Crepe serialization |
 | `edge-cases/whitespace.md` | Blank lines, trailing spaces, hard breaks | Remark AST |
@@ -37,6 +42,7 @@ These fixtures are consumed by `tests/unit/markdownAdapter.test.ts` and selected
 - **Real Crepe serialization** means a real Crepe instance is created and `getMarkdown()` is checked. The integration suite also compares ProseMirror document JSON before and after serialize/recreate for core syntax fixtures, and dispatches real ProseMirror transactions to verify edited content.
 - **Source preservation** means the original Markdown text is returned for untouched or unchanged source blocks. It does not by itself prove that the syntax is represented as a dedicated editable ProseMirror node.
 - **Metadata card** coverage lives in `tests/integration/frontMatterCard.test.tsx`: it mounts real Crepe with the Front Matter remark/schema/NodeView extension, edits fields through the card DOM, and checks serialized Front Matter and body bytes. Complex YAML is verified to stay read-only with validated raw editing, and CRLF documents keep their line endings after edits.
+- **Footnote** coverage lives in `tests/integration/footnoteEditor.test.tsx`: it mounts real Crepe with the footnote NodeView plugin, checks numbering by first appearance, jump/back navigation in editable and read-only instances, definition editing, one-transaction deletion, unique-id insertion from `WysiwygEditor`, mixed-syntax preservation and missing/unreferenced definitions. Compatibility warnings for missing or unreferenced definitions are tested in `tests/unit/markdownAdapter.test.ts` and `tests/unit/documentHealth.test.ts`, and HTML/PDF footnote output in `tests/unit/exporter.test.ts`.
 - **Crepe lifecycle smoke test** means serialize → destroy → recreate → serialize. It does not imply all extension syntax is supported.
 - `tests/integration/editorModeSwitch.test.tsx` mounts the real SourceEditor and WysiwygEditor components, edits through the CodeMirror handle, and verifies Source → WYSIWYG → Source content handoff. It does not mount the full Tauri App shell.
 - Unsupported or not-yet-verified syntax must remain explicitly marked as unverified. Do not promote it to full support based on Remark parsing alone.

@@ -42,6 +42,8 @@ import {
   frontMatterRemarkPlugin,
   frontMatterSchema,
 } from './frontMatter/frontMatterExtension';
+import { createFootnoteViewPlugin } from './footnote/footnoteExtension';
+import { FOOTNOTE_PLACEHOLDER, suggestFootnoteIdentifier } from '../../core/markdown/footnote';
 import { insertEmptyFrontMatter } from '../../core/markdown/frontMatter';
 import { createCodeBlockCopyFeedback } from './codeBlockCopyFeedback';
 import { createBlockPointerDrag } from './blockDrag';
@@ -75,6 +77,7 @@ export interface EditorHandle {
   insertText?: (snippet: string) => void;
   insertImage?: (src: string, alt?: string) => void;
   insertFrontMatter?: () => boolean;
+  insertFootnote?: () => boolean;
   selectRange?: (from: number, to: number) => void;
   findTextMatches?: (query: string, caseSensitive?: boolean, wholeWord?: boolean) => Array<{ from: number; to: number }>;
   selectTextMatch?: (query: string, caseSensitive: boolean, index: number, wholeWord?: boolean) => boolean;
@@ -638,6 +641,62 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           });
           return true;
         },
+        insertFootnote: () => {
+          const crepe = crepeRef.current;
+          if (!crepe) return false;
+          try {
+            const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+            const state = view.state;
+            const referenceType = state.schema.nodes.footnote_reference;
+            const definitionType = state.schema.nodes.footnote_definition;
+            const paragraphType = state.schema.nodes.paragraph;
+            if (!referenceType || !definitionType || !paragraphType) return false;
+            const { $from, $to } = state.selection;
+            if (!$from.parent.inlineContent || !$to.parent.inlineContent) return false;
+            for (let depth = $from.depth; depth > 0; depth -= 1) {
+              if ($from.node(depth).type.name === 'footnote_definition') return false;
+            }
+            const existingLabels: string[] = [];
+            state.doc.descendants((node) => {
+              if (
+                node.type.name === 'footnote_reference' ||
+                node.type.name === 'footnote_definition'
+              ) {
+                const label = node.attrs.label;
+                if (typeof label === 'string') existingLabels.push(label);
+              }
+            });
+            const identifier = suggestFootnoteIdentifier(existingLabels);
+            const referenceNode = referenceType.create({ label: identifier });
+            const placeholderParagraph = paragraphType.create(
+              null,
+              state.schema.text(FOOTNOTE_PLACEHOLDER),
+            );
+            const definitionNode = definitionType.create(
+              { label: identifier },
+              placeholderParagraph,
+            );
+            let transaction = state.tr.insert(state.selection.to, referenceNode);
+            const trailingParagraph = transaction.doc.lastChild;
+            const definitionPos =
+              transaction.doc.childCount > 1 &&
+              trailingParagraph?.type.name === 'paragraph' &&
+              trailingParagraph.content.size === 0
+                ? transaction.doc.content.size - trailingParagraph.nodeSize
+                : transaction.doc.content.size;
+            transaction = transaction.insert(definitionPos, definitionNode);
+            const placeholderFrom = definitionPos + 2;
+            const placeholderTo = placeholderFrom + FOOTNOTE_PLACEHOLDER.length;
+            transaction = transaction.setSelection(
+              TextSelection.create(transaction.doc, placeholderFrom, placeholderTo),
+            );
+            view.dispatch(transaction.scrollIntoView());
+            view.focus();
+            return true;
+          } catch {
+            return false;
+          }
+        },
         applyMarkdownEdits: (_edits, nextMarkdown) => {
           const crepe = crepeRef.current;
           if (!crepe) return false;
@@ -773,6 +832,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       crepe.editor.use(frontMatterRemarkPlugin);
       crepe.editor.use(frontMatterSchema);
       crepe.editor.use(createFrontMatterViewPlugin(readOnly));
+      crepe.editor.use(createFootnoteViewPlugin(readOnly));
       crepe.editor.use(searchHighlightPlugin);
       crepe.editor.use($prose(() => new Plugin({
         props: {

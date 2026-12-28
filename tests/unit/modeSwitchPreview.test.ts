@@ -116,6 +116,13 @@ describe('modeSwitchPreview', () => {
     );
   });
 
+  it('does not flag preserved GFM footnotes as a risk', () => {
+    const source = '正文[^1] 与 [^a]。\n\n[^1]: 脚注\n[^a]: 甲';
+    const preview = analyzeModeSwitchPreview(source, source);
+    expect(preview.changed).toBe(false);
+    expect(preview.items).toEqual([]);
+  });
+
   it('flags footnote, math and extension syntax changes as high-risk', () => {
     const footnotePreview = analyzeModeSwitchPreview(
       '正文引用[^1]\n\n[^1]: 脚注内容',

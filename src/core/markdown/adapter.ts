@@ -1,14 +1,16 @@
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkGfm from 'remark-gfm';
-import remarkFrontmatter from 'remark-frontmatter';
-import remarkMath from 'remark-math';
-import remarkStringify from 'remark-stringify';
 import type { Root, RootContent } from 'mdast';
 import {
   FRONT_MATTER_COMPLEX_REASON_LABELS,
   analyzeFrontMatter,
 } from './frontMatter';
+import { analyzeFootnotes } from './footnote';
+import {
+  markdownProcessor,
+  normalizeMarkdownLineEndings,
+  parseMarkdownAst,
+} from './markdownProcessor';
+
+export { parseMarkdownAst };
 
 export interface EditorDocument {
   markdown: string;
@@ -35,7 +37,7 @@ export interface MarkdownAdapter {
 }
 
 function normalizeLineEndings(markdown: string): string {
-  return markdown.replace(/\r\n/g, '\n');
+  return normalizeMarkdownLineEndings(markdown);
 }
 
 const HTML_BREAK_TAG_PATTERN = /<br\s*\/?\s*>/gi;
@@ -95,19 +97,6 @@ function collectStructure(
   }
 }
 
-function findFirstNodeLine(nodes: RootContent[], nodeTypes: string[]): number | null {
-  for (const node of nodes) {
-    if (nodeTypes.includes(node.type)) {
-      return node.position?.start.line ?? 1;
-    }
-    if ('children' in node && Array.isArray(node.children)) {
-      const nested = findFirstNodeLine(node.children as RootContent[], nodeTypes);
-      if (nested !== null) return nested;
-    }
-  }
-  return null;
-}
-
 /**
  * Milkdown's htmlBreakPlugin converts supported <br> tags into real breaks,
  * so they should not trigger the raw HTML warning.
@@ -139,29 +128,10 @@ function findFirstRawHtmlNode(htmlNodes: HtmlNodeInfo[], source: string): HtmlNo
   }) ?? null;
 }
 
-const processor = unified()
-  .use(remarkParse)
-  .use(remarkGfm)
-  .use(remarkFrontmatter, ['yaml'])
-  .use(remarkMath)
-  .use(remarkStringify, {
-    bullet: '-',
-    emphasis: '*',
-    strong: '*',
-    fence: '`',
-    fences: true,
-    listItemIndent: 'one',
-  });
-
-/** Parse Markdown with the same syntax extensions the editor adapter uses. */
-export function parseMarkdownAst(markdown: string): Root {
-  return processor.parse(normalizeLineEndings(markdown)) as Root;
-}
-
 export class RemarkMarkdownAdapter implements MarkdownAdapter {
   async parse(markdown: string): Promise<EditorDocument> {
     const normalized = normalizeLineEndings(markdown);
-    const ast = processor.parse(normalized) as Root;
+    const ast = markdownProcessor.parse(normalized) as Root;
     return {
       markdown: normalized,
       ast,
@@ -172,7 +142,7 @@ export class RemarkMarkdownAdapter implements MarkdownAdapter {
     if (document.markdown !== undefined) {
       return normalizeLineEndings(document.markdown);
     }
-    const serialized = processor.stringify(document.ast);
+    const serialized = markdownProcessor.stringify(document.ast);
     return normalizeLineEndings(String(serialized));
   }
 
@@ -183,7 +153,7 @@ export class RemarkMarkdownAdapter implements MarkdownAdapter {
     const specialNodes = new Set<string>();
 
     try {
-      const ast = processor.parse(normalized) as Root;
+      const ast = markdownProcessor.parse(normalized) as Root;
       const nodeTypes = new Set<string>();
       const htmlNodes: HtmlNodeInfo[] = [];
       const yamlNodes: HtmlNodeInfo[] = [];
@@ -217,15 +187,23 @@ export class RemarkMarkdownAdapter implements MarkdownAdapter {
       if (nodeTypes.has('math') || nodeTypes.has('inlineMath')) {
         specialNodes.add('math');
       }
-      if (nodeTypes.has('footnoteDefinition') || nodeTypes.has('footnoteReference')) {
+      const footnoteAnalysis = analyzeFootnotes(normalized, ast);
+      if (
+        footnoteAnalysis.references.length > 0 ||
+        footnoteAnalysis.definitions.length > 0 ||
+        footnoteAnalysis.undefinedReferences.length > 0
+      ) {
         specialNodes.add('footnote');
-        const message = '检测到脚注语法：请确认当前编辑器内核是否完整保留。';
-        warnings.push(message);
-        warningDetails.push({
-          code: 'footnote',
-          message,
-          line: findFirstNodeLine(ast.children, ['footnoteDefinition', 'footnoteReference']) ?? 1,
-        });
+        for (const issue of footnoteAnalysis.undefinedReferences) {
+          const message = `检测到未定义的脚注引用：[^${issue.label}]，将按普通文本显示。`;
+          warnings.push(message);
+          warningDetails.push({ code: 'footnote', message, line: issue.line });
+        }
+        for (const issue of footnoteAnalysis.unreferencedDefinitions) {
+          const message = `脚注定义未被引用：[^${issue.label}]，不会出现在导出脚注区。`;
+          warnings.push(message);
+          warningDetails.push({ code: 'footnote', message, line: issue.line });
+        }
       }
 
       return {

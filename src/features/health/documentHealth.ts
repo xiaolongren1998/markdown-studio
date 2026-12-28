@@ -276,7 +276,9 @@ export function analyzeMarkdownCompatibility(
     fixHint:
       detail.code === 'parse'
         ? '解析失败可能影响切换模式或导出，请检查该行附近的 Markdown 语法。'
-        : '这是当前解析器的兼容性提醒；切换编辑模式前请确认特殊语法会被保留。',
+        : detail.code === 'footnote'
+          ? '请检查脚注引用与定义是否成对：未定义引用会按普通文本显示，未引用定义不会出现在导出脚注区。'
+          : '这是当前解析器的兼容性提醒；切换编辑模式前请确认特殊语法会被保留。',
   }));
 }
 

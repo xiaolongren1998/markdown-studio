@@ -35,6 +35,56 @@ describe('exporter & mermaid helpers', () => {
     expect(html).toContain('katex');
     expect(html).toContain('<table>');
     expect(html).toContain('脚注说明');
+    expect(html).toContain('data-footnotes');
+    expect(html).not.toContain('[^1]');
+  });
+
+  it('renders an accessible Chinese footnote section with consistent internal anchors', async () => {
+    const md = [
+      '正文[^a]，再次[^a]，另一[^中文]。',
+      '',
+      '[^a]: 甲',
+      '[^中文]: 中文脚注',
+      '',
+      '[^unused]: 未使用',
+    ].join('\n');
+    const html = await markdownToHtmlFragment(md);
+
+    expect(html).not.toContain('[^a]');
+    expect(html).not.toContain('[^中文]');
+    expect(html).not.toContain('未使用');
+    expect(html).not.toContain('Footnotes');
+    expect(html).toContain('<section data-footnotes="" class="footnotes">');
+    expect(html).toContain('class="sr-only"');
+    expect(html).toContain('>脚注</h2>');
+    expect(html).toContain('data-footnote-backref');
+    expect(html).toContain('aria-label="返回引用 1"');
+    expect(html).toContain('aria-label="返回引用 1-2"');
+    expect(html).toContain('aria-label="返回引用 2"');
+
+    const ids = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g), (match) => match[1]));
+    const localTargets = Array.from(
+      html.matchAll(/\bhref="#([^"]+)"/g),
+      (match) => match[1],
+    );
+    expect(localTargets.some((target) => target.includes('fnref-a'))).toBe(true);
+    expect(localTargets.some((target) => target.includes('fn-a'))).toBe(true);
+    for (const target of localTargets) {
+      expect(ids.has(target), `Missing fragment target for #${target}`).toBe(true);
+    }
+    expect(Array.from(ids).filter((id) => id.startsWith('user-content-user-content-'))).toEqual([]);
+
+    const standalone = await buildStandaloneHtml(md, { title: '脚注导出', theme: 'light' });
+    expect(standalone).toContain('data-footnotes');
+    expect(standalone).toContain('.footnotes {');
+    expect(standalone).toContain('.sr-only {');
+    expect(standalone).not.toContain('[^a]');
+  });
+
+  it('keeps undefined footnote-like text without emitting a footnote section', async () => {
+    const html = await markdownToHtmlFragment('引用[^missing]。');
+    expect(html).toContain('[^missing]');
+    expect(html).not.toContain('data-footnotes');
   });
 
   it('builds standalone HTML with theme styles and rendered mermaid SVG', async () => {

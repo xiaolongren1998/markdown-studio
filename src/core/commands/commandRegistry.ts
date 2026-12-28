@@ -147,6 +147,13 @@ export const COMMANDS: CommandDefinition[] = [
     keywords: ['front matter', 'frontmatter', 'yaml', 'metadata', 'charu front matter', 'cftm'],
   },
   {
+    id: 'edit.insertFootnote',
+    title: '插入脚注',
+    category: 'edit',
+    defaultShortcuts: [],
+    keywords: ['footnote', 'jiaozhu', 'jz', '脚注', 'fn'],
+  },
+  {
     id: 'nav.back',
     title: '后退',
     category: 'view',

@@ -4758,3 +4758,244 @@ button.health-issue:hover {
 .front-matter-card.is-readonly .front-matter-body {
   padding-top: 8px;
 }
+
+/* GFM footnotes */
+.footnote-reference {
+  display: inline-block;
+  margin: 0 1px;
+  font-size: 0.75em;
+  line-height: 0;
+  vertical-align: super;
+}
+
+.footnote-reference-link {
+  display: inline-block;
+  padding: 0 3px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--accent-color);
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.footnote-reference-link:hover {
+  border-color: var(--accent-color);
+  background: var(--bg-hover);
+}
+
+.footnote-reference-link:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+.footnote-reference.is-linked .footnote-reference-link,
+.footnote-reference.is-highlighted .footnote-reference-link {
+  border-color: var(--accent-color);
+  background: var(--search-highlight-active-bg);
+  color: var(--text-primary);
+}
+
+.footnote-definition {
+  margin: 6px 0;
+  padding: 5px 10px;
+  border-left: 3px solid var(--quote-border);
+  border-radius: 0 5px 5px 0;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 0.9em;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.footnote-definition.is-unreferenced {
+  border-left-color: var(--warning-text);
+}
+
+.footnote-definition.is-linked,
+.footnote-definition.is-highlighted {
+  border-left-color: var(--accent-color);
+  background: var(--search-highlight-bg);
+}
+
+.footnote-definition.is-collapsed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+}
+
+.footnote-definition.is-collapsed .footnote-definition-header {
+  display: contents;
+}
+
+.footnote-definition.is-collapsed .footnote-definition-content {
+  display: none;
+}
+
+.footnote-definition.is-collapsed .footnote-definition-label {
+  display: none;
+}
+
+.footnote-definition.is-collapsed .footnote-definition-number {
+  order: 1;
+  flex: 0 0 auto;
+}
+
+.footnote-definition.is-collapsed .footnote-definition-preview {
+  order: 2;
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footnote-definition.is-collapsed .footnote-definition-source {
+  order: 3;
+  flex: 0 1 auto;
+  max-width: 38%;
+}
+
+.footnote-definition.is-collapsed .footnote-definition-actions {
+  order: 4;
+  flex: 0 0 auto;
+  margin-left: 0;
+}
+
+.footnote-definition-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  user-select: none;
+}
+
+.footnote-definition-number {
+  flex: 0 0 auto;
+  color: var(--accent-color);
+  font-weight: 600;
+}
+
+.footnote-definition.is-unreferenced .footnote-definition-number {
+  color: var(--warning-text);
+}
+
+.footnote-definition-label {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-family: var(--editor-code-font-family, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.footnote-definition-source {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.footnote-definition-source:hover {
+  color: var(--accent-color);
+  text-decoration: underline;
+}
+
+.footnote-definition-source:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+.footnote-definition-source[hidden] {
+  display: none;
+}
+
+.footnote-definition-preview {
+  display: none;
+}
+
+.footnote-definition-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.footnote-toggle,
+.footnote-backref,
+.footnote-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.footnote-toggle:hover,
+.footnote-backref:hover,
+.footnote-delete:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.footnote-delete:hover {
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.footnote-toggle:focus-visible,
+.footnote-backref:focus-visible,
+.footnote-delete:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+}
+
+.footnote-backref[hidden] {
+  display: none;
+}
+
+.footnote-definition-content {
+  margin-top: 2px;
+  color: var(--text-primary);
+  font-size: 0.95em;
+  line-height: 1.55;
+}
+
+.footnote-definition-content > * {
+  margin: 0;
+}
+
+.footnote-definition-content > * + * {
+  margin-top: 4px;
+}
+
+/* Footnote syntax highlight in the Markdown source editor */
+.source-editor-host .cm-footnote-syntax {
+  color: var(--accent-color);
+  text-decoration: underline dotted;
+  text-decoration-color: var(--accent-color);
+  text-underline-offset: 2px;
+}

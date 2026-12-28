@@ -111,6 +111,46 @@ function rehypeResolveImages(options: { resolveImageSrc?: ImageSrcResolver }) {
   };
 }
 
+/**
+ * rehype-sanitize prefixes `id`/`aria-*` attributes with `user-content-` but
+ * leaves fragment hrefs untouched. Rewrite internal links (including GFM
+ * footnote references/backlinks) so they target the clobbered ids.
+ */
+function rehypeResolveClobberedFragmentLinks() {
+  return (tree: HastNode): void => {
+    const ids = new Set<string>();
+    const collectIds = (node: HastNode) => {
+      if (
+        node.type === 'element' &&
+        node.properties &&
+        typeof node.properties.id === 'string'
+      ) {
+        ids.add(node.properties.id);
+      }
+      node.children?.forEach(collectIds);
+    };
+    collectIds(tree);
+
+    const rewrite = (node: HastNode) => {
+      if (
+        node.type === 'element' &&
+        node.properties &&
+        typeof node.properties.href === 'string'
+      ) {
+        const href = node.properties.href;
+        if (href.startsWith('#') && href.length > 1) {
+          const target = href.slice(1);
+          if (!ids.has(target) && ids.has(`user-content-${target}`)) {
+            node.properties.href = `#user-content-${target}`;
+          }
+        }
+      }
+      node.children?.forEach(rewrite);
+    };
+    rewrite(tree);
+  };
+}
+
 function formatEntryForSummary(entry: FrontMatterEntry): string {
   if (Array.isArray(entry.value)) return entry.value.join(', ');
   if (typeof entry.value === 'boolean') return entry.value ? 'true' : 'false';
@@ -169,10 +209,17 @@ export async function markdownToHtmlFragment(
     .use(remarkGfm)
     .use(remarkFrontmatter, ['yaml'])
     .use(remarkMath)
-    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(remarkRehype, {
+      allowDangerousHtml: true,
+      clobberPrefix: '',
+      footnoteLabel: '脚注',
+      footnoteBackLabel: (referenceIndex: number, rereferenceIndex: number) =>
+        `返回引用 ${referenceIndex + 1}${rereferenceIndex > 1 ? `-${rereferenceIndex}` : ''}`,
+    })
     .use(rehypeRaw)
     .use(rehypeResolveImages, { resolveImageSrc })
     .use(rehypeSanitize, sanitizeSchema)
+    .use(rehypeResolveClobberedFragmentLinks)
     .use(rehypeKatex)
     .use(rehypeStringify);
   const file = await processor.process(markdown);
@@ -329,6 +376,57 @@ function getThemeStyles(
     h3 { font-size: 1.25em; }
     a { color: ${palette.accent}; text-decoration: none; }
     a:hover { text-decoration: underline; }
+    sup {
+      line-height: 0;
+    }
+    sup a[data-footnote-ref] {
+      color: ${palette.accent};
+      font-weight: 600;
+      text-decoration: none;
+    }
+    sup a[data-footnote-ref]:hover {
+      text-decoration: underline;
+    }
+    .footnotes {
+      margin-top: 36px;
+      padding-top: 16px;
+      border-top: 1px solid ${palette.border};
+      color: ${palette.muted};
+      font-size: 0.9em;
+    }
+    .footnotes ol {
+      margin: 0;
+      padding-left: 1.5em;
+    }
+    .footnotes li {
+      margin: 0 0 8px;
+    }
+    .footnotes li p {
+      margin: 0 0 0.4em;
+    }
+    .footnotes li:last-child p {
+      margin-bottom: 0;
+    }
+    a[data-footnote-backref] {
+      margin-left: 4px;
+      color: ${palette.accent};
+      font-size: 0.85em;
+      text-decoration: none;
+    }
+    a[data-footnote-backref]:hover {
+      text-decoration: underline;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
     code {
       padding: 0.15em 0.4em;
       border-radius: 4px;
@@ -407,6 +505,9 @@ function getThemeStyles(
         padding: 0;
       }
       pre, blockquote, table, .mermaid-diagram {
+        break-inside: avoid;
+      }
+      .footnotes li {
         break-inside: avoid;
       }
     }
