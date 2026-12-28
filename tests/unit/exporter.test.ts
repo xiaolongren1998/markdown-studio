@@ -127,4 +127,64 @@ describe('exporter & mermaid helpers', () => {
     expect(blocks[0].line).toBe(3);
     expect(blocks[0].code).toContain('A-->B');
   });
+
+  it('summarizes CRLF, list and boolean Front Matter without leaking raw delimiters', async () => {
+    const md =
+      '---\r\ntitle: CRLF 导出\r\ntags: [a, b]\r\nauthors:\r\n  - Alice\r\n  - Bob\r\ndraft: false\r\n---\r\n\r\n# 正文';
+    const fm = extractFrontMatter(md);
+    expect(fm.raw).toBe(
+      'title: CRLF 导出\ntags: [a, b]\nauthors:\n  - Alice\n  - Bob\ndraft: false',
+    );
+    expect(fm.fields).toEqual({
+      title: 'CRLF 导出',
+      tags: 'a, b',
+      authors: 'Alice, Bob',
+      draft: 'false',
+    });
+    expect(fm.body.trim()).toBe('# 正文');
+
+    const html = await buildStandaloneHtml(md, {
+      title: 'fallback',
+      theme: 'light',
+      includeFrontMatter: true,
+    });
+    expect(html).toContain('<title>CRLF 导出</title>');
+    expect(html).toContain('class="doc-meta"');
+    expect(html).toContain('<strong>tags:</strong> a, b');
+    expect(html).toContain('<strong>authors:</strong> Alice, Bob');
+    expect(html).not.toContain('tags: [a, b]');
+    expect(html).not.toContain('<hr');
+
+    const withoutMeta = await buildStandaloneHtml(md, {
+      title: 'fallback',
+      theme: 'light',
+      includeFrontMatter: false,
+    });
+    expect(withoutMeta).not.toContain('class="doc-meta"');
+    expect(withoutMeta).toContain('<h1>正文</h1>');
+    expect(withoutMeta).not.toContain('tags: [a, b]');
+
+    const fragment = await markdownToHtmlFragment(md);
+    expect(fragment).not.toContain('---');
+    expect(fragment).not.toContain('CRLF 导出');
+    expect(fragment).toContain('<h1>正文</h1>');
+  });
+
+  it('falls back to simple scalar fields for complex Front Matter summaries', async () => {
+    const md =
+      '---\n# 注释\ntitle: 复杂导出\ndescription: |\n  第一行\n  第二行\n---\n\n# 正文';
+    const fm = extractFrontMatter(md);
+    expect(fm.fields.title).toBe('复杂导出');
+    expect(fm.fields.description).toBeUndefined();
+
+    const html = await buildStandaloneHtml(md, {
+      title: 'fallback',
+      theme: 'light',
+      includeFrontMatter: true,
+    });
+    expect(html).toContain('<title>复杂导出</title>');
+    expect(html).toContain('<strong>title:</strong> 复杂导出');
+    expect(html).not.toContain('<strong>description:</strong>');
+    expect(html).not.toContain('第一行');
+  });
 });

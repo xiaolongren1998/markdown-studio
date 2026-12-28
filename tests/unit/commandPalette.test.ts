@@ -152,6 +152,19 @@ describe('commandPalette', () => {
     expect(editIds.indexOf('edit.findNext')).toBeGreaterThan(editIds.indexOf('edit.find'));
   });
 
+  it('exposes the insert Front Matter command and disables it without an active document', () => {
+    const commands = build();
+    const command = byId(commands, 'edit.insertFrontMatter');
+    expect(command.title).toBe('插入 Front Matter');
+    expect(command.category).toBe('edit');
+    expect(command.keywords).toContain('frontmatter');
+    expect(command.enabled).toBe(true);
+
+    const noDocument = byId(build({ hasActiveDocument: false }), 'edit.insertFrontMatter');
+    expect(noDocument.enabled).toBe(false);
+    expect(noDocument.disabledReason).toBe('当前没有可用的文档');
+  });
+
   it('truncates results beyond the configured limit', () => {
     const template = byId(build(), 'file.save');
     const many: CommandPaletteCommand[] = Array.from({ length: 65 }, (_, index) => ({

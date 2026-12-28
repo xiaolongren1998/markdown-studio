@@ -1,6 +1,7 @@
 import { Crepe } from '@milkdown/crepe';
 import { uploadConfig } from '@milkdown/kit/plugin/upload';
 import { htmlBreakPlugin } from './htmlBreaks';
+import { frontMatterRemarkPlugin, frontMatterSchema } from './frontMatter/frontMatterExtension';
 import { MODE_SWITCH_PREVIEW_MAX_CHARS } from './modeSwitchPreview';
 
 export type WysiwygRoundTripResult =
@@ -122,6 +123,10 @@ export async function computeWysiwygTargetMarkdown(
     });
     crepe = instance;
     instance.editor.use(htmlBreakPlugin);
+    // Front Matter must round-trip through the same node schema as the visible
+    // editor; the hidden preview instance skips the card NodeView.
+    instance.editor.use(frontMatterRemarkPlugin);
+    instance.editor.use(frontMatterSchema);
     instance.editor.config((ctx) => {
       ctx.update(uploadConfig.key, (previous) => ({
         ...previous,

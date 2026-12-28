@@ -70,19 +70,15 @@ describe('WYSIWYG mode switch round trip', () => {
     expect(preview.items).toEqual([]);
   });
 
-  it('flags untouched Front Matter and raw HTML as high-risk advisories', async () => {
+  it('does not warn for structured Front Matter but still flags raw HTML as high-risk', async () => {
     const frontMatterSource = readFileSync(resolve(FIXTURES_DIR, 'frontmatter.md'), 'utf8');
     const frontMatterResult = await computeWysiwygTargetMarkdown(frontMatterSource);
     expect(frontMatterResult.status).toBe('ok');
     if (frontMatterResult.status === 'ok') {
+      expect(frontMatterResult.markdown).toBe(frontMatterSource);
       const preview = analyzeModeSwitchPreview(frontMatterSource, frontMatterResult.markdown);
-      expect(preview.changed).toBe(true);
-      expect(preview.items).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ risk: 'high', category: 'structure' }),
-        ]),
-      );
-      expect(preview.items.some((item) => item.code.startsWith('frontmatter'))).toBe(true);
+      expect(preview.changed).toBe(false);
+      expect(preview.items).toEqual([]);
     }
 
     const htmlSource = readFileSync(resolve(FIXTURES_DIR, 'html.md'), 'utf8');
@@ -93,6 +89,33 @@ describe('WYSIWYG mode switch round trip', () => {
       expect(preview.changed).toBe(true);
       expect(preview.items.some((item) => item.code.startsWith('html'))).toBe(true);
       expect(preview.summary.highRiskCount).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('warns for complex or invalid YAML Front Matter without rewriting its bytes', async () => {
+    const complexSource = readFileSync(resolve(FIXTURES_DIR, 'frontmatter-multiline.md'), 'utf8');
+    const complexResult = await computeWysiwygTargetMarkdown(complexSource);
+    expect(complexResult.status).toBe('ok');
+    if (complexResult.status === 'ok') {
+      expect(complexResult.markdown).toBe(complexSource);
+      const preview = analyzeModeSwitchPreview(complexSource, complexResult.markdown);
+      expect(preview.changed).toBe(true);
+      const item = preview.items.find((entry) => entry.code === 'frontmatter-risk');
+      expect(item).toMatchObject({ risk: 'low', category: 'structure', line: 1 });
+      expect(item?.detail).toContain('多行字符串');
+    }
+
+    const invalidSource = readFileSync(resolve(FIXTURES_DIR, 'frontmatter-invalid.md'), 'utf8');
+    const invalidResult = await computeWysiwygTargetMarkdown(invalidSource);
+    expect(invalidResult.status).toBe('ok');
+    if (invalidResult.status === 'ok') {
+      expect(invalidResult.markdown).toBe(invalidSource);
+      const preview = analyzeModeSwitchPreview(invalidSource, invalidResult.markdown);
+      expect(
+        preview.items.some(
+          (entry) => entry.code === 'frontmatter-risk' && entry.risk === 'high',
+        ),
+      ).toBe(true);
     }
   });
 

@@ -83,6 +83,7 @@ export interface AppContextMenuActions {
   onEditCommand: (command: EditCommand) => void;
   onOpenFind: () => void;
   onInsertImage: () => void;
+  onInsertFrontMatter: () => void;
   onSave: () => void;
   onSaveAs: () => void;
   onExport: () => void;
@@ -329,6 +330,7 @@ export function buildAppContextMenuItems(
         { kind: 'separator', id: 'editor-sep-find' },
         { kind: 'action', id: 'editor-find', label: '查找与替换', icon: Search, shortcut: 'Ctrl+F', onSelect: actions.onOpenFind },
         { kind: 'action', id: 'editor-insert-image', label: '插入图片...', icon: ImagePlus, onSelect: actions.onInsertImage },
+        { kind: 'action', id: 'editor-insert-frontmatter', label: '插入 Front Matter', icon: FileText, onSelect: actions.onInsertFrontMatter },
         { kind: 'separator', id: 'editor-sep-mode' },
         { kind: 'action', id: 'editor-mode-wysiwyg', label: '可视化编辑', icon: Eye, checked: state.mode === 'wysiwyg', onSelect: () => actions.onSwitchMode('wysiwyg') },
         { kind: 'action', id: 'editor-mode-source', label: 'Markdown 源码', icon: Code2, checked: state.mode === 'source', onSelect: () => actions.onSwitchMode('source') },

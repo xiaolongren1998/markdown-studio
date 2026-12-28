@@ -55,6 +55,47 @@ describe('modeSwitchPreview', () => {
     );
   });
 
+  it('does not flag simple Front Matter that round-trips unchanged', () => {
+    const markdown = '---\ntitle: 测试\ndraft: false\ntags: [a, b]\n---\n\n# 标题\n\n正文段落。';
+    const preview = analyzeModeSwitchPreview(markdown, markdown);
+
+    expect(preview.changed).toBe(false);
+    expect(preview.items).toEqual([]);
+    expect(preview.summary.highRiskCount).toBe(0);
+  });
+
+  it('warns about complex or invalid YAML Front Matter while keeping safe loss detection', () => {
+    const complex =
+      '---\n# 注释\ntitle: 测试\ndescription: |\n  第一行\n---\n\n正文段落。';
+    const complexPreview = analyzeModeSwitchPreview(complex, complex);
+    expect(complexPreview.changed).toBe(true);
+    expect(complexPreview.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'frontmatter-risk',
+          risk: 'low',
+          line: 1,
+        }),
+      ]),
+    );
+    const complexItem = complexPreview.items.find((item) => item.code === 'frontmatter-risk');
+    expect(complexItem?.detail).toContain('注释');
+    expect(complexItem?.detail).toContain('多行字符串');
+
+    const invalid = '---\ntitle: 测试\ntags: [unclosed\n---\n\n正文段落。';
+    const invalidPreview = analyzeModeSwitchPreview(invalid, invalid);
+    expect(invalidPreview.changed).toBe(true);
+    expect(invalidPreview.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'frontmatter-risk',
+          risk: 'high',
+          line: 1,
+        }),
+      ]),
+    );
+  });
+
   it('flags raw HTML removal and rewriting as high-risk changes', () => {
     const original = '# 标题\n\n<div class="box">原始内容</div>\n\n段落。';
     const removed = analyzeModeSwitchPreview(original, '# 标题\n\n段落。');

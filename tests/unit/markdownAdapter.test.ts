@@ -108,7 +108,8 @@ describe('RemarkMarkdownAdapter', () => {
     expect(validation.specialNodes).toContain('yaml');
     expect(validation.specialNodes).toContain('math');
     expect(validation.specialNodes).toContain('html');
-    expect(validation.warnings.length).toBeGreaterThanOrEqual(2);
+    expect(validation.warnings.length).toBeGreaterThanOrEqual(1);
+    expect(validation.warnings.some((warning) => warning.includes('YAML Front Matter'))).toBe(false);
 
     const doc = await markdownAdapter.parse(complex);
     const out = await markdownAdapter.serialize(doc);
@@ -116,5 +117,29 @@ describe('RemarkMarkdownAdapter', () => {
     expect(out).toContain('$E = mc^2$');
     expect(out).toContain('<details>');
     expect(out).toContain('```mermaid');
+  });
+
+  it('warns only for complex or invalid YAML Front Matter', () => {
+    const simple = markdownAdapter.validate('---\ntitle: Demo\ntags:\n  - a\n---\n\n正文');
+    expect(simple.specialNodes).toContain('yaml');
+    expect(simple.warnings).toEqual([]);
+
+    const complex = markdownAdapter.validate(
+      '---\n# 注释\ntitle: Demo\ndescription: |\n  第一行\n---\n\n正文',
+    );
+    expect(complex.specialNodes).toContain('yaml');
+    expect(
+      complex.warnings.some(
+        (warning) => warning.includes('YAML Front Matter') && warning.includes('复杂'),
+      ),
+    ).toBe(true);
+    expect(complex.warningDetails[0]).toMatchObject({ code: 'yaml', line: 1 });
+
+    const invalid = markdownAdapter.validate('---\ntitle: Demo\ntags: [unclosed\n---\n\n正文');
+    expect(invalid.specialNodes).toContain('yaml');
+    expect(
+      invalid.warnings.some((warning) => warning.includes('无法解析的 YAML Front Matter')),
+    ).toBe(true);
+    expect(invalid.warningDetails[0]).toMatchObject({ code: 'yaml', line: 1 });
   });
 });

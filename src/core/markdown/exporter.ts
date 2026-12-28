@@ -16,6 +16,11 @@ import {
   PARAGRAPH_SPACING_RANGE,
 } from '../../types/settings';
 import { sanitizeFontFamily } from '../../utils/fontFamily';
+import {
+  analyzeFrontMatter,
+  parseFrontMatterRegion,
+  type FrontMatterEntry,
+} from './frontMatter';
 
 export type ExportTheme = 'light' | 'dark' | 'paper';
 export type PdfPageSize = 'A4' | 'Letter';
@@ -106,30 +111,52 @@ function rehypeResolveImages(options: { resolveImageSrc?: ImageSrcResolver }) {
   };
 }
 
-export function extractFrontMatter(markdown: string): ParsedFrontMatter {
-  const normalized = markdown.replace(/\r\n/g, '\n');
-  const match = /^---\n([\s\S]*?)\n---\n?/.exec(normalized);
-  if (!match) {
-    return { raw: null, fields: {}, body: normalized };
-  }
+function formatEntryForSummary(entry: FrontMatterEntry): string {
+  if (Array.isArray(entry.value)) return entry.value.join(', ');
+  if (typeof entry.value === 'boolean') return entry.value ? 'true' : 'false';
+  return String(entry.value);
+}
 
-  const raw = match[1];
+function extractFallbackFields(raw: string): Record<string, string> {
   const fields: Record<string, string> = {};
   for (const line of raw.split('\n')) {
-    const sep = line.indexOf(':');
-    if (sep > 0) {
-      const key = line.slice(0, sep).trim();
-      const val = line.slice(sep + 1).trim().replace(/^["']|["']$/g, '');
-      if (key && val) {
-        fields[key] = val;
-      }
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#') || /^\s/.test(line)) continue;
+    const separatorIndex = trimmed.indexOf(':');
+    if (separatorIndex <= 0) continue;
+    const key = trimmed.slice(0, separatorIndex).trim();
+    const value = trimmed
+      .slice(separatorIndex + 1)
+      .trim()
+      .replace(/\s+#.*$/, '')
+      .replace(/^["']|["']$/g, '');
+    if (!key || !value || /^[|>{[]/.test(value)) continue;
+    fields[key] = value;
+  }
+  return fields;
+}
+
+export function extractFrontMatter(markdown: string): ParsedFrontMatter {
+  const region = parseFrontMatterRegion(markdown);
+  if (!region) {
+    return { raw: null, fields: {}, body: markdown.replace(/\r\n/g, '\n') };
+  }
+
+  const raw = region.raw.replace(/\r\n/g, '\n');
+  const analysis = analyzeFrontMatter(region.raw);
+  const fields: Record<string, string> = {};
+  if (analysis.valid && analysis.editable) {
+    for (const entry of analysis.entries) {
+      if (entry.key) fields[entry.key] = formatEntryForSummary(entry);
     }
+  } else {
+    Object.assign(fields, extractFallbackFields(raw));
   }
 
   return {
     raw,
     fields,
-    body: normalized.slice(match[0].length),
+    body: region.body.replace(/\r\n/g, '\n'),
   };
 }
 

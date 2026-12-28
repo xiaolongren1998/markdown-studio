@@ -1,4 +1,8 @@
 import { parseMarkdownAst } from '../../core/markdown/adapter';
+import {
+  FRONT_MATTER_COMPLEX_REASON_LABELS,
+  analyzeFrontMatter,
+} from '../../core/markdown/frontMatter';
 import { computeLineDiff, type LineDiffResult } from '../history/lineDiff';
 
 export type ModeSwitchChangeCategory = 'format' | 'structure' | 'text';
@@ -485,14 +489,31 @@ export function analyzeModeSwitchPreview(
         line: firstLineOf(before.yaml) ?? firstLineOf(after.yaml),
       });
     } else {
-      push({
-        code: 'frontmatter-risk',
-        category: 'structure',
-        risk: 'high',
-        title: 'YAML Front Matter 需核对保留情况',
-        detail: `检测到 ${before.yaml.length} 段 YAML Front Matter，当前预计算显示可原样保留；可视化模式下尚无可编辑元数据卡片，切换后请核对元数据。`,
-        line: firstLineOf(before.yaml),
-      });
+      const analyses = before.yaml.map((entry) => analyzeFrontMatter(entry.value));
+      const invalid = analyses.find((analysis) => !analysis.valid);
+      const complex = analyses.find((analysis) => analysis.valid && !analysis.editable);
+      if (invalid) {
+        push({
+          code: 'frontmatter-risk',
+          category: 'structure',
+          risk: 'high',
+          title: 'YAML Front Matter 无法解析',
+          detail: `检测到 ${before.yaml.length} 段无法解析的 YAML Front Matter（${invalid.error ?? 'YAML 语法错误'}）；切换后将以原始 YAML 只读展示并尽量原样保留。`,
+          line: firstLineOf(before.yaml),
+        });
+      } else if (complex) {
+        const reasons = complex.complexReasons
+          .map((reason) => FRONT_MATTER_COMPLEX_REASON_LABELS[reason])
+          .join('、');
+        push({
+          code: 'frontmatter-risk',
+          category: 'structure',
+          risk: 'low',
+          title: '复杂 YAML Front Matter 以只读方式保留',
+          detail: `检测到 ${before.yaml.length} 段包含复杂结构（${reasons}）的 YAML Front Matter；切换后将以原始 YAML 只读展示并原样保留，不重写内容。`,
+          line: firstLineOf(before.yaml),
+        });
+      }
     }
   }
 

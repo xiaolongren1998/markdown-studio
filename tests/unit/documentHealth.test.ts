@@ -113,7 +113,7 @@ describe('documentHealth', () => {
     expect(result.issues.some((issue) => issue.kind === 'missing-image')).toBe(false);
   });
 
-  it('reports Front Matter, raw HTML and footnote compatibility warnings with line numbers', async () => {
+  it('reports raw HTML and footnote compatibility warnings with line numbers', async () => {
     const markdown = [
       '---',
       'title: Demo',
@@ -130,17 +130,37 @@ describe('documentHealth', () => {
 
     const issues = analyzeMarkdownCompatibility(markdown, 'C:/ws/a.md');
 
-    expect(issues).toHaveLength(3);
+    expect(issues).toHaveLength(2);
     expect(issues[0]).toMatchObject({
+      kind: 'markdown-compat',
+      severity: 'warning',
+      line: 7,
+    });
+    expect(issues[0].message).toContain('原始 HTML');
+    expect(issues[1]).toMatchObject({ line: 9 });
+    expect(issues[1].message).toContain('脚注');
+  });
+
+  it('reports complex or invalid Front Matter compatibility warnings', () => {
+    const complexIssues = analyzeMarkdownCompatibility(
+      ['---', '# 注释', 'title: Demo', 'author:', '  name: Alice', '---', '', '# Title'].join('\n'),
+      'C:/ws/a.md',
+    );
+    expect(complexIssues).toHaveLength(1);
+    expect(complexIssues[0]).toMatchObject({
       kind: 'markdown-compat',
       severity: 'warning',
       line: 1,
     });
-    expect(issues[0].message).toContain('YAML Front Matter');
-    expect(issues[1]).toMatchObject({ line: 7 });
-    expect(issues[1].message).toContain('原始 HTML');
-    expect(issues[2]).toMatchObject({ line: 9 });
-    expect(issues[2].message).toContain('脚注');
+    expect(complexIssues[0].message).toContain('YAML Front Matter');
+    expect(complexIssues[0].message).toContain('复杂');
+
+    const invalidIssues = analyzeMarkdownCompatibility(
+      ['---', 'title: Demo', 'tags: [unclosed', '---', '', '# Title'].join('\n'),
+      'C:/ws/a.md',
+    );
+    expect(invalidIssues).toHaveLength(1);
+    expect(invalidIssues[0].message).toContain('无法解析的 YAML Front Matter');
   });
 
   it('does not warn about supported <br> tags or TypeScript generics', () => {

@@ -140,6 +140,13 @@ export const COMMANDS: CommandDefinition[] = [
     keywords: ['image', 'picture', 'charu tupian', 'ctp'],
   },
   {
+    id: 'edit.insertFrontMatter',
+    title: '插入 Front Matter',
+    category: 'edit',
+    defaultShortcuts: [],
+    keywords: ['front matter', 'frontmatter', 'yaml', 'metadata', 'charu front matter', 'cftm'],
+  },
+  {
     id: 'nav.back',
     title: '后退',
     category: 'view',

@@ -277,8 +277,8 @@ describe('Mode switch fidelity preview flow', () => {
 
   it('cancels safely and keeps source content, selection and undo history intact', async () => {
     installBrowserStubs();
-    const initial = '---\ntitle: 测试\n---\n\n# 标题\n\n原始段落。';
-    const edited = '---\ntitle: 测试\n---\n\n# 标题\n\n修改后的段落。';
+    const initial = '* 项目一\n\n# 标题\n\n原始段落。';
+    const edited = '* 项目一\n\n# 标题\n\n修改后的段落。';
     const { container, controller } = await mountFlow(initial);
 
     await act(async () => {
@@ -315,9 +315,24 @@ describe('Mode switch fidelity preview flow', () => {
     expect(controller.getMarkdown()).toBe(initial);
   });
 
+  it('auto-switches documents with simple Front Matter without a preview dialog', async () => {
+    installBrowserStubs();
+    const source = '---\ntitle: 测试\ndraft: false\n---\n\n# 标题\n\n正文段落。';
+    const { container, controller } = await mountFlow(source);
+
+    await act(async () => {
+      await controller.switchTo('wysiwyg');
+    });
+
+    expect(container.querySelector('.modal-backdrop')).toBeNull();
+    expect(controller.getMode()).toBe('wysiwyg');
+    expect(controller.getMarkdown()).toBe(source);
+    expect(container.querySelector('[data-mode="wysiwyg"]')?.textContent).toBe(source);
+  });
+
   it('continues switching with the original Markdown unchanged after confirmation', async () => {
     installBrowserStubs();
-    const source = '---\ntitle: 测试\n---\n\n# 标题\n\n正文段落。';
+    const source = '# 标题\n\n<div class="box">原始内容</div>\n\n正文段落。';
     const { container, controller } = await mountFlow(source);
 
     await act(async () => {
@@ -326,7 +341,7 @@ describe('Mode switch fidelity preview flow', () => {
     expect(container.querySelector('.modal-backdrop')).not.toBeNull();
     expect(
       container.querySelector('.mode-switch-preview-item.high-risk')?.textContent,
-    ).toContain('YAML Front Matter');
+    ).toContain('原始 HTML');
 
     await act(async () => {
       findButton(container, '继续切换').click();
@@ -340,7 +355,7 @@ describe('Mode switch fidelity preview flow', () => {
 
   it('remembers the session skip choice after continuing with the checkbox selected', async () => {
     installBrowserStubs();
-    const source = '---\ntitle: 测试\n---\n\n# 标题\n\n正文段落。';
+    const source = '# 标题\n\n<div class="box">原始内容</div>\n\n正文段落。';
     const skipState: SkipState = { current: false };
     const { container, controller } = await mountFlow(source, { skipState });
 

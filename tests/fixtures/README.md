@@ -15,7 +15,12 @@ These fixtures are consumed by `tests/unit/markdownAdapter.test.ts` and selected
 | `code-blocks.md` | Inline and fenced code with language identifiers | Remark AST + real Crepe serialization |
 | `links.md` | Inline links, titles, autolinks | Remark AST + real Crepe serialization |
 | `images.md` | Relative image paths and titles | Remark AST |
-| `frontmatter.md` | YAML Front Matter | Remark AST + Crepe source preservation (not structured metadata editing) |
+| `frontmatter.md` | YAML Front Matter | Remark AST + Crepe source preservation + metadata card rendering |
+| `frontmatter-simple.md` | Simple string/date/boolean/number Front Matter | Metadata card load/edit + untouched source preservation |
+| `frontmatter-lists.md` | Flow and block string lists | Metadata card list editing + source preservation |
+| `frontmatter-multiline.md` | Block scalar multiline strings | Read-only complex YAML notice + validated raw editing |
+| `frontmatter-comments.md` | Comments, nested maps and anchors | Read-only complex YAML protection + raw editing cancellation |
+| `frontmatter-invalid.md` | Invalid YAML Front Matter | Parse-error notice + no document rewrite |
 | `html.md` | Raw HTML block and inline HTML | Remark AST + Crepe source preservation (not structured HTML editing) |
 | `math.md` | Inline and block math | Remark AST + real Crepe serialization and transaction |
 | `mermaid.md` | Mermaid fenced code | Remark AST + real Crepe serialization and transaction |
@@ -31,6 +36,7 @@ These fixtures are consumed by `tests/unit/markdownAdapter.test.ts` and selected
 - **Remark AST** means the fixture is parsed by the standalone Remark adapter. It does not prove WYSIWYG support.
 - **Real Crepe serialization** means a real Crepe instance is created and `getMarkdown()` is checked. The integration suite also compares ProseMirror document JSON before and after serialize/recreate for core syntax fixtures, and dispatches real ProseMirror transactions to verify edited content.
 - **Source preservation** means the original Markdown text is returned for untouched or unchanged source blocks. It does not by itself prove that the syntax is represented as a dedicated editable ProseMirror node.
+- **Metadata card** coverage lives in `tests/integration/frontMatterCard.test.tsx`: it mounts real Crepe with the Front Matter remark/schema/NodeView extension, edits fields through the card DOM, and checks serialized Front Matter and body bytes. Complex YAML is verified to stay read-only with validated raw editing, and CRLF documents keep their line endings after edits.
 - **Crepe lifecycle smoke test** means serialize → destroy → recreate → serialize. It does not imply all extension syntax is supported.
 - `tests/integration/editorModeSwitch.test.tsx` mounts the real SourceEditor and WysiwygEditor components, edits through the CodeMirror handle, and verifies Source → WYSIWYG → Source content handoff. It does not mount the full Tauri App shell.
 - Unsupported or not-yet-verified syntax must remain explicitly marked as unverified. Do not promote it to full support based on Remark parsing alone.

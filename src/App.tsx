@@ -47,6 +47,7 @@ import { AppDialogHost } from './components/dialogs/AppDialogHost';
 import { ConflictDiffDialog } from './components/dialogs/ConflictDiffDialog';
 import { ModeSwitchPreviewDialog } from './components/dialogs/ModeSwitchPreviewDialog';
 import { useModeSwitchPreviewFlow } from './features/editor/useModeSwitchPreviewFlow';
+import { insertEmptyFrontMatter } from './core/markdown/frontMatter';
 import { DocumentHistoryDialog } from './components/dialogs/DocumentHistoryDialog';
 import { HealthCheckDialog } from './components/dialogs/HealthCheckDialog';
 import { TypographyCheckDialog } from './components/dialogs/TypographyCheckDialog';
@@ -2256,6 +2257,41 @@ export default function App() {
     }
   }, [activeTab.filePath, activeTab.mode, lastWorkspace, markActiveDirty, setLastError]);
 
+  const handleInsertFrontMatter = useCallback(() => {
+    try {
+      setLastError(null);
+      const currentMarkdown = editorRef.current?.getMarkdown() ?? activeTab.content;
+      const result = insertEmptyFrontMatter(currentMarkdown);
+      if (activeTab.mode === 'wysiwyg') {
+        const inserted = editorRef.current?.insertFrontMatter?.();
+        if (!inserted && result.changed) {
+          editorRef.current?.applyMarkdownEdits?.([], result.markdown);
+          editorRef.current?.focus?.();
+        }
+      } else if (result.changed) {
+        const eol = result.markdown.includes('\r\n') ? '\r\n' : '\n';
+        const block = `---${eol}${eol}---${eol}`;
+        const leadingMatch = /^(?:\r\n|\n|\r)+/.exec(currentMarkdown);
+        const leadingLength = leadingMatch ? leadingMatch[0].length : 0;
+        const stripped = currentMarkdown.slice(leadingLength);
+        const insertion = stripped === '' ? block : `${block}${eol}`;
+        const cursor = 3 + eol.length;
+        editorRef.current?.replaceRange?.(0, leadingLength, insertion, {
+          from: cursor,
+          to: cursor,
+        });
+      } else {
+        editorRef.current?.selectRange?.(0, 0);
+        editorRef.current?.focus?.();
+      }
+      if (result.changed) {
+        markActiveDirty(true);
+      }
+    } catch (error) {
+      setLastError(error instanceof Error ? error.message : '插入 Front Matter 失败');
+    }
+  }, [activeTab.content, activeTab.mode, markActiveDirty, setLastError]);
+
   const handleUploadWysiwygImage = useCallback(
     async (file: File): Promise<string> => {
       try {
@@ -2819,6 +2855,7 @@ export default function App() {
           onEditCommand: handleEditCommand,
           onOpenFind: () => setFindOpen(true),
           onInsertImage: () => void handleInsertImage(),
+          onInsertFrontMatter: handleInsertFrontMatter,
           onSave: () => void handleSave(),
           onSaveAs: () => void handleSaveAs(),
           onExport: () => setExportOpen(true),
@@ -2846,6 +2883,7 @@ export default function App() {
     handleDeleteEntry,
     handleEditCommand,
     handleInsertImage,
+    handleInsertFrontMatter,
     handleNew,
     handleOpen,
     handleOpenLink,
@@ -2882,6 +2920,7 @@ export default function App() {
       'edit.toggleMode': () =>
         void handleSwitchMode(activeTab.mode === 'wysiwyg' ? 'source' : 'wysiwyg'),
       'edit.insertImage': () => void handleInsertImage(),
+      'edit.insertFrontMatter': handleInsertFrontMatter,
       'view.toggleSidebar': toggleSidebar,
       'view.toggleOutline': toggleOutline,
       'view.toggleFocus': () => setFocusMode((v) => !v),
@@ -2905,6 +2944,7 @@ export default function App() {
       handleCloseTab,
       handleEditorRedo,
       handleEditorUndo,
+      handleInsertFrontMatter,
       handleInsertImage,
       handleLoadSample,
       handleNavigateBack,
@@ -3072,6 +3112,7 @@ export default function App() {
             onLoadSample={handleLoadSample}
             onOpenFind={() => setFindOpen(true)}
             onInsertImage={() => void handleInsertImage()}
+            onInsertFrontMatter={handleInsertFrontMatter}
             onOpenMermaidPreview={() => setMermaidOpen(true)}
             onSwitchMode={(m) => void handleSwitchMode(m)}
             onToggleSidebar={toggleSidebar}

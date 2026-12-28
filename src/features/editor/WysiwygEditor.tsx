@@ -37,6 +37,12 @@ import { getHeadingScrollAnchor, getScrollTopForHeadingAnchor, type HeadingScrol
 import { collectWysiwygMatches } from './wysiwygSearch';
 import { getProseMirrorDocumentDiff } from './proseMirrorDocumentDiff';
 import { htmlBreakPlugin } from './htmlBreaks';
+import {
+  createFrontMatterViewPlugin,
+  frontMatterRemarkPlugin,
+  frontMatterSchema,
+} from './frontMatter/frontMatterExtension';
+import { insertEmptyFrontMatter } from '../../core/markdown/frontMatter';
 import { createCodeBlockCopyFeedback } from './codeBlockCopyFeedback';
 import { createBlockPointerDrag } from './blockDrag';
 import { computeSelectionStats, type SelectionStats } from '../../core/markdown/outline';
@@ -68,6 +74,7 @@ export interface EditorHandle {
   scrollToHeading?: (line: number, text: string) => void;
   insertText?: (snippet: string) => void;
   insertImage?: (src: string, alt?: string) => void;
+  insertFrontMatter?: () => boolean;
   selectRange?: (from: number, to: number) => void;
   findTextMatches?: (query: string, caseSensitive?: boolean, wholeWord?: boolean) => Array<{ from: number; to: number }>;
   selectTextMatch?: (query: string, caseSensitive: boolean, index: number, wholeWord?: boolean) => boolean;
@@ -609,6 +616,28 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           });
           editable.dispatchEvent(pasteEvent);
         },
+        insertFrontMatter: () => {
+          const crepe = crepeRef.current;
+          if (!crepe) return false;
+          try {
+            const result = insertEmptyFrontMatter(crepe.getMarkdown());
+            if (result.changed) {
+              crepe.editor.action(replaceAll(result.markdown));
+              latestMarkdownRef.current = result.markdown;
+            }
+          } catch {
+            return false;
+          }
+          requestAnimationFrame(() => {
+            const root = containerRef.current;
+            if (!root) return;
+            const card = root.querySelector<HTMLElement>(
+              '.front-matter-node .front-matter-value-input, .front-matter-node .front-matter-key-input, .front-matter-node .front-matter-toggle',
+            );
+            card?.focus();
+          });
+          return true;
+        },
         applyMarkdownEdits: (_edits, nextMarkdown) => {
           const crepe = crepeRef.current;
           if (!crepe) return false;
@@ -741,6 +770,9 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       });
 
       crepe.editor.use(htmlBreakPlugin);
+      crepe.editor.use(frontMatterRemarkPlugin);
+      crepe.editor.use(frontMatterSchema);
+      crepe.editor.use(createFrontMatterViewPlugin(readOnly));
       crepe.editor.use(searchHighlightPlugin);
       crepe.editor.use($prose(() => new Plugin({
         props: {

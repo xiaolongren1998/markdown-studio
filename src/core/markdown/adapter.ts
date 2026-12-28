@@ -5,6 +5,10 @@ import remarkFrontmatter from 'remark-frontmatter';
 import remarkMath from 'remark-math';
 import remarkStringify from 'remark-stringify';
 import type { Root, RootContent } from 'mdast';
+import {
+  FRONT_MATTER_COMPLEX_REASON_LABELS,
+  analyzeFrontMatter,
+} from './frontMatter';
 
 export interface EditorDocument {
   markdown: string;
@@ -67,6 +71,7 @@ function collectStructure(
   nodes: RootContent[],
   foundTypes: Set<string>,
   htmlNodes: HtmlNodeInfo[],
+  yamlNodes: HtmlNodeInfo[],
 ): void {
   for (const node of nodes) {
     foundTypes.add(node.type);
@@ -77,8 +82,15 @@ function collectStructure(
         line: node.position?.start.line ?? 1,
       });
     }
+    if (node.type === 'yaml' && typeof node.value === 'string') {
+      yamlNodes.push({
+        value: node.value,
+        offset: node.position?.start.offset ?? -1,
+        line: node.position?.start.line ?? 1,
+      });
+    }
     if ('children' in node && Array.isArray(node.children)) {
-      collectStructure(node.children as RootContent[], foundTypes, htmlNodes);
+      collectStructure(node.children as RootContent[], foundTypes, htmlNodes, yamlNodes);
     }
   }
 }
@@ -174,17 +186,26 @@ export class RemarkMarkdownAdapter implements MarkdownAdapter {
       const ast = processor.parse(normalized) as Root;
       const nodeTypes = new Set<string>();
       const htmlNodes: HtmlNodeInfo[] = [];
-      collectStructure(ast.children, nodeTypes, htmlNodes);
+      const yamlNodes: HtmlNodeInfo[] = [];
+      collectStructure(ast.children, nodeTypes, htmlNodes, yamlNodes);
 
       if (nodeTypes.has('yaml')) {
         specialNodes.add('yaml');
-        const message = '检测到 YAML Front Matter：切换模式时请注意核对元数据保留情况。';
-        warnings.push(message);
-        warningDetails.push({
-          code: 'yaml',
-          message,
-          line: findFirstNodeLine(ast.children, ['yaml']) ?? 1,
-        });
+        const firstYaml = yamlNodes[0];
+        const analysis = analyzeFrontMatter(firstYaml?.value ?? '');
+        const line = firstYaml?.line ?? 1;
+        if (!analysis.valid) {
+          const message = `检测到无法解析的 YAML Front Matter：${analysis.error ?? 'YAML 语法错误'}。可视化和导出可能无法识别其字段。`;
+          warnings.push(message);
+          warningDetails.push({ code: 'yaml', message, line });
+        } else if (!analysis.editable) {
+          const reasons = analysis.complexReasons
+            .map((reason) => FRONT_MATTER_COMPLEX_REASON_LABELS[reason])
+            .join('、');
+          const message = `检测到复杂的 YAML Front Matter（${reasons}）：可视化模式将只读保留原始内容，请使用原始 YAML 编辑。`;
+          warnings.push(message);
+          warningDetails.push({ code: 'yaml', message, line });
+        }
       }
       const firstRawHtml = findFirstRawHtmlNode(htmlNodes, normalized);
       if (firstRawHtml) {
