@@ -45,6 +45,8 @@ import { ShortcutsDialog } from './components/dialogs/ShortcutsDialog';
 import { SettingsDialog } from './components/dialogs/SettingsDialog';
 import { AppDialogHost } from './components/dialogs/AppDialogHost';
 import { ConflictDiffDialog } from './components/dialogs/ConflictDiffDialog';
+import { ModeSwitchPreviewDialog } from './components/dialogs/ModeSwitchPreviewDialog';
+import { useModeSwitchPreviewFlow } from './features/editor/useModeSwitchPreviewFlow';
 import { DocumentHistoryDialog } from './components/dialogs/DocumentHistoryDialog';
 import { HealthCheckDialog } from './components/dialogs/HealthCheckDialog';
 import { TypographyCheckDialog } from './components/dialogs/TypographyCheckDialog';
@@ -2078,21 +2080,46 @@ export default function App() {
     [activeTab.fileName, addRecentFile, refreshWorkspaceTree, sidebarRoot],
   );
 
+  const {
+    dialog: modeSwitchDialog,
+    dontAskAgain: modeSwitchDontAskAgain,
+    setDontAskAgain: setModeSwitchDontAskAgain,
+    requestSwitch: requestModeSwitchPreview,
+    cancel: cancelModeSwitchPreview,
+    continueSwitch: continueModeSwitchPreview,
+  } = useModeSwitchPreviewFlow({
+    onCommitSwitch: (targetMode, content) => {
+      const latestContent = editorRef.current?.getMarkdown() ?? content;
+      setActiveMode(targetMode, latestContent);
+    },
+  });
+
+  useEffect(() => {
+    cancelModeSwitchPreview();
+  }, [activeTabId, cancelModeSwitchPreview]);
+
   const handleSwitchMode = useCallback(
     async (targetMode: EditorMode) => {
       if (targetMode === activeTab.mode) return;
       try {
         setLastError(null);
         const currentContent = editorRef.current?.getMarkdown() ?? activeTab.content;
-        // Crepe owns the actual Markdown <-> ProseMirror conversion when the
-        // WYSIWYG instance mounts. Keep the original source unchanged here to
-        // avoid accidental normalization.
-        setActiveMode(targetMode, currentContent);
+        const handledByPreview = await requestModeSwitchPreview(
+          targetMode,
+          activeTab.mode,
+          currentContent,
+        );
+        if (!handledByPreview) {
+          // Crepe owns the actual Markdown <-> ProseMirror conversion when the
+          // WYSIWYG instance mounts. Keep the original source unchanged here to
+          // avoid accidental normalization.
+          setActiveMode(targetMode, currentContent);
+        }
       } catch (error) {
         setLastError(error instanceof Error ? error.message : '模式切换失败');
       }
     },
-    [activeTab.content, activeTab.mode, setActiveMode, setLastError],
+    [activeTab.content, activeTab.mode, requestModeSwitchPreview, setActiveMode, setLastError],
   );
 
   const handleEditorChange = useCallback(
@@ -3472,6 +3499,20 @@ export default function App() {
         onReloadDisk={() => void handleReloadExternal()}
         onOverwriteDisk={() => void handleOverwriteExternal()}
         onSaveAsCopy={() => void handleConflictSaveAsCopy()}
+      />
+
+      <ModeSwitchPreviewDialog
+        open={modeSwitchDialog.open}
+        fileName={activeTab.fileName}
+        originalMarkdown={modeSwitchDialog.originalMarkdown}
+        loading={modeSwitchDialog.loading}
+        preview={modeSwitchDialog.preview}
+        skippedLargeDocument={modeSwitchDialog.skippedLargeDocument}
+        error={modeSwitchDialog.error}
+        dontAskAgain={modeSwitchDontAskAgain}
+        onDontAskAgainChange={setModeSwitchDontAskAgain}
+        onCancel={cancelModeSwitchPreview}
+        onContinue={continueModeSwitchPreview}
       />
 
       <ExportDialog
