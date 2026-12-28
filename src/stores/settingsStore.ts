@@ -25,6 +25,7 @@ import {
   matchTypographyPresetIds,
   type TypographyMetrics,
 } from '../features/typography/typographyPresets';
+import { normalizeOutlineVisibleLevels } from '../features/outline/outlineView';
 
 interface SettingsStore extends AppSettings {
   hydrated: boolean;
@@ -62,6 +63,7 @@ interface SettingsStore extends AppSettings {
   setSentenceFocusHighlight: (enabled: boolean) => void;
   setSidebarWidth: (width: number) => void;
   setOutlineWidth: (width: number) => void;
+  setOutlineVisibleLevels: (levels: number[]) => void;
   resizeSidebarBy: (delta: number) => void;
   resizeOutlineBy: (delta: number) => void;
   setEditorMaxWidth: (width: number) => void;
@@ -94,6 +96,7 @@ function buildPayload(s: SettingsStore): AppSettings {
     sentenceFocusHighlight: s.sentenceFocusHighlight,
     sidebarWidth: s.sidebarWidth,
     outlineWidth: s.outlineWidth,
+    outlineVisibleLevels: s.outlineVisibleLevels,
     editorMaxWidth: s.editorMaxWidth,
     autoSave: s.autoSave,
     autoSaveDelay: s.autoSaveDelay,
@@ -439,6 +442,11 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   setOutlineWidth: (width) => {
     const clamped = Math.max(180, Math.min(380, Math.round(width)));
     set({ outlineWidth: clamped });
+    scheduleSave(get);
+  },
+
+  setOutlineVisibleLevels: (levels) => {
+    set({ outlineVisibleLevels: normalizeOutlineVisibleLevels(levels) });
     scheduleSave(get);
   },
 

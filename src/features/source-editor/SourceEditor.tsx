@@ -45,6 +45,7 @@ interface SourceEditorProps {
   onChange?: (markdown: string) => void;
   onSelectionChange?: (stats: SelectionStats | null) => void;
   onScrollProgress?: (progress: number, anchor?: HeadingScrollAnchor | null) => void;
+  onCursorLineChange?: (line: number) => void;
   onReady?: () => void;
 }
 
@@ -120,7 +121,7 @@ const lightThemeExtension = EditorView.theme({
 });
 
 export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
-  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, autoPairPunctuation = true, wrapSelectionWithPair = true, paragraphFocusMode = 'off', paragraphFocusDimLevel = 'medium', sentenceFocusHighlight = false, onOpenLink, onChange, onSelectionChange, onScrollProgress, onReady }, ref) {
+  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, autoPairPunctuation = true, wrapSelectionWithPair = true, paragraphFocusMode = 'off', paragraphFocusDimLevel = 'medium', sentenceFocusHighlight = false, onOpenLink, onChange, onSelectionChange, onScrollProgress, onCursorLineChange, onReady }, ref) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
     const autoPairRef = useRef(autoPairPunctuation);
@@ -139,6 +140,8 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
     const lastSelectionTextRef = useRef<string | null>(null);
     const onOpenLinkRef = useRef(onOpenLink);
     const onScrollProgressRef = useRef(onScrollProgress);
+    const onCursorLineChangeRef = useRef(onCursorLineChange);
+    const lastCursorLineRef = useRef<number | null>(null);
     const onReadyRef = useRef(onReady);
     const suppressScrollEventRef = useRef(false);
     const typewriterRef = useRef(typewriterMode);
@@ -147,6 +150,7 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
     onSelectionChangeRef.current = onSelectionChange;
     onOpenLinkRef.current = onOpenLink;
     onScrollProgressRef.current = onScrollProgress;
+    onCursorLineChangeRef.current = onCursorLineChange;
     onReadyRef.current = onReady;
     typewriterRef.current = typewriterMode;
     focusConfigRef.current = {
@@ -348,6 +352,13 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
           keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
           themeCompartment.of(theme === 'dark' ? oneDark : lightThemeExtension),
           EditorView.updateListener.of((update) => {
+            if (update.docChanged || update.selectionSet || update.focusChanged) {
+              const cursorLine = update.state.doc.lineAt(update.state.selection.main.head).number;
+              if (cursorLine !== lastCursorLineRef.current) {
+                lastCursorLineRef.current = cursorLine;
+                onCursorLineChangeRef.current?.(cursorLine);
+              }
+            }
             if (update.focusChanged && !update.view.hasFocus) {
               if (lastSelectionTextRef.current !== null) {
                 lastSelectionTextRef.current = null;

@@ -101,6 +101,7 @@ interface WysiwygEditorProps {
   onSelectionChange?: (stats: SelectionStats | null) => void;
   onReady?: () => void;
   onScrollProgress?: (progress: number, anchor?: HeadingScrollAnchor | null) => void;
+  onCursorHeadingIndex?: (index: number | null) => void;
 }
 
 function resolveWysiwygScrollContainer(root: HTMLElement | null): HTMLElement | null {
@@ -250,6 +251,28 @@ export function countProseMirrorHeadings(doc: ProseMirrorNode): number {
   return count;
 }
 
+/**
+ * Returns the 0-based index of the heading containing the cursor position, or
+ * of the last heading before it. Returns null when the position sits before the
+ * first heading.
+ */
+export function findProseMirrorHeadingIndexAtPos(
+  doc: ProseMirrorNode,
+  pos: number,
+): number | null {
+  let headingIndex = -1;
+  let active: number | null = null;
+  doc.descendants((node, nodePos) => {
+    if (node.type.name !== 'heading') return true;
+    headingIndex += 1;
+    if (nodePos <= pos) {
+      active = headingIndex;
+    }
+    return true;
+  });
+  return active;
+}
+
 function syncReadonlyDocument(
   crepe: Crepe,
   root: HTMLElement,
@@ -324,6 +347,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       onSelectionChange,
       onReady,
       onScrollProgress,
+      onCursorHeadingIndex,
     },
     ref,
   ) {
@@ -337,6 +361,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     const onSelectionChangeRef = useRef(onSelectionChange);
     const onReadyRef = useRef(onReady);
     const onScrollProgressRef = useRef(onScrollProgress);
+    const onCursorHeadingIndexRef = useRef(onCursorHeadingIndex);
     const suppressScrollEventRef = useRef(false);
     const onUploadImageRef = useRef(onUploadImage);
     const onImportRemoteImageRef = useRef(onImportRemoteImage);
@@ -364,6 +389,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     onSelectionChangeRef.current = onSelectionChange;
     onReadyRef.current = onReady;
     onScrollProgressRef.current = onScrollProgress;
+    onCursorHeadingIndexRef.current = onCursorHeadingIndex;
     onUploadImageRef.current = onUploadImage;
     onImportRemoteImageRef.current = onImportRemoteImage;
     proxyImageUrlRef.current = proxyImageUrl;
@@ -748,6 +774,21 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       });
 
       crepe.on((listener) => {
+        let lastHeadingIndex: number | null = null;
+        const emitHeadingIndex = (view: { state: EditorState }) => {
+          try {
+            const index = findProseMirrorHeadingIndexAtPos(
+              view.state.doc,
+              view.state.selection.from,
+            );
+            if (index !== lastHeadingIndex) {
+              lastHeadingIndex = index;
+              onCursorHeadingIndexRef.current?.(index);
+            }
+          } catch {
+            // Editor view may be torn down during unmount.
+          }
+        };
         listener.markdownUpdated((ctx, markdown, prevMarkdown) => {
           if (markdown !== prevMarkdown) {
             latestMarkdownRef.current = markdown;
@@ -756,6 +797,9 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
             );
             onChangeRef.current?.(markdown);
             scheduleCaretCenter();
+            if (!readOnly) {
+              emitHeadingIndex(ctx.get(editorViewCtx));
+            }
           }
         });
         if (!readOnly) {
@@ -777,11 +821,16 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
               selection.$from.doc.textBetween(selection.from, selection.to, '\n'),
             );
           };
-          listener.selectionUpdated((_ctx, selection) => emitSelection(selection));
+          listener.selectionUpdated((ctx, selection) => {
+            emitSelection(selection);
+            emitHeadingIndex(ctx.get(editorViewCtx));
+          });
           listener.blur(() => emitSelectionText(null));
           listener.focus((ctx) => {
             try {
-              emitSelection(ctx.get(editorViewCtx).state.selection);
+              const view = ctx.get(editorViewCtx);
+              emitSelection(view.state.selection);
+              emitHeadingIndex(view);
             } catch {
               emitSelectionText(null);
             }

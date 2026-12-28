@@ -51,6 +51,7 @@ describe('settingsService compatibility', () => {
     expect(loaded.sentenceFocusHighlight).toBe(false);
     expect(loaded.openFiles).toEqual([]);
     expect(loaded.activeFilePath).toBeNull();
+    expect(loaded.outlineVisibleLevels).toEqual([1, 2, 3, 4, 5, 6]);
     expect(loaded.window).toEqual({
       width: 1000,
       height: DEFAULT_SETTINGS.window.height,
@@ -77,6 +78,15 @@ describe('settingsService compatibility', () => {
 
     const withDefaults = mergeSettingsWithDefaults({ editorLineHeight: undefined });
     expect(withDefaults.editorLineHeight).toBe(DEFAULT_SETTINGS.editorLineHeight);
+
+    const withOutlineLevels = mergeSettingsWithDefaults({
+      outlineVisibleLevels: [3, 1, 3, 9] as never,
+    });
+    expect(withOutlineLevels.outlineVisibleLevels).toEqual([1, 3]);
+    const withInvalidOutlineLevels = mergeSettingsWithDefaults({
+      outlineVisibleLevels: 'all' as never,
+    });
+    expect(withInvalidOutlineLevels.outlineVisibleLevels).toEqual([1, 2, 3, 4, 5, 6]);
 
     const withKeybindings = mergeSettingsWithDefaults({
       keybindings: {

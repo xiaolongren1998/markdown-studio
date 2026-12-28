@@ -27,6 +27,7 @@ import {
 } from '../../features/theme/themePack';
 import { matchTypographyPresetIds } from '../../features/typography/typographyPresets';
 import { sanitizeFontFamily } from '../../utils/fontFamily';
+import { normalizeOutlineVisibleLevels } from '../../features/outline/outlineView';
 
 const LOCAL_STORAGE_KEY = 'markdown-studio.settings';
 
@@ -175,6 +176,7 @@ export function mergeSettingsWithDefaults(loaded: Partial<AppSettings> | null | 
     keybindings: sanitizeKeybindings(source.keybindings),
     customThemes,
     activeThemeId: normalizeActiveThemeId(source.activeThemeId, customThemes),
+    outlineVisibleLevels: normalizeOutlineVisibleLevels(source.outlineVisibleLevels),
   };
 }
 

@@ -33,6 +33,7 @@ function sampleSettings(): AppSettings {
     paragraphSpacing: 1.4,
     editorMaxWidth: 1200,
     sidebarWidth: 260,
+    outlineVisibleLevels: [1, 2],
     autoSave: false,
     autoSaveDelay: 2500,
     keybindings: { 'file.save': 'Ctrl+Alt+S' },
@@ -64,6 +65,7 @@ describe('settings export', () => {
     expect(exported.settings.bodyFontFamily).toBe("'Noto Sans CJK SC', sans-serif");
     expect(exported.settings.codeFontFamily).toBe("'JetBrains Mono', monospace");
     expect(exported.settings.paragraphSpacing).toBe(1.4);
+    expect(exported.settings.outlineVisibleLevels).toEqual([1, 2]);
     expect(exported.settings.keybindings).toEqual({ 'file.save': 'Ctrl+Alt+S' });
     expect(exported.settings.customThemes).toEqual([sampleThemePack]);
     expect(exported.settings.activeThemeId).toBe('ocean');
@@ -111,6 +113,7 @@ describe('settings export', () => {
       sentenceFocusHighlight: false,
       sidebarWidth: 260,
       outlineWidth: 220,
+      outlineVisibleLevels: [1, 2],
       editorMaxWidth: 1200,
       autoSave: false,
       autoSaveDelay: 2500,
@@ -222,6 +225,25 @@ describe('settings import validation', () => {
       parseSettingsImport(wrap({ typographyRules: { 'cjk-latin-spacing': 'yes' } })),
     ).toThrow('typographyRules.cjk-latin-spacing 必须是布尔值');
     expect(() => parseSettingsImport(wrap({ futureField: true }))).toThrow('没有可导入的设置项');
+    expect(() => parseSettingsImport(wrap({ outlineVisibleLevels: 'all' }))).toThrow(
+      'outlineVisibleLevels 必须是 1–6 的标题层级数组',
+    );
+    expect(() => parseSettingsImport(wrap({ outlineVisibleLevels: [1, 7] }))).toThrow(
+      'outlineVisibleLevels 包含无效标题层级：7',
+    );
+    expect(() => parseSettingsImport(wrap({ outlineVisibleLevels: [2, '3'] }))).toThrow(
+      'outlineVisibleLevels 包含无效标题层级：3',
+    );
+  });
+
+  it('deduplicates and sorts outline visible levels on import', () => {
+    const parsed = parseSettingsImport(
+      wrap({ outlineVisibleLevels: [3, 1, 3, 2] }),
+    );
+    expect(parsed.settings.outlineVisibleLevels).toEqual([1, 2, 3]);
+
+    const empty = parseSettingsImport(wrap({ outlineVisibleLevels: [] }));
+    expect(empty.settings.outlineVisibleLevels).toEqual([]);
   });
 
   it('sanitizes typography rule switches and warns about unknown rules', () => {

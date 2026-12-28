@@ -63,6 +63,10 @@ import {
   type SelectionStats,
 } from './core/markdown/outline';
 import { findOutlineItemByAnchor } from './core/markdown/headingAnchor';
+import {
+  findActiveOutlineIndexByLine,
+  resolveActiveOutlineIndex,
+} from './features/outline/outlineView';
 import { findNearestHeadingAtOrBefore } from './features/health/healthNavigation';
 import type { DocumentHealthIssue } from './features/health/documentHealth';
 import type { TypographyFixPlan, TypographyIssue } from './core/markdown/typography';
@@ -250,6 +254,7 @@ export default function App() {
     sentenceFocusHighlight,
     sidebarWidth,
     outlineWidth,
+    outlineVisibleLevels,
     editorMaxWidth,
     defaultMode,
     defaultFontSize,
@@ -277,6 +282,7 @@ export default function App() {
     toggleOutline,
     resizeSidebarBy,
     resizeOutlineBy,
+    setOutlineVisibleLevels,
     setEditorMaxWidth,
     setLastWorkspace,
     setSidebarRoot,
@@ -294,6 +300,7 @@ export default function App() {
   const [liveMarkdown, setLiveMarkdown] = useState<string>(activeTab.content);
   const [splitPreviewMarkdown, setSplitPreviewMarkdown] = useState<string>(activeTab.content);
   const [selectionStats, setSelectionStats] = useState<SelectionStats | null>(null);
+  const [activeHeadingIndex, setActiveHeadingIndex] = useState<number | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [historyDialogOpen, setHistoryDialogOpen] = useState<boolean>(false);
@@ -356,6 +363,7 @@ export default function App() {
   const sidebarPanelRef = useRef<SidebarPanelHandle | null>(null);
   const editorRef = useRef<EditorHandle | null>(null);
   const splitPreviewEditorRef = useRef<EditorHandle | null>(null);
+  const outlineItemsRef = useRef<OutlineItem[]>([]);
   const compositionTrackerRef = useRef(createCompositionTracker());
   const splitScrollSyncRef = useRef<ReturnType<typeof createBidirectionalScrollSync> | null>(null);
   if (!splitScrollSyncRef.current) {
@@ -776,6 +784,7 @@ export default function App() {
     [deferredMarkdown, showOutline, focusMode],
   );
   const outlineItems = markdownAnalysis?.outline ?? [];
+  outlineItemsRef.current = outlineItems;
 
   const buildNavigationEntryForActiveTab = useCallback((): NavigationEntry | null => {
     const base = { tabId: activeTab.id, filePath: activeTab.filePath, timestamp: Date.now() };
@@ -2118,12 +2127,44 @@ export default function App() {
     setEditorReadyRevision((revision) => revision + 1);
   }, []);
 
+  const handleEditorScrollAnchor = useCallback(
+    (_progress: number, anchor?: { index: number; progress: number } | null) => {
+      setActiveHeadingIndex(resolveActiveOutlineIndex(anchor, outlineItemsRef.current));
+    },
+    [],
+  );
+
+  const handleCursorLineChange = useCallback((line: number) => {
+    setActiveHeadingIndex(findActiveOutlineIndexByLine(outlineItemsRef.current, line));
+  }, []);
+
+  const handleCursorHeadingIndex = useCallback((index: number | null) => {
+    setActiveHeadingIndex(index);
+  }, []);
+
+  useEffect(() => {
+    setActiveHeadingIndex(null);
+  }, [activeTab.id, activeTab.mode]);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    const nav = editor?.getNavigationState?.();
+    if (!nav) return;
+    if (nav.headingAnchor) {
+      setActiveHeadingIndex(resolveActiveOutlineIndex(nav.headingAnchor, outlineItemsRef.current));
+    } else if (nav.cursorLine != null) {
+      setActiveHeadingIndex(findActiveOutlineIndexByLine(outlineItemsRef.current, nav.cursorLine));
+    }
+  }, [activeTab.id, activeTab.mode, editorReadyRevision]);
+
   const handleSourceScrollProgress = useCallback((progress: number, anchor?: { index: number; progress: number } | null) => {
+    setActiveHeadingIndex(resolveActiveOutlineIndex(anchor, outlineItemsRef.current));
     if (anchor && splitPreviewEditorRef.current?.scrollToHeadingAnchor?.(anchor)) return;
     splitScrollSyncRef.current?.sourceScrolled(progress);
   }, []);
 
   const handlePreviewScrollProgress = useCallback((progress: number, anchor?: { index: number; progress: number } | null) => {
+    setActiveHeadingIndex(resolveActiveOutlineIndex(anchor, outlineItemsRef.current));
     if (anchor && editorRef.current?.scrollToHeadingAnchor?.(anchor)) return;
     splitScrollSyncRef.current?.previewScrolled(progress);
   }, []);
@@ -2140,6 +2181,10 @@ export default function App() {
           (currentEntry.line != null && Math.abs(currentEntry.line - item.line) <= 2));
       if (!alreadyAtHeading && currentEntry) pushNavigationSource(currentEntry);
       editorRef.current?.scrollToHeading?.(item.line, item.text);
+      const targetIndex = outlineItemsRef.current.findIndex(
+        (entry) => entry.line === item.line && entry.text === item.text,
+      );
+      if (targetIndex >= 0) setActiveHeadingIndex(targetIndex);
       if (!alreadyAtHeading) {
         recordNavigationEntry({
           tabId: activeTab.id,
@@ -3242,6 +3287,8 @@ export default function App() {
                 onOpenLink={(href) => void handleOpenLink(href)}
                 onChange={handleEditorChange}
                 onSelectionChange={setSelectionStats}
+                onScrollProgress={handleEditorScrollAnchor}
+                onCursorHeadingIndex={handleCursorHeadingIndex}
               />
             )}
             {activeTab.mode === 'source' && (
@@ -3262,6 +3309,8 @@ export default function App() {
                 onReady={handleEditorReady}
                 onChange={handleEditorChange}
                 onSelectionChange={setSelectionStats}
+                onScrollProgress={handleEditorScrollAnchor}
+                onCursorLineChange={handleCursorLineChange}
               />
             )}
             {activeTab.mode === 'split' && (
@@ -3285,6 +3334,7 @@ export default function App() {
                     onChange={handleEditorChange}
                     onSelectionChange={setSelectionStats}
                     onScrollProgress={handleSourceScrollProgress}
+                    onCursorLineChange={handleCursorLineChange}
                   />
                 </div>
                 <div className="split-pane-right">
@@ -3309,7 +3359,15 @@ export default function App() {
             <ResizeHandle direction="right" onResize={resizeOutlineBy} />
             <OutlinePanel
               width={outlineWidth}
+              documentKey={activeTab.id}
               items={outlineItems}
+              activeHeadingId={
+                activeHeadingIndex != null
+                  ? outlineItems[Math.min(activeHeadingIndex, outlineItems.length - 1)]?.id ?? null
+                  : null
+              }
+              visibleLevels={outlineVisibleLevels}
+              onChangeVisibleLevels={setOutlineVisibleLevels}
               onSelectHeading={handleSelectHeading}
               onClose={toggleOutline}
             />

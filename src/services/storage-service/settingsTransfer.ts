@@ -23,6 +23,7 @@ import {
   type AppSettings,
 } from '../../types/settings';
 import { sanitizeFontFamily } from '../../utils/fontFamily';
+import { normalizeOutlineVisibleLevels } from '../../features/outline/outlineView';
 
 export const SETTINGS_EXPORT_SCHEMA_VERSION = 1;
 
@@ -189,6 +190,24 @@ function validatePortableField(key: PortableSettingKey, value: unknown, warnings
       return Math.round(validateNumberField(key, value, 180, 420, 'px'));
     case 'outlineWidth':
       return Math.round(validateNumberField(key, value, 180, 380, 'px'));
+    case 'outlineVisibleLevels': {
+      if (!Array.isArray(value)) {
+        throw new SettingsImportError('字段 outlineVisibleLevels 必须是 1–6 的标题层级数组');
+      }
+      for (const entry of value) {
+        if (
+          typeof entry !== 'number' ||
+          !Number.isInteger(entry) ||
+          entry < 1 ||
+          entry > 6
+        ) {
+          throw new SettingsImportError(
+            `字段 outlineVisibleLevels 包含无效标题层级：${String(entry)}`,
+          );
+        }
+      }
+      return normalizeOutlineVisibleLevels(value);
+    }
     case 'editorMaxWidth': {
       const numeric = validateNumberField(key, value, 0, 2400, 'px');
       if (numeric !== 0 && numeric < 640) {

@@ -36,6 +36,17 @@ describe('settingsStore panel resizing', () => {
     store.resizeOutlineBy(-300);
     expect(useSettingsStore.getState().outlineWidth).toBe(180);
   });
+
+  it('normalizes and stores visible outline levels', () => {
+    const store = useSettingsStore.getState();
+    expect(useSettingsStore.getState().outlineVisibleLevels).toEqual([1, 2, 3, 4, 5, 6]);
+
+    store.setOutlineVisibleLevels([4, 2, 2, 8]);
+    expect(useSettingsStore.getState().outlineVisibleLevels).toEqual([2, 4]);
+
+    store.setOutlineVisibleLevels([]);
+    expect(useSettingsStore.getState().outlineVisibleLevels).toEqual([]);
+  });
 });
 
 

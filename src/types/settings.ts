@@ -56,6 +56,7 @@ export interface AppSettings {
   sentenceFocusHighlight: boolean;
   sidebarWidth: number;
   outlineWidth: number;
+  outlineVisibleLevels: number[];
   editorMaxWidth: number;
   autoSave: boolean;
   autoSaveDelay: number;
@@ -94,6 +95,7 @@ export const DEFAULT_SETTINGS: AppSettings = {  theme: 'system',
   sentenceFocusHighlight: false,
   sidebarWidth: 240,
   outlineWidth: 220,
+  outlineVisibleLevels: [1, 2, 3, 4, 5, 6],
   editorMaxWidth: 0,
   autoSave: true,
   autoSaveDelay: 1500,
