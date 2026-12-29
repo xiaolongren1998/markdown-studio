@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import type { ExportTheme, PdfPageSize } from '../../core/markdown/exporter';
 import {
   EXPORT_PRESET_VERSION,
@@ -10,10 +11,25 @@ import {
   findExportPresetByName,
   normalizeExportPresetName,
   validateExportPresetName,
+  type ExportFormat,
   type ExportPreset,
   type ExportPresetOptions,
 } from '../../core/markdown/exportPresets';
+import {
+  PANDOC_FORMATS,
+  PANDOC_HIGHLIGHT_LIMITATION_NOTE,
+  PANDOC_INSTALL_URL,
+  PANDOC_MIN_VERSION,
+  buildPandocInstallGuide,
+  formatPandocDetectionMessage,
+  getPandocFormatInfo,
+  isPandocExportFormat,
+  type PandocDetection,
+  type PandocExportFormat,
+} from '../../core/markdown/pandocExport';
+import { pandocExportService } from '../../services/export-service/pandocExportService';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 interface ExportDialogProps {
   open: boolean;
@@ -30,7 +46,21 @@ interface ExportDialogProps {
     includeFrontMatter: boolean;
     showPageHeader: boolean;
   }) => Promise<void>;
+  onExportPandoc: (opts: {
+    title: string;
+    format: PandocExportFormat;
+    cssPath?: string;
+    templatePath?: string;
+  }) => Promise<void>;
   onClose: () => void;
+}
+
+function openExternalUrl(url: string): void {
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    void openUrl(url).catch(() => undefined);
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 type PresetFeedback = { kind: 'error' | 'info'; message: string };
@@ -43,13 +73,15 @@ export function ExportDialog({
   defaultTitle,
   onExportHtml,
   onExportPdf,
+  onExportPandoc,
   onClose,
 }: ExportDialogProps) {
   const exportPresets = useSettingsStore((state) => state.exportPresets);
   const saveExportPreset = useSettingsStore((state) => state.saveExportPreset);
   const deleteExportPreset = useSettingsStore((state) => state.deleteExportPreset);
+  const pandocPath = useSettingsStore((state) => state.pandocPath);
 
-  const [format, setFormat] = useState<'html' | 'pdf'>('html');
+  const [format, setFormat] = useState<ExportFormat>('html');
   const [theme, setTheme] = useState<ExportTheme>('light');
   const [pageSize, setPageSize] = useState<PdfPageSize>('A4');
   const [marginMm, setMarginMm] = useState<number>(18);
@@ -62,7 +94,86 @@ export function ExportDialog({
   const [presetFeedback, setPresetFeedback] = useState<PresetFeedback | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
 
+  const [pandocDetection, setPandocDetection] = useState<PandocDetection | null>(null);
+  const [pandocChecking, setPandocChecking] = useState<boolean>(false);
+  const [pandocNotice, setPandocNotice] = useState<string>('');
+  const [cssPath, setCssPath] = useState<string>('');
+  const [templatePath, setTemplatePath] = useState<string>('');
+  const detectionRequestRef = useRef(0);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const requestId = ++detectionRequestRef.current;
+    setPandocChecking(true);
+    setPandocNotice('');
+    void pandocExportService
+      .detectPandoc(pandocPath)
+      .then((result) => {
+        if (cancelled || requestId !== detectionRequestRef.current) return;
+        setPandocDetection(result);
+      })
+      .finally(() => {
+        if (cancelled || requestId !== detectionRequestRef.current) return;
+        setPandocChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, pandocPath]);
+
   if (!open) return null;
+
+  const refreshPandocDetection = async () => {
+    const requestId = ++detectionRequestRef.current;
+    setPandocChecking(true);
+    setPandocNotice('');
+    try {
+      const result = await pandocExportService.detectPandoc(pandocPath);
+      if (requestId !== detectionRequestRef.current) return;
+      setPandocDetection(result);
+    } finally {
+      if (requestId === detectionRequestRef.current) {
+        setPandocChecking(false);
+      }
+    }
+  };
+
+  const isPandocFormat = isPandocExportFormat(format);
+  const pandocInfo = isPandocFormat ? getPandocFormatInfo(format) : null;
+  const pandocAvailable = Boolean(pandocDetection?.available && pandocDetection.supported);
+
+  const handlePickPandocFile = async (kind: 'css' | 'template') => {
+    if (!pandocInfo) return;
+    const filters =
+      kind === 'css'
+        ? [{ name: 'CSS 样式文件', extensions: pandocInfo.cssExtensions }]
+        : [{ name: '模板文件', extensions: pandocInfo.templateExtensions }];
+    try {
+      const selected = await pandocExportService.pickAuxiliaryFile(filters);
+      if (!selected) return;
+      if (kind === 'css') {
+        setCssPath(selected);
+        setPandocNotice(`已选择 CSS 文件：${selected}`);
+      } else {
+        setTemplatePath(selected);
+        setPandocNotice(`已选择模板文件：${selected}`);
+      }
+    } catch (error) {
+      setPandocNotice(
+        `选择文件失败：${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  };
+
+  const handleCopyPandocGuide = async () => {
+    try {
+      await copyTextToClipboard(buildPandocInstallGuide());
+      setPandocNotice('已复制 Pandoc 安装指引');
+    } catch {
+      setPandocNotice('复制安装指引失败，请检查剪贴板权限');
+    }
+  };
 
   const options: ExportPresetOptions = {
     format,
@@ -241,13 +352,20 @@ export function ExportDialog({
     try {
       if (format === 'html') {
         await onExportHtml({ title: defaultTitle, theme, includeFrontMatter });
-      } else {
+      } else if (format === 'pdf') {
         await onExportPdf({
           title: defaultTitle,
           pageSize,
           marginMm,
           includeFrontMatter,
           showPageHeader,
+        });
+      } else {
+        await onExportPandoc({
+          title: defaultTitle,
+          format,
+          cssPath: cssPath || undefined,
+          templatePath: templatePath || undefined,
         });
       }
       onClose();
@@ -378,12 +496,19 @@ export function ExportDialog({
             <select
               value={format}
               onChange={(e) => {
-                setFormat(e.target.value as 'html' | 'pdf');
+                setFormat(e.target.value as ExportFormat);
                 clearTransientPresetState();
               }}
             >
               <option value="html">HTML（独立网页文件）</option>
               <option value="pdf">PDF（直接保存文件）</option>
+              <optgroup label="Pandoc 扩展格式（需本机安装 Pandoc）">
+                {PANDOC_FORMATS.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.label}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </label>
 
@@ -402,7 +527,7 @@ export function ExportDialog({
                 <option value="paper">暖纸 (Paper)</option>
               </select>
             </label>
-          ) : (
+          ) : format === 'pdf' ? (
             <>
               <label className="form-row">
                 <span>纸张大小</span>
@@ -443,7 +568,105 @@ export function ExportDialog({
                 <span>显示页眉（文档标题与日期）</span>
               </label>
             </>
-          )}
+          ) : null}
+
+          {isPandocFormat && pandocInfo ? (
+            <div className="export-pandoc-panel" role="group" aria-label="Pandoc 导出设置">
+              <p className="export-preset-hint">{pandocInfo.description}</p>
+              <p
+                className={`export-pandoc-status${pandocAvailable ? ' is-ready' : ' is-warning'}`}
+                role="status"
+              >
+                {pandocChecking
+                  ? '正在检测本机 Pandoc...'
+                  : pandocDetection
+                    ? formatPandocDetectionMessage(pandocDetection)
+                    : '尚未检测 Pandoc'}
+              </p>
+              <div className="export-pandoc-actions">
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  disabled={pandocChecking}
+                  onClick={() => void refreshPandocDetection()}
+                >
+                  重新检测
+                </button>
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={() => openExternalUrl(PANDOC_INSTALL_URL)}
+                >
+                  打开安装指引
+                </button>
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={() => void handleCopyPandocGuide()}
+                >
+                  复制安装指引
+                </button>
+              </div>
+              {pandocNotice ? (
+                <p className="export-preset-hint" role="status">
+                  {pandocNotice}
+                </p>
+              ) : null}
+              {!pandocChecking && !pandocAvailable ? (
+                <p className="export-pandoc-warning" role="alert">
+                  {`未检测到可用的 Pandoc（需要 ${PANDOC_MIN_VERSION} 或更高版本），DOCX / EPUB / LaTeX 导出已禁用；HTML 与 PDF 导出不受影响。可在“设置 → 外部工具”中配置 Pandoc 可执行文件路径。`}
+                </p>
+              ) : null}
+              <p className="export-preset-hint">{PANDOC_HIGHLIGHT_LIMITATION_NOTE}</p>
+              {pandocInfo.supportsCss ? (
+                <div className="export-pandoc-file">
+                  <span>{pandocInfo.cssLabel}</span>
+                  <span className="export-pandoc-file-path">{cssPath || '未选择'}</span>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => void handlePickPandocFile('css')}
+                  >
+                    选择...
+                  </button>
+                  {cssPath ? (
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      onClick={() => setCssPath('')}
+                    >
+                      清除
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              {pandocInfo.supportsTemplate ? (
+                <div className="export-pandoc-file">
+                  <span>{pandocInfo.templateLabel}</span>
+                  <span className="export-pandoc-file-path">{templatePath || '未选择'}</span>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => void handlePickPandocFile('template')}
+                  >
+                    选择...
+                  </button>
+                  {templatePath ? (
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      onClick={() => setTemplatePath('')}
+                    >
+                      清除
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              <p className="export-preset-hint">
+                导出时会把当前 Markdown 写入临时文件交给本机 Pandoc 处理，失败、超时或取消不会覆盖已有目标文件；相对路径图片从文档目录与工作区目录解析。
+              </p>
+            </div>
+          ) : null}
 
           <label className="form-check">
             <input
@@ -461,13 +684,28 @@ export function ExportDialog({
             <button type="button" className="secondary-btn" onClick={onClose}>
               取消
             </button>
+            {exporting && isPandocFormat ? (
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => void pandocExportService.cancelActiveExport()}
+              >
+                取消导出
+              </button>
+            ) : null}
             <button
               type="button"
               className="primary-btn"
-              disabled={exporting}
+              disabled={exporting || (isPandocFormat && !pandocAvailable)}
               onClick={() => void handleConfirm()}
             >
-              {exporting ? '处理中...' : format === 'html' ? '导出 HTML' : '导出 PDF'}
+              {exporting
+                ? '处理中...'
+                : format === 'html'
+                  ? '导出 HTML'
+                  : format === 'pdf'
+                    ? '导出 PDF'
+                    : `导出 ${format.toUpperCase()}`}
             </button>
           </div>
         </div>

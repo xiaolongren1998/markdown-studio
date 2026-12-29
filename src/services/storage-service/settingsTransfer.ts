@@ -30,6 +30,7 @@ import {
   type MarkdownExtensionId,
 } from '../../core/markdown/extensions';
 import { validateExportPresetsForImport } from '../../core/markdown/exportPresets';
+import { validatePandocPathInput } from '../../core/markdown/pandocExport';
 
 export const SETTINGS_EXPORT_SCHEMA_VERSION = 1;
 
@@ -209,6 +210,16 @@ function validatePortableField(key: PortableSettingKey, value: unknown, warnings
           error instanceof Error ? error.message : '字段 exportPresets 无效',
         );
       }
+    }
+    case 'pandocPath': {
+      if (typeof value !== 'string') {
+        throw new SettingsImportError('字段 pandocPath 必须是字符串');
+      }
+      const validated = validatePandocPathInput(value);
+      if (!validated.ok) {
+        throw new SettingsImportError(`字段 pandocPath 无效：${validated.error}`);
+      }
+      return validated.path;
     }
     case 'paragraphFocusMode':
       if (!isParagraphFocusMode(value)) {

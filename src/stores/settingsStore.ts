@@ -35,6 +35,7 @@ import {
   upsertExportPreset,
   type ExportPreset,
 } from '../core/markdown/exportPresets';
+import { sanitizePandocPath } from '../core/markdown/pandocExport';
 
 interface SettingsStore extends AppSettings {
   hydrated: boolean;
@@ -73,6 +74,7 @@ interface SettingsStore extends AppSettings {
   setMarkdownExtension: (id: MarkdownExtensionId, enabled: boolean) => void;
   saveExportPreset: (preset: ExportPreset) => void;
   deleteExportPreset: (id: string) => void;
+  setPandocPath: (path: string) => void;
   setSidebarWidth: (width: number) => void;
   setOutlineWidth: (width: number) => void;
   setOutlineVisibleLevels: (levels: number[]) => void;
@@ -108,6 +110,7 @@ function buildPayload(s: SettingsStore): AppSettings {
     sentenceFocusHighlight: s.sentenceFocusHighlight,
     extensions: s.extensions,
     exportPresets: s.exportPresets,
+    pandocPath: s.pandocPath,
     sidebarWidth: s.sidebarWidth,
     outlineWidth: s.outlineWidth,
     outlineVisibleLevels: s.outlineVisibleLevels,
@@ -465,6 +468,11 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     set((state) => ({
       exportPresets: removeExportPreset(state.exportPresets, id),
     }));
+    scheduleSave(get);
+  },
+
+  setPandocPath: (path) => {
+    set({ pandocPath: sanitizePandocPath(path) });
     scheduleSave(get);
   },
 

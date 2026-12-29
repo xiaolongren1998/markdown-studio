@@ -113,6 +113,7 @@ describe('settings export', () => {
       sentenceFocusHighlight: false,
       extensions: { ...DEFAULT_SETTINGS.extensions },
       exportPresets: [],
+      pandocPath: '',
       sidebarWidth: 260,
       outlineWidth: 220,
       outlineVisibleLevels: [1, 2],
@@ -332,11 +333,40 @@ describe('settings import validation', () => {
       parseSettingsImport(
         wrap({
           exportPresets: [
-            { id: 'a', name: '预设', options: { format: 'docx' } },
+            { id: 'a', name: '预设', options: { format: 'rtf' } },
           ],
         }),
       ),
-    ).toThrow('字段 exportPresets[0].options.format 必须是 html 或 pdf');
+    ).toThrow('字段 exportPresets[0].options.format 必须是 html、pdf、docx、epub 或 latex');
+    expect(() =>
+      parseSettingsImport(
+        wrap({
+          exportPresets: [
+            { id: 'docx-preset', name: 'Word 预设', options: { format: 'docx' } },
+          ],
+        }),
+      ),
+    ).not.toThrow();
+  });
+
+  it('validates pandocPath on import', () => {
+    const parsed = parseSettingsImport(
+      wrap({ pandocPath: '  C:\\Program Files\\Pandoc\\pandoc.exe  ' }),
+    );
+    expect(parsed.settings.pandocPath).toBe('C:\\Program Files\\Pandoc\\pandoc.exe');
+
+    const cleared = parseSettingsImport(wrap({ pandocPath: '   ' }));
+    expect(cleared.settings.pandocPath).toBe('');
+
+    expect(() => parseSettingsImport(wrap({ pandocPath: 42 }))).toThrow(
+      '字段 pandocPath 必须是字符串',
+    );
+    expect(() => parseSettingsImport(wrap({ pandocPath: 'pandoc.exe' }))).toThrow(
+      '字段 pandocPath 无效：请输入 Pandoc 可执行文件的完整路径',
+    );
+    expect(() => parseSettingsImport(wrap({ pandocPath: 'C:\\Pandoc\\bad\nname.exe' }))).toThrow(
+      '字段 pandocPath 无效：Pandoc 路径不能包含换行或控制字符',
+    );
   });
 
   it('accepts theme packs and warns when the active theme is missing', () => {

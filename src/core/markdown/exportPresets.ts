@@ -1,6 +1,7 @@
 import type { ExportTheme, PdfPageSize } from './exporter';
+import { isPandocExportFormat, type PandocExportFormat } from './pandocExport';
 
-export type ExportFormat = 'html' | 'pdf';
+export type ExportFormat = 'html' | 'pdf' | PandocExportFormat;
 
 export interface ExportPresetOptions {
   format: ExportFormat;
@@ -46,7 +47,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isExportFormat(value: unknown): value is ExportFormat {
-  return value === 'html' || value === 'pdf';
+  return value === 'html' || value === 'pdf' || isPandocExportFormat(value);
 }
 
 function isExportTheme(value: unknown): value is ExportTheme {
@@ -279,7 +280,7 @@ export function validateExportPresetsForImport(
     const opts = options as Record<string, unknown>;
     if (opts.format !== undefined && !isExportFormat(opts.format)) {
       throw new Error(
-        `字段 exportPresets[${index}].options.format 必须是 html 或 pdf`,
+        `字段 exportPresets[${index}].options.format 必须是 html、pdf、docx、epub 或 latex`,
       );
     }
     if (opts.theme !== undefined && !isExportTheme(opts.theme)) {

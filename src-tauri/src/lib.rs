@@ -1,6 +1,7 @@
 mod document_history;
 mod fs_commands;
 mod image_commands;
+mod pandoc_export;
 mod pdf_export;
 mod recovery_commands;
 mod settings;
@@ -18,6 +19,7 @@ use image_commands::{
     copy_document_assets_for_save_as, copy_image_to_assets, download_remote_image_to_assets,
     read_image_as_data_url, save_image_bytes,
 };
+use pandoc_export::{cancel_pandoc_export, detect_pandoc, export_with_pandoc};
 use pdf_export::export_html_to_pdf;
 use recovery_commands::{
     append_app_log, delete_recovery_snapshot, list_recovery_snapshots, save_recovery_snapshot,
@@ -270,6 +272,9 @@ pub fn run() {
             copy_document_assets_for_save_as,
             download_remote_image_to_assets,
             export_html_to_pdf,
+            detect_pandoc,
+            export_with_pandoc,
+            cancel_pandoc_export,
             scan_workspace_image_assets,
             snapshot_workspace_markdown_documents,
             preflight_workspace_image_rename,

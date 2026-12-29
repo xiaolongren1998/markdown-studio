@@ -119,6 +119,8 @@ pub struct AppSettings {
     pub extensions: MarkdownExtensions,
     #[serde(default)]
     pub export_presets: Vec<ExportPreset>,
+    #[serde(default)]
+    pub pandoc_path: String,
     pub sidebar_width: u32,
     pub outline_width: u32,
     #[serde(default)]
@@ -246,6 +248,7 @@ impl Default for AppSettings {
             sentence_focus_highlight: false,
             extensions: MarkdownExtensions::default(),
             export_presets: Vec::new(),
+            pandoc_path: String::new(),
             sidebar_width: 240,
             outline_width: 220,
             editor_max_width: 0,
@@ -393,6 +396,7 @@ mod tests {
         assert!(!settings.extensions.subscript);
         assert!(!settings.extensions.definition_list);
         assert!(settings.export_presets.is_empty());
+        assert_eq!(settings.pandoc_path, "");
         assert_eq!(
             settings.typography_rules.get("cjk-latin-spacing").copied(),
             Some(true)
@@ -466,8 +470,21 @@ mod tests {
     }
 
     #[test]
-    fn serializes_and_restores_custom_themes() {
+    fn serializes_and_restores_pandoc_path() {
         let mut settings: AppSettings = serde_json::from_str(LEGACY_SETTINGS).unwrap();
+        settings.pandoc_path = "C:\\Program Files\\Pandoc\\pandoc.exe".to_string();
+
+        let serialized = serde_json::to_string(&settings).unwrap();
+        assert!(serialized.contains("\"pandocPath\""));
+        let restored: AppSettings = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(
+            restored.pandoc_path,
+            "C:\\Program Files\\Pandoc\\pandoc.exe"
+        );
+    }
+
+    #[test]
+    fn serializes_and_restores_custom_themes() {        let mut settings: AppSettings = serde_json::from_str(LEGACY_SETTINGS).unwrap();
         settings.custom_themes = vec![serde_json::json!({
             "id": "ocean",
             "name": "Ocean",

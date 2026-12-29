@@ -37,6 +37,17 @@ import {
   MARKDOWN_EXTENSION_ORDER,
 } from '../../core/markdown/extensions';
 import {
+  PANDOC_HIGHLIGHT_LIMITATION_NOTE,
+  PANDOC_INSTALL_URL,
+  PANDOC_MIN_VERSION,
+  buildPandocInstallGuide,
+  formatPandocDetectionMessage,
+  validatePandocPathInput,
+  type PandocDetection,
+} from '../../core/markdown/pandocExport';
+import { pandocExportService } from '../../services/export-service/pandocExportService';
+import { copyTextToClipboard } from '../../utils/clipboard';
+import {
   AUTO_SAVE_DELAY_RANGE,
   EDITOR_FONT_SIZE_RANGE,
   EDITOR_LINE_HEIGHT_RANGE,
@@ -67,12 +78,13 @@ interface SettingsDialogProps {
   onClose: () => void;
 }
 
-type SettingsSection = 'appearance' | 'editor' | 'files' | 'shortcuts' | 'about';
+type SettingsSection = 'appearance' | 'editor' | 'files' | 'tools' | 'shortcuts' | 'about';
 
 const SECTIONS: Array<{ id: SettingsSection; label: string }> = [
   { id: 'appearance', label: '外观' },
   { id: 'editor', label: '编辑' },
   { id: 'files', label: '文件与保存' },
+  { id: 'tools', label: '外部工具' },
   { id: 'shortcuts', label: '快捷键' },
   { id: 'about', label: '关于' },
 ];
@@ -111,6 +123,12 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
   const [transferMessage, setTransferMessage] = useState('');
   const [themeMessage, setThemeMessage] = useState('');
   const [showThemeTemplate, setShowThemeTemplate] = useState(false);
+  const [pandocInput, setPandocInput] = useState('');
+  const [pandocDetection, setPandocDetection] = useState<PandocDetection | null>(null);
+  const [pandocChecking, setPandocChecking] = useState(false);
+  const [pandocNotice, setPandocNotice] = useState('');
+  const [pandocError, setPandocError] = useState('');
+  const pandocDetectionRequestRef = useRef(0);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -144,6 +162,8 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     keybindings,
     customThemes,
     activeThemeId,
+    pandocPath,
+    setPandocPath,
     setTheme,
     setDefaultMode,
     setShowRevisionInStatusBar,
@@ -234,6 +254,29 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
       if (previousFocus?.isConnected) previousFocus.focus();
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setPandocInput(pandocPath);
+    setPandocNotice('');
+    setPandocError('');
+    let cancelled = false;
+    const requestId = ++pandocDetectionRequestRef.current;
+    setPandocChecking(true);
+    void pandocExportService
+      .detectPandoc(pandocPath)
+      .then((result) => {
+        if (cancelled || requestId !== pandocDetectionRequestRef.current) return;
+        setPandocDetection(result);
+      })
+      .finally(() => {
+        if (cancelled || requestId !== pandocDetectionRequestRef.current) return;
+        setPandocChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, pandocPath]);
 
   useEffect(() => {
     if (!open || !recordingCommandId) return;
@@ -426,6 +469,77 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     if (!confirmed) return;
     removeThemePack(pack.id);
     setThemeMessage(`已删除主题包「${pack.name}」`);
+  };
+
+  const handleRefreshPandocDetection = async (pathOverride?: string) => {
+    const requestId = ++pandocDetectionRequestRef.current;
+    setPandocChecking(true);
+    try {
+      const result = await pandocExportService.detectPandoc(
+        pathOverride !== undefined ? pathOverride : pandocPath,
+      );
+      if (requestId !== pandocDetectionRequestRef.current) return;
+      setPandocDetection(result);
+    } finally {
+      if (requestId === pandocDetectionRequestRef.current) {
+        setPandocChecking(false);
+      }
+    }
+  };
+
+  const handleSavePandocPath = () => {
+    const validated = validatePandocPathInput(pandocInput);
+    if (!validated.ok) {
+      setPandocError(validated.error);
+      setPandocNotice('');
+      return;
+    }
+    setPandocError('');
+    const nextPath = validated.path;
+    setPandocInput(nextPath);
+    setPandocPath(nextPath);
+    setPandocNotice(
+      nextPath
+        ? '已保存 Pandoc 路径，正在重新检测'
+        : '已清除自定义路径，将自动检测系统 PATH 与常见安装目录',
+    );
+    if (nextPath === pandocPath) {
+      void handleRefreshPandocDetection(nextPath);
+    }
+  };
+
+  const handleClearPandocPath = () => {
+    setPandocError('');
+    setPandocInput('');
+    setPandocPath('');
+    setPandocNotice('已清除自定义路径，将自动检测系统 PATH 与常见安装目录');
+    if (!pandocPath) {
+      void handleRefreshPandocDetection('');
+    }
+  };
+
+  const handleBrowsePandocPath = async () => {
+    setPandocError('');
+    try {
+      const selected = await pandocExportService.pickAuxiliaryFile([
+        { name: 'Pandoc 可执行文件', extensions: ['exe'] },
+      ]);
+      if (!selected) return;
+      setPandocInput(selected);
+      setPandocNotice('已选择路径，点击“保存并检测”后生效');
+    } catch (error) {
+      setPandocError(`选择文件失败：${toErrorMessage(error)}`);
+    }
+  };
+
+  const handleCopyPandocGuide = async () => {
+    try {
+      await copyTextToClipboard(buildPandocInstallGuide());
+      setPandocNotice('已复制 Pandoc 安装指引');
+      setPandocError('');
+    } catch {
+      setPandocError('复制安装指引失败，请检查剪贴板权限');
+    }
   };
 
   const activeThemePack = customThemes.find((pack) => pack.id === activeThemeId) ?? null;
@@ -983,6 +1097,108 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
                 {transferMessage && (
                   <p className="settings-note" role="status">{transferMessage}</p>
                 )}
+              </>
+            )}
+
+            {section === 'tools' && (
+              <>
+                <h4 className="settings-section-title">Pandoc（可选外部工具）</h4>
+                <p className="settings-note">
+                  {`安装本机 Pandoc 后，导出对话框可额外导出 DOCX / EPUB / LaTeX；未安装不影响 HTML / PDF 导出。需要 Pandoc ${PANDOC_MIN_VERSION} 或更高版本。`}
+                </p>
+                <p
+                  className={`settings-note${pandocDetection?.available && pandocDetection.supported ? '' : ' settings-warning'}`}
+                  role="status"
+                >
+                  {pandocChecking
+                    ? '正在检测本机 Pandoc...'
+                    : pandocDetection
+                      ? formatPandocDetectionMessage(pandocDetection)
+                      : '尚未检测 Pandoc'}
+                </p>
+                <div className="settings-pandoc-editor">
+                  <label className="settings-row-label" htmlFor="settings-pandoc-path">
+                    <span>Pandoc 可执行文件路径</span>
+                    <small>
+                      留空时自动查找系统 PATH 与常见安装目录；也可填写完整路径（如
+                      C:\Program Files\Pandoc\pandoc.exe）
+                    </small>
+                  </label>
+                  <div className="settings-pandoc-input-row">
+                    <input
+                      id="settings-pandoc-path"
+                      className="settings-search-input"
+                      type="text"
+                      value={pandocInput}
+                      placeholder="留空自动检测，或填写 pandoc.exe 完整路径"
+                      aria-label="Pandoc 可执行文件路径"
+                      onChange={(e) => {
+                        setPandocInput(e.target.value);
+                        setPandocError('');
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      onClick={() => void handleBrowsePandocPath()}
+                    >
+                      浏览...
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      onClick={handleSavePandocPath}
+                    >
+                      保存并检测
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      disabled={!pandocInput && !pandocPath}
+                      onClick={handleClearPandocPath}
+                    >
+                      清除路径
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      disabled={pandocChecking}
+                      onClick={() => void handleRefreshPandocDetection()}
+                    >
+                      重新检测
+                    </button>
+                  </div>
+                </div>
+                {pandocError ? (
+                  <p className="settings-warning" role="alert">
+                    {pandocError}
+                  </p>
+                ) : null}
+                {pandocNotice ? (
+                  <p className="settings-note" role="status">
+                    {pandocNotice}
+                  </p>
+                ) : null}
+                <div className="settings-pandoc-actions">
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => openExternalUrl(PANDOC_INSTALL_URL)}
+                  >
+                    打开安装指引
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => void handleCopyPandocGuide()}
+                  >
+                    复制安装指引
+                  </button>
+                </div>
+                <p className="settings-note">{PANDOC_HIGHLIGHT_LIMITATION_NOTE}</p>
+                <p className="settings-note">
+                  安全说明：导出时仅按固定参数白名单直接调用 Pandoc 可执行文件，不经过 Shell，不执行任意脚本；CSS 与模板文件由你显式选择并按文件参数传入。临时输入/输出文件在导出结束后清理，失败、超时或取消不会覆盖已有目标文件。
+                </p>
               </>
             )}
 

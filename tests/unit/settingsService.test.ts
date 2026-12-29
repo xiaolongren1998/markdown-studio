@@ -227,6 +227,18 @@ describe('settingsService compatibility', () => {
     ]);
   });
 
+  it('sanitizes pandoc path and keeps legacy settings compatible', () => {
+    expect(mergeSettingsWithDefaults({}).pandocPath).toBe('');
+    expect(
+      mergeSettingsWithDefaults({ pandocPath: '  C:\\Program Files\\Pandoc\\pandoc.exe ' })
+        .pandocPath,
+    ).toBe('C:\\Program Files\\Pandoc\\pandoc.exe');
+    expect(mergeSettingsWithDefaults({ pandocPath: 42 } as never).pandocPath).toBe('');
+    expect(mergeSettingsWithDefaults({ pandocPath: 'C:\\Bad\u0000Path' }).pandocPath).toBe(
+      'C:\\BadPath',
+    );
+  });
+
   it('drops invalid theme packs and clears a dangling active theme id', () => {
     const merged = mergeSettingsWithDefaults({
       customThemes: [

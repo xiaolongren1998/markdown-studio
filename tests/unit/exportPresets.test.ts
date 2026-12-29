@@ -87,7 +87,7 @@ describe('exportPresets', () => {
 
     expect(
       normalizeExportPresetOptions({
-        format: 'docx',
+        format: 'rtf',
         theme: 'neon',
         pageSize: 'B5',
         marginMm: 200,
@@ -231,6 +231,15 @@ describe('exportPresets', () => {
     ).not.toThrow();
     expect(() =>
       validateExportPresetsForImport(
+        [{ id: 'a', name: 'Word 预设', options: { format: 'docx' } }],
+        [],
+      ),
+    ).not.toThrow();
+    expect(() =>
+      validateExportPresetsForImport([{ id: 'a', name: 'A', options: { format: 'rtf' } }], []),
+    ).toThrow('字段 exportPresets[0].options.format 必须是 html、pdf、docx、epub 或 latex');
+    expect(() =>
+      validateExportPresetsForImport(
         [
           { id: 'a', name: 'A', options: {} },
           { id: 'a', name: 'B', options: {} },
@@ -245,8 +254,8 @@ describe('exportPresets', () => {
       validateExportPresetsForImport([{ id: 'a', name: 'A' }], []),
     ).toThrow('字段 exportPresets[0].options 必须是导出选项对象');
     expect(() =>
-      validateExportPresetsForImport([{ id: 'a', name: 'A', options: { format: 'docx' } }], []),
-    ).toThrow('字段 exportPresets[0].options.format 必须是 html 或 pdf');
+      validateExportPresetsForImport([{ id: 'a', name: 'A', options: { format: 'rtf' } }], []),
+    ).toThrow('字段 exportPresets[0].options.format 必须是 html、pdf、docx、epub 或 latex');
     expect(() =>
       validateExportPresetsForImport([{ id: 'a', name: 'A', options: { theme: 'neon' } }], []),
     ).toThrow('字段 exportPresets[0].options.theme 必须是 light、dark 或 paper');

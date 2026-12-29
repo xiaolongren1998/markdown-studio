@@ -30,6 +30,7 @@ import { sanitizeFontFamily } from '../../utils/fontFamily';
 import { normalizeOutlineVisibleLevels } from '../../features/outline/outlineView';
 import { normalizeMarkdownExtensions } from '../../core/markdown/extensions';
 import { sanitizeExportPresets } from '../../core/markdown/exportPresets';
+import { sanitizePandocPath } from '../../core/markdown/pandocExport';
 
 const LOCAL_STORAGE_KEY = 'markdown-studio.settings';
 
@@ -161,6 +162,7 @@ export function mergeSettingsWithDefaults(loaded: Partial<AppSettings> | null | 
         : DEFAULT_SETTINGS.sentenceFocusHighlight,
     extensions: normalizeMarkdownExtensions(source.extensions),
     exportPresets: sanitizeExportPresets(source.exportPresets),
+    pandocPath: sanitizePandocPath(source.pandocPath),
     historyMaxSnapshots: Math.round(
       clampNumber(
         merged.historyMaxSnapshots,

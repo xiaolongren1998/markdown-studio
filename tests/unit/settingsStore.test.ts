@@ -506,4 +506,14 @@ describe('settingsStore typography check preferences', () => {
     store.deleteExportPreset('blog');
     expect(useSettingsStore.getState().exportPresets).toEqual([]);
   });
+
+  it('stores a sanitized pandoc path', () => {
+    const store = useSettingsStore.getState();
+    store.setPandocPath('  C:\\Program Files\\Pandoc\\pandoc.exe  ');
+    expect(useSettingsStore.getState().pandocPath).toBe(
+      'C:\\Program Files\\Pandoc\\pandoc.exe',
+    );
+    store.setPandocPath('   ');
+    expect(useSettingsStore.getState().pandocPath).toBe('');
+  });
 });

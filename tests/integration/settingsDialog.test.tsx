@@ -2,8 +2,9 @@
 
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsDialog } from '../../src/components/dialogs/SettingsDialog';
+import { pandocExportService } from '../../src/services/export-service/pandocExportService';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { DEFAULT_SETTINGS } from '../../src/types/settings';
 
@@ -23,6 +24,7 @@ afterEach(async () => {
     for (const root of mountedRoots.splice(0)) root.unmount();
   });
   for (const container of mountedContainers.splice(0)) container.remove();
+  vi.restoreAllMocks();
 });
 
 async function mountDialog(onClose: () => void) {
@@ -49,6 +51,7 @@ describe('SettingsDialog', () => {
     expect(container.textContent).toContain('外观');
     expect(container.textContent).toContain('编辑');
     expect(container.textContent).toContain('文件与保存');
+    expect(container.textContent).toContain('外部工具');
     expect(container.textContent).toContain('快捷键');
     expect(container.textContent).toContain('关于');
 
@@ -129,7 +132,7 @@ describe('SettingsDialog', () => {
     });
     const navButtons = Array.from(container.querySelectorAll('.settings-nav button')) as HTMLButtonElement[];
     await act(async () => {
-      navButtons[3].click();
+      navButtons.find((button) => button.textContent === '快捷键')?.click();
     });
 
     const findRow = () =>
@@ -469,5 +472,78 @@ describe('SettingsDialog', () => {
       .find((item) => item.textContent?.includes('其余段落暗化程度'))
       ?.querySelector('select') as HTMLSelectElement | null;
     expect(updatedDimSelect?.disabled).toBe(false);
+  });
+
+  it('configures the optional pandoc path and reports detection status', async () => {
+    const missingDetection = {
+      available: false,
+      path: null,
+      version: null,
+      supported: false,
+      source: null,
+      error: '未检测到 Pandoc，请安装 Pandoc 或在设置中配置可执行文件路径',
+    };
+    const detectSpy = vi
+      .spyOn(pandocExportService, 'detectPandoc')
+      .mockResolvedValue(missingDetection);
+    const container = await mountDialog(() => undefined);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const navButtons = Array.from(
+      container.querySelectorAll('.settings-nav button'),
+    ) as HTMLButtonElement[];
+    await act(async () => {
+      navButtons.find((button) => button.textContent === '外部工具')?.click();
+    });
+    expect(container.textContent).toContain('未检测到 Pandoc');
+    expect(container.textContent).toContain('Pandoc（可选外部工具）');
+
+    const input = container.querySelector(
+      'input[aria-label="Pandoc 可执行文件路径"]',
+    ) as HTMLInputElement;
+    expect(input.value).toBe('');
+    await act(async () => {
+      setNativeInputValue(input, 'pandoc.exe');
+    });
+    await act(async () => {
+      const saveButton = Array.from(container.querySelectorAll('button')).find(
+        (button) => button.textContent === '保存并检测',
+      ) as HTMLButtonElement;
+      saveButton.click();
+    });
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('完整路径');
+    expect(useSettingsStore.getState().pandocPath).toBe('');
+
+    detectSpy.mockResolvedValue({
+      available: true,
+      path: 'C:\\Tools\\pandoc.exe',
+      version: '3.1.2',
+      supported: true,
+      source: 'custom',
+      error: null,
+    });
+    await act(async () => {
+      setNativeInputValue(input, '  C:\\Tools\\pandoc.exe  ');
+    });
+    await act(async () => {
+      const saveButton = Array.from(container.querySelectorAll('button')).find(
+        (button) => button.textContent === '保存并检测',
+      ) as HTMLButtonElement;
+      saveButton.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(useSettingsStore.getState().pandocPath).toBe('C:\\Tools\\pandoc.exe');
+    expect(container.textContent).toContain('Pandoc 3.1.2 已就绪');
+
+    await act(async () => {
+      const clearButton = Array.from(container.querySelectorAll('button')).find(
+        (button) => button.textContent === '清除路径',
+      ) as HTMLButtonElement;
+      clearButton.click();
+    });
+    expect(useSettingsStore.getState().pandocPath).toBe('');
   });
 });

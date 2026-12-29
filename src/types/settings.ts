@@ -61,6 +61,7 @@ export interface AppSettings {
   sentenceFocusHighlight: boolean;
   extensions: MarkdownExtensionsConfig;
   exportPresets: ExportPreset[];
+  pandocPath: string;
   sidebarWidth: number;
   outlineWidth: number;
   outlineVisibleLevels: number[];
@@ -102,6 +103,7 @@ export const DEFAULT_SETTINGS: AppSettings = {  theme: 'system',
   sentenceFocusHighlight: false,
   extensions: { ...DEFAULT_MARKDOWN_EXTENSIONS },
   exportPresets: [],
+  pandocPath: '',
   sidebarWidth: 240,
   outlineWidth: 220,
   outlineVisibleLevels: [1, 2, 3, 4, 5, 6],

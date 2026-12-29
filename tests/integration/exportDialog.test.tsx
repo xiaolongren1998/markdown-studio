@@ -4,12 +4,32 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExportDialog } from '../../src/components/dialogs/ExportDialog';
+import { pandocExportService } from '../../src/services/export-service/pandocExportService';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { DEFAULT_SETTINGS } from '../../src/types/settings';
 import type { ExportPreset } from '../../src/core/markdown/exportPresets';
+import type { PandocDetection } from '../../src/core/markdown/pandocExport';
 
 const mountedRoots: Root[] = [];
 const mountedContainers: HTMLElement[] = [];
+
+const PANDOC_READY: PandocDetection = {
+  available: true,
+  path: 'C:\\Program Files\\Pandoc\\pandoc.exe',
+  version: '3.1.2',
+  supported: true,
+  source: 'custom',
+  error: null,
+};
+
+const PANDOC_MISSING: PandocDetection = {
+  available: false,
+  path: null,
+  version: null,
+  supported: false,
+  source: null,
+  error: '未检测到 Pandoc，请安装 Pandoc 或在设置中配置可执行文件路径',
+};
 
 beforeEach(() => {
   useSettingsStore.setState({
@@ -17,6 +37,7 @@ beforeEach(() => {
     hydrated: false,
     resolvedTheme: 'light',
   });
+  vi.spyOn(pandocExportService, 'detectPandoc').mockResolvedValue(PANDOC_READY);
 });
 
 afterEach(async () => {
@@ -24,11 +45,13 @@ afterEach(async () => {
     for (const root of mountedRoots.splice(0)) root.unmount();
   });
   for (const container of mountedContainers.splice(0)) container.remove();
+  vi.restoreAllMocks();
 });
 
 interface DialogHandlers {
   onExportHtml: ReturnType<typeof vi.fn>;
   onExportPdf: ReturnType<typeof vi.fn>;
+  onExportPandoc: ReturnType<typeof vi.fn>;
   onClose: ReturnType<typeof vi.fn>;
 }
 
@@ -39,6 +62,7 @@ async function mountDialog(handlers?: Partial<DialogHandlers>): Promise<{
   const resolved: DialogHandlers = {
     onExportHtml: handlers?.onExportHtml ?? vi.fn().mockResolvedValue(undefined),
     onExportPdf: handlers?.onExportPdf ?? vi.fn().mockResolvedValue(undefined),
+    onExportPandoc: handlers?.onExportPandoc ?? vi.fn().mockResolvedValue(undefined),
     onClose: handlers?.onClose ?? vi.fn(),
   };
   const container = document.createElement('div');
@@ -53,9 +77,13 @@ async function mountDialog(handlers?: Partial<DialogHandlers>): Promise<{
         defaultTitle: '测试文档',
         onExportHtml: resolved.onExportHtml,
         onExportPdf: resolved.onExportPdf,
+        onExportPandoc: resolved.onExportPandoc,
         onClose: resolved.onClose,
       }),
     );
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
   return { container, handlers: resolved };
 }
@@ -344,5 +372,61 @@ describe('ExportDialog export presets', () => {
     await selectValue(presetSelect(second.container), persisted[0].id);
     expect(findSelectByLabel(second.container, '导出格式').value).toBe('pdf');
     expect(findSelectByLabel(second.container, '页边距').value).toBe('12');
+  });
+
+  it('exports via pandoc when detected and keeps the format in presets', async () => {
+    const { container, handlers } = await mountDialog();
+    await selectValue(findSelectByLabel(container, '导出格式'), 'epub');
+    expect(container.textContent).toContain('Pandoc 3.1.2 已就绪');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    const exportButton = findButton(container, '导出 EPUB');
+    expect(exportButton.disabled).toBe(false);
+
+    await setName(container, 'EPUB 电子书');
+    await clickButton(container, '保存为预设');
+    const saved = useSettingsStore.getState().exportPresets;
+    expect(saved).toHaveLength(1);
+    expect(saved[0].options.format).toBe('epub');
+
+    await clickButton(container, '导出 EPUB');
+    expect(handlers.onExportPandoc).toHaveBeenCalledWith({
+      title: '测试文档',
+      format: 'epub',
+      cssPath: undefined,
+      templatePath: undefined,
+    });
+    expect(handlers.onClose).toHaveBeenCalledTimes(1);
+
+    const second = await mountDialog();
+    await selectValue(presetSelect(second.container), saved[0].id);
+    expect(findSelectByLabel(second.container, '导出格式').value).toBe('epub');
+    expect(findSelectByLabel(second.container, '导出格式').value).not.toBe('html');
+  });
+
+  it('shows guidance and disables pandoc export when pandoc is unavailable', async () => {
+    vi.spyOn(pandocExportService, 'detectPandoc').mockResolvedValue(PANDOC_MISSING);
+    const { container, handlers } = await mountDialog();
+    await selectValue(findSelectByLabel(container, '导出格式'), 'docx');
+    expect(container.textContent).toContain('未检测到 Pandoc');
+    expect(container.textContent).toContain('DOCX / EPUB / LaTeX 导出已禁用');
+    expect(findButton(container, '导出 DOCX').disabled).toBe(true);
+    findButton(container, '打开安装指引');
+    findButton(container, '复制安装指引');
+
+    vi.mocked(pandocExportService.detectPandoc).mockResolvedValue(PANDOC_READY);
+    await clickButton(container, '重新检测');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(container.textContent).toContain('Pandoc 3.1.2 已就绪');
+    expect(findButton(container, '导出 DOCX').disabled).toBe(false);
+
+    await selectValue(findSelectByLabel(container, '导出格式'), 'html');
+    await clickButton(container, '导出 HTML');
+    expect(handlers.onExportHtml).toHaveBeenCalledWith({
+      title: '测试文档',
+      theme: 'light',
+      includeFrontMatter: true,
+    });
   });
 });

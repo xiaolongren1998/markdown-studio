@@ -82,6 +82,7 @@ import { runDeleteEntryFlow } from './services/file-service/fileDeleteFlow';
 import { imageService, type WorkspaceMarkdownUpdate } from './services/image-service/imageService';
 import { resolveLocalImagePath } from './services/image-service/imagePath';
 import { exportService } from './services/export-service/exportService';
+import { pandocExportService } from './services/export-service/pandocExportService';
 import { recoveryService } from './services/recovery-service/recoveryService';
 import {
   documentHistoryService,
@@ -277,6 +278,7 @@ export default function App() {
     activeFilePath,
     autoSave,
     autoSaveDelay,
+    pandocPath,
     keybindings,
     customThemes,
     activeThemeId,
@@ -3642,6 +3644,37 @@ export default function App() {
             });
           } catch (error) {
             setLastError(error instanceof Error ? error.message : '导出 PDF 失败');
+          }
+        }}
+        onExportPandoc={async (opts) => {
+          try {
+            const current = editorRef.current?.getMarkdown() ?? activeTab.content;
+            const resourcePaths: string[] = [];
+            if (activeTab.filePath) {
+              const separator = Math.max(
+                activeTab.filePath.lastIndexOf('/'),
+                activeTab.filePath.lastIndexOf('\\'),
+              );
+              if (separator > 0) {
+                resourcePaths.push(activeTab.filePath.slice(0, separator));
+              }
+            }
+            if (lastWorkspace) {
+              resourcePaths.push(lastWorkspace);
+            }
+            await pandocExportService.exportPandoc({
+              markdown: current,
+              defaultFileName: activeTab.fileName,
+              format: opts.format,
+              title: opts.title,
+              customPath: pandocPath,
+              resourcePaths,
+              extensions,
+              cssPath: opts.cssPath ?? null,
+              templatePath: opts.templatePath ?? null,
+            });
+          } catch (error) {
+            setLastError(error instanceof Error ? error.message : 'Pandoc 导出失败');
           }
         }}
         onClose={() => setExportOpen(false)}
