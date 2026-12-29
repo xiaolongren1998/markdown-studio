@@ -4,6 +4,7 @@ import {
   DEFAULT_MARKDOWN_EXTENSIONS,
   type MarkdownExtensionsConfig,
 } from '../core/markdown/extensions';
+import type { ExportPreset } from '../core/markdown/exportPresets';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -59,6 +60,7 @@ export interface AppSettings {
   paragraphFocusDimLevel: ParagraphFocusDimLevel;
   sentenceFocusHighlight: boolean;
   extensions: MarkdownExtensionsConfig;
+  exportPresets: ExportPreset[];
   sidebarWidth: number;
   outlineWidth: number;
   outlineVisibleLevels: number[];
@@ -99,6 +101,7 @@ export const DEFAULT_SETTINGS: AppSettings = {  theme: 'system',
   paragraphFocusDimLevel: 'medium',
   sentenceFocusHighlight: false,
   extensions: { ...DEFAULT_MARKDOWN_EXTENSIONS },
+  exportPresets: [],
   sidebarWidth: 240,
   outlineWidth: 220,
   outlineVisibleLevels: [1, 2, 3, 4, 5, 6],

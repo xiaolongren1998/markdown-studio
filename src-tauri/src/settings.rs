@@ -46,6 +46,50 @@ impl Default for MarkdownExtensions {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExportPresetOptions {
+    pub format: String,
+    pub theme: String,
+    pub page_size: String,
+    pub margin_mm: f64,
+    pub include_front_matter: bool,
+    pub show_page_header: bool,
+}
+
+impl Default for ExportPresetOptions {
+    fn default() -> Self {
+        Self {
+            format: "html".to_string(),
+            theme: "light".to_string(),
+            page_size: "A4".to_string(),
+            margin_mm: 18.0,
+            include_front_matter: true,
+            show_page_header: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExportPreset {
+    pub id: String,
+    pub name: String,
+    pub version: u32,
+    pub options: ExportPresetOptions,
+}
+
+impl Default for ExportPreset {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            version: 1,
+            options: ExportPresetOptions::default(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -73,6 +117,8 @@ pub struct AppSettings {
     pub sentence_focus_highlight: bool,
     #[serde(default)]
     pub extensions: MarkdownExtensions,
+    #[serde(default)]
+    pub export_presets: Vec<ExportPreset>,
     pub sidebar_width: u32,
     pub outline_width: u32,
     #[serde(default)]
@@ -199,6 +245,7 @@ impl Default for AppSettings {
             paragraph_focus_dim_level: default_paragraph_focus_dim_level(),
             sentence_focus_highlight: false,
             extensions: MarkdownExtensions::default(),
+            export_presets: Vec::new(),
             sidebar_width: 240,
             outline_width: 220,
             editor_max_width: 0,
@@ -345,6 +392,7 @@ mod tests {
         assert!(!settings.extensions.superscript);
         assert!(!settings.extensions.subscript);
         assert!(!settings.extensions.definition_list);
+        assert!(settings.export_presets.is_empty());
         assert_eq!(
             settings.typography_rules.get("cjk-latin-spacing").copied(),
             Some(true)
@@ -379,6 +427,42 @@ mod tests {
         assert!(!restored.extensions.superscript);
         assert!(!restored.extensions.subscript);
         assert!(restored.extensions.definition_list);
+    }
+
+    #[test]
+    fn serializes_and_restores_export_presets() {
+        let mut settings: AppSettings = serde_json::from_str(LEGACY_SETTINGS).unwrap();
+        settings.export_presets.push(super::ExportPreset {
+            id: "export-preset-blog".to_string(),
+            name: "博客 HTML 浅色".to_string(),
+            version: 1,
+            options: super::ExportPresetOptions {
+                format: "html".to_string(),
+                theme: "paper".to_string(),
+                page_size: "Letter".to_string(),
+                margin_mm: 25.0,
+                include_front_matter: false,
+                show_page_header: false,
+            },
+        });
+
+        let serialized = serde_json::to_string(&settings).unwrap();
+        assert!(serialized.contains("\"exportPresets\""));
+        assert!(serialized.contains("\"pageSize\":\"Letter\""));
+        assert!(serialized.contains("\"includeFrontMatter\":false"));
+        let restored: AppSettings = serde_json::from_str(&serialized).unwrap();
+
+        assert_eq!(restored.export_presets.len(), 1);
+        let preset = &restored.export_presets[0];
+        assert_eq!(preset.id, "export-preset-blog");
+        assert_eq!(preset.name, "博客 HTML 浅色");
+        assert_eq!(preset.version, 1);
+        assert_eq!(preset.options.format, "html");
+        assert_eq!(preset.options.theme, "paper");
+        assert_eq!(preset.options.page_size, "Letter");
+        assert_eq!(preset.options.margin_mm, 25.0);
+        assert!(!preset.options.include_front_matter);
+        assert!(!preset.options.show_page_header);
     }
 
     #[test]

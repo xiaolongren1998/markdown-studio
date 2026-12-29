@@ -30,6 +30,11 @@ import {
   normalizeMarkdownExtensions,
   type MarkdownExtensionId,
 } from '../core/markdown/extensions';
+import {
+  removeExportPreset,
+  upsertExportPreset,
+  type ExportPreset,
+} from '../core/markdown/exportPresets';
 
 interface SettingsStore extends AppSettings {
   hydrated: boolean;
@@ -66,6 +71,8 @@ interface SettingsStore extends AppSettings {
   setParagraphFocusDimLevel: (level: ParagraphFocusDimLevel) => void;
   setSentenceFocusHighlight: (enabled: boolean) => void;
   setMarkdownExtension: (id: MarkdownExtensionId, enabled: boolean) => void;
+  saveExportPreset: (preset: ExportPreset) => void;
+  deleteExportPreset: (id: string) => void;
   setSidebarWidth: (width: number) => void;
   setOutlineWidth: (width: number) => void;
   setOutlineVisibleLevels: (levels: number[]) => void;
@@ -100,6 +107,7 @@ function buildPayload(s: SettingsStore): AppSettings {
     paragraphFocusDimLevel: s.paragraphFocusDimLevel,
     sentenceFocusHighlight: s.sentenceFocusHighlight,
     extensions: s.extensions,
+    exportPresets: s.exportPresets,
     sidebarWidth: s.sidebarWidth,
     outlineWidth: s.outlineWidth,
     outlineVisibleLevels: s.outlineVisibleLevels,
@@ -442,6 +450,20 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   setMarkdownExtension: (id, enabled) => {
     set((state) => ({
       extensions: normalizeMarkdownExtensions({ ...state.extensions, [id]: enabled }),
+    }));
+    scheduleSave(get);
+  },
+
+  saveExportPreset: (preset) => {
+    set((state) => ({
+      exportPresets: upsertExportPreset(state.exportPresets, preset),
+    }));
+    scheduleSave(get);
+  },
+
+  deleteExportPreset: (id) => {
+    set((state) => ({
+      exportPresets: removeExportPreset(state.exportPresets, id),
     }));
     scheduleSave(get);
   },

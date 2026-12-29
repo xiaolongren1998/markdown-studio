@@ -190,6 +190,43 @@ describe('settingsService compatibility', () => {
     });
   });
 
+  it('normalizes export presets and keeps legacy settings compatible', () => {
+    expect(mergeSettingsWithDefaults({}).exportPresets).toEqual([]);
+    const normalized = mergeSettingsWithDefaults({
+      exportPresets: [
+        {
+          id: 'blog',
+          name: ' 博客 ',
+          version: 1,
+          options: {
+            format: 'html',
+            theme: 'paper',
+            pageSize: 'A4',
+            marginMm: 18,
+            includeFrontMatter: false,
+            showPageHeader: true,
+          },
+        },
+        { id: '', name: '' },
+      ] as never,
+    });
+    expect(normalized.exportPresets).toEqual([
+      {
+        id: 'blog',
+        name: '博客',
+        version: 1,
+        options: {
+          format: 'html',
+          theme: 'paper',
+          pageSize: 'A4',
+          marginMm: 18,
+          includeFrontMatter: false,
+          showPageHeader: true,
+        },
+      },
+    ]);
+  });
+
   it('drops invalid theme packs and clears a dangling active theme id', () => {
     const merged = mergeSettingsWithDefaults({
       customThemes: [

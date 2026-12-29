@@ -29,6 +29,7 @@ import {
   normalizeMarkdownExtensions,
   type MarkdownExtensionId,
 } from '../../core/markdown/extensions';
+import { validateExportPresetsForImport } from '../../core/markdown/exportPresets';
 
 export const SETTINGS_EXPORT_SCHEMA_VERSION = 1;
 
@@ -199,6 +200,15 @@ function validatePortableField(key: PortableSettingKey, value: unknown, warnings
         warnings.push(`已忽略未知扩展语法：${unknown.join('、')}`);
       }
       return normalizeMarkdownExtensions(value);
+    }
+    case 'exportPresets': {
+      try {
+        return validateExportPresetsForImport(value, warnings);
+      } catch (error) {
+        throw new SettingsImportError(
+          error instanceof Error ? error.message : '字段 exportPresets 无效',
+        );
+      }
     }
     case 'paragraphFocusMode':
       if (!isParagraphFocusMode(value)) {

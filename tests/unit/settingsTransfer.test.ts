@@ -112,6 +112,7 @@ describe('settings export', () => {
       paragraphFocusDimLevel: 'medium',
       sentenceFocusHighlight: false,
       extensions: { ...DEFAULT_SETTINGS.extensions },
+      exportPresets: [],
       sidebarWidth: 260,
       outlineWidth: 220,
       outlineVisibleLevels: [1, 2],
@@ -295,6 +296,47 @@ describe('settings import validation', () => {
     expect(() =>
       parseSettingsImport(wrap({ extensions: 'all' })),
     ).toThrow('字段 extensions 必须是扩展语法开关对象');
+  });
+
+  it('validates export presets on import', () => {
+    const parsed = parseSettingsImport(
+      wrap({
+        exportPresets: [
+          {
+            id: 'export-preset-blog',
+            name: '博客 HTML 浅色',
+            version: 1,
+            options: {
+              format: 'html',
+              theme: 'paper',
+              pageSize: 'A4',
+              marginMm: 18,
+              includeFrontMatter: true,
+              showPageHeader: true,
+            },
+          },
+        ],
+      }),
+    );
+    expect(parsed.settings.exportPresets).toHaveLength(1);
+    expect(parsed.settings.exportPresets?.[0]).toMatchObject({
+      id: 'export-preset-blog',
+      name: '博客 HTML 浅色',
+      options: { theme: 'paper', includeFrontMatter: true },
+    });
+
+    expect(() =>
+      parseSettingsImport(wrap({ exportPresets: 'none' })),
+    ).toThrow('字段 exportPresets 必须是导出预设数组');
+    expect(() =>
+      parseSettingsImport(
+        wrap({
+          exportPresets: [
+            { id: 'a', name: '预设', options: { format: 'docx' } },
+          ],
+        }),
+      ),
+    ).toThrow('字段 exportPresets[0].options.format 必须是 html 或 pdf');
   });
 
   it('accepts theme packs and warns when the active theme is missing', () => {

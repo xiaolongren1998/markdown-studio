@@ -449,4 +449,61 @@ describe('settingsStore typography check preferences', () => {
     expect(state.extensions.highlight).toBe(false);
     expect(state.extensions.definitionList).toBe(true);
   });
+
+  it('saves, updates and deletes export presets', () => {
+    const store = useSettingsStore.getState();
+    store.saveExportPreset({
+      id: 'blog',
+      name: ' 博客 HTML ',
+      version: 1,
+      options: {
+        format: 'html',
+        theme: 'paper',
+        pageSize: 'A4',
+        marginMm: 18,
+        includeFrontMatter: true,
+        showPageHeader: true,
+      },
+    });
+    let state = useSettingsStore.getState();
+    expect(state.exportPresets).toEqual([
+      {
+        id: 'blog',
+        name: '博客 HTML',
+        version: 1,
+        options: {
+          format: 'html',
+          theme: 'paper',
+          pageSize: 'A4',
+          marginMm: 18,
+          includeFrontMatter: true,
+          showPageHeader: true,
+        },
+      },
+    ]);
+
+    store.saveExportPreset({
+      id: 'blog',
+      name: '博客 HTML 改名',
+      version: 1,
+      options: {
+        format: 'html',
+        theme: 'dark',
+        pageSize: 'A4',
+        marginMm: 18,
+        includeFrontMatter: false,
+        showPageHeader: true,
+      },
+    });
+    state = useSettingsStore.getState();
+    expect(state.exportPresets).toHaveLength(1);
+    expect(state.exportPresets[0]).toMatchObject({
+      id: 'blog',
+      name: '博客 HTML 改名',
+      options: { theme: 'dark', includeFrontMatter: false },
+    });
+
+    store.deleteExportPreset('blog');
+    expect(useSettingsStore.getState().exportPresets).toEqual([]);
+  });
 });
