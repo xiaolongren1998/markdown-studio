@@ -1,4 +1,5 @@
 import type { ExportTheme, PdfPageSize } from './exporter';
+import { sanitizePageTemplate } from './exportEnhancements';
 import { isPandocExportFormat, type PandocExportFormat } from './pandocExport';
 
 export type ExportFormat = 'html' | 'pdf' | PandocExportFormat;
@@ -10,6 +11,13 @@ export interface ExportPresetOptions {
   marginMm: number;
   includeFrontMatter: boolean;
   showPageHeader: boolean;
+  includeToc: boolean;
+  tocMaxDepth: number;
+  codeLineNumbers: boolean;
+  showPageNumbers: boolean;
+  hideFirstPageNumber: boolean;
+  headerTemplate: string;
+  footerTemplate: string;
 }
 
 export interface ExportPreset {
@@ -22,6 +30,7 @@ export interface ExportPreset {
 export const EXPORT_PRESET_VERSION = 1;
 export const EXPORT_PRESET_NAME_MAX_LENGTH = 40;
 export const EXPORT_PRESET_MARGIN_RANGE = { min: 5, max: 50 } as const;
+export const EXPORT_PRESET_TOC_DEPTH_RANGE = { min: 1, max: 6 } as const;
 export const EXPORT_PRESET_OPTION_KEYS: ReadonlyArray<keyof ExportPresetOptions> = [
   'format',
   'theme',
@@ -29,6 +38,13 @@ export const EXPORT_PRESET_OPTION_KEYS: ReadonlyArray<keyof ExportPresetOptions>
   'marginMm',
   'includeFrontMatter',
   'showPageHeader',
+  'includeToc',
+  'tocMaxDepth',
+  'codeLineNumbers',
+  'showPageNumbers',
+  'hideFirstPageNumber',
+  'headerTemplate',
+  'footerTemplate',
 ];
 
 export const DEFAULT_EXPORT_OPTIONS: ExportPresetOptions = {
@@ -38,6 +54,13 @@ export const DEFAULT_EXPORT_OPTIONS: ExportPresetOptions = {
   marginMm: 18,
   includeFrontMatter: true,
   showPageHeader: true,
+  includeToc: false,
+  tocMaxDepth: 3,
+  codeLineNumbers: false,
+  showPageNumbers: false,
+  hideFirstPageNumber: false,
+  headerTemplate: '',
+  footerTemplate: '',
 };
 
 let presetIdSequence = 0;
@@ -76,7 +99,14 @@ export function areExportPresetOptionsEqual(
     left.pageSize === right.pageSize &&
     left.marginMm === right.marginMm &&
     left.includeFrontMatter === right.includeFrontMatter &&
-    left.showPageHeader === right.showPageHeader
+    left.showPageHeader === right.showPageHeader &&
+    left.includeToc === right.includeToc &&
+    left.tocMaxDepth === right.tocMaxDepth &&
+    left.codeLineNumbers === right.codeLineNumbers &&
+    left.showPageNumbers === right.showPageNumbers &&
+    left.hideFirstPageNumber === right.hideFirstPageNumber &&
+    left.headerTemplate === right.headerTemplate &&
+    left.footerTemplate === right.footerTemplate
   );
 }
 
@@ -133,6 +163,19 @@ export function normalizeExportPresetOptions(value: unknown): ExportPresetOption
         ),
       )
     : DEFAULT_EXPORT_OPTIONS.marginMm;
+  const rawTocDepth = source.tocMaxDepth;
+  const numericTocDepth =
+    typeof rawTocDepth === 'number' && Number.isFinite(rawTocDepth)
+      ? rawTocDepth
+      : Number(rawTocDepth);
+  const tocMaxDepth = Number.isFinite(numericTocDepth)
+    ? Math.round(
+        Math.max(
+          EXPORT_PRESET_TOC_DEPTH_RANGE.min,
+          Math.min(EXPORT_PRESET_TOC_DEPTH_RANGE.max, numericTocDepth),
+        ),
+      )
+    : DEFAULT_EXPORT_OPTIONS.tocMaxDepth;
   return {
     format,
     theme,
@@ -146,6 +189,25 @@ export function normalizeExportPresetOptions(value: unknown): ExportPresetOption
       typeof source.showPageHeader === 'boolean'
         ? source.showPageHeader
         : DEFAULT_EXPORT_OPTIONS.showPageHeader,
+    includeToc:
+      typeof source.includeToc === 'boolean'
+        ? source.includeToc
+        : DEFAULT_EXPORT_OPTIONS.includeToc,
+    tocMaxDepth,
+    codeLineNumbers:
+      typeof source.codeLineNumbers === 'boolean'
+        ? source.codeLineNumbers
+        : DEFAULT_EXPORT_OPTIONS.codeLineNumbers,
+    showPageNumbers:
+      typeof source.showPageNumbers === 'boolean'
+        ? source.showPageNumbers
+        : DEFAULT_EXPORT_OPTIONS.showPageNumbers,
+    hideFirstPageNumber:
+      typeof source.hideFirstPageNumber === 'boolean'
+        ? source.hideFirstPageNumber
+        : DEFAULT_EXPORT_OPTIONS.hideFirstPageNumber,
+    headerTemplate: sanitizePageTemplate(source.headerTemplate),
+    footerTemplate: sanitizePageTemplate(source.footerTemplate),
   };
 }
 
@@ -319,6 +381,57 @@ export function validateExportPresetsForImport(
     ) {
       throw new Error(
         `字段 exportPresets[${index}].options.showPageHeader 必须是布尔值`,
+      );
+    }
+    if (opts.includeToc !== undefined && typeof opts.includeToc !== 'boolean') {
+      throw new Error(
+        `字段 exportPresets[${index}].options.includeToc 必须是布尔值`,
+      );
+    }
+    if (opts.tocMaxDepth !== undefined) {
+      if (
+        typeof opts.tocMaxDepth !== 'number' ||
+        !Number.isInteger(opts.tocMaxDepth) ||
+        opts.tocMaxDepth < EXPORT_PRESET_TOC_DEPTH_RANGE.min ||
+        opts.tocMaxDepth > EXPORT_PRESET_TOC_DEPTH_RANGE.max
+      ) {
+        throw new Error(
+          `字段 exportPresets[${index}].options.tocMaxDepth 必须是 ${EXPORT_PRESET_TOC_DEPTH_RANGE.min}–${EXPORT_PRESET_TOC_DEPTH_RANGE.max} 的整数`,
+        );
+      }
+    }
+    if (
+      opts.codeLineNumbers !== undefined &&
+      typeof opts.codeLineNumbers !== 'boolean'
+    ) {
+      throw new Error(
+        `字段 exportPresets[${index}].options.codeLineNumbers 必须是布尔值`,
+      );
+    }
+    if (
+      opts.showPageNumbers !== undefined &&
+      typeof opts.showPageNumbers !== 'boolean'
+    ) {
+      throw new Error(
+        `字段 exportPresets[${index}].options.showPageNumbers 必须是布尔值`,
+      );
+    }
+    if (
+      opts.hideFirstPageNumber !== undefined &&
+      typeof opts.hideFirstPageNumber !== 'boolean'
+    ) {
+      throw new Error(
+        `字段 exportPresets[${index}].options.hideFirstPageNumber 必须是布尔值`,
+      );
+    }
+    if (opts.headerTemplate !== undefined && typeof opts.headerTemplate !== 'string') {
+      throw new Error(
+        `字段 exportPresets[${index}].options.headerTemplate 必须是字符串`,
+      );
+    }
+    if (opts.footerTemplate !== undefined && typeof opts.footerTemplate !== 'string') {
+      throw new Error(
+        `字段 exportPresets[${index}].options.footerTemplate 必须是字符串`,
       );
     }
     ids.add(id);

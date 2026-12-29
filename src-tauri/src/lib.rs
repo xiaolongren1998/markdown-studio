@@ -20,7 +20,7 @@ use image_commands::{
     read_image_as_data_url, save_image_bytes,
 };
 use pandoc_export::{cancel_pandoc_export, detect_pandoc, export_with_pandoc};
-use pdf_export::export_html_to_pdf;
+use pdf_export::{cancel_pdf_export, export_html_to_pdf};
 use recovery_commands::{
     append_app_log, delete_recovery_snapshot, list_recovery_snapshots, save_recovery_snapshot,
 };
@@ -272,6 +272,7 @@ pub fn run() {
             copy_document_assets_for_save_as,
             download_remote_image_to_assets,
             export_html_to_pdf,
+            cancel_pdf_export,
             detect_pandoc,
             export_with_pandoc,
             cancel_pandoc_export,

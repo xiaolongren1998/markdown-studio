@@ -351,6 +351,14 @@ body,
   white-space: nowrap;
 }
 
+.export-notice-warnings {
+  flex: 1;
+  min-width: 0;
+  color: var(--warning-text);
+  font-size: 12px;
+  word-break: break-all;
+}
+
 .export-notice-close {
   display: inline-flex;
   align-items: center;
@@ -3287,6 +3295,28 @@ body.tree-dragging-active * {
   gap: 8px;
   font-size: 12px;
   color: var(--text-primary);
+}
+
+.export-enhance-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+}
+
+.export-form .form-row input[type='text'] {
+  flex: 1;
+  min-width: 190px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 12px;
 }
 
 .export-pandoc-panel {

@@ -324,6 +324,7 @@ export default function App() {
   const [exportNotice, setExportNotice] = useState<{
     message: string;
     path: string | null;
+    warnings?: string[];
   } | null>(null);
   const [mermaidOpen, setMermaidOpen] = useState<boolean>(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -3340,6 +3341,11 @@ export default function App() {
           {exportNotice.path ? (
             <span className="export-notice-path">{exportNotice.path}</span>
           ) : null}
+          {exportNotice.warnings && exportNotice.warnings.length > 0 ? (
+            <span className="export-notice-warnings">
+              提示：{exportNotice.warnings.join(' | ')}
+            </span>
+          ) : null}
           <button
             type="button"
             className="export-notice-close"
@@ -3687,6 +3693,7 @@ export default function App() {
           setExportNotice(null);
           try {
             const current = editorRef.current?.getMarkdown() ?? activeTab.content;
+            const exportWarnings: string[] = [];
             const resultPath = await exportService.exportHtml(
               current,
               activeTab.fileName,
@@ -3698,11 +3705,19 @@ export default function App() {
               {
                 documentPath: activeTab.filePath,
                 workspacePath: lastWorkspace,
+                onWarning: (message) => {
+                  if (!exportWarnings.includes(message)) exportWarnings.push(message);
+                },
               },
             );
+            if (resultPath === null) {
+              setLastError(null);
+              return;
+            }
             setExportNotice({
               message: '导出成功（HTML）',
               path: resultPath,
+              warnings: exportWarnings,
             });
             setLastError(null);
           } catch (error) {
@@ -3713,6 +3728,7 @@ export default function App() {
           setExportNotice(null);
           try {
             const current = editorRef.current?.getMarkdown() ?? activeTab.content;
+            const exportWarnings: string[] = [];
             const resultPath = await exportService.exportPdf(
               current,
               activeTab.fileName,
@@ -3723,17 +3739,32 @@ export default function App() {
                 pageSize: opts.pageSize,
                 marginMm: opts.marginMm,
                 showPageHeader: opts.showPageHeader,
+                includeToc: opts.includeToc,
+                tocMaxDepth: opts.tocMaxDepth,
+                codeLineNumbers: opts.codeLineNumbers,
+                showPageNumbers: opts.showPageNumbers,
+                hideFirstPageNumber: opts.hideFirstPageNumber,
+                headerTemplate: opts.headerTemplate,
+                footerTemplate: opts.footerTemplate,
                 typography: exportTypography,
                 extensions,
               },
               {
                 documentPath: activeTab.filePath,
                 workspacePath: lastWorkspace,
+                onWarning: (message) => {
+                  if (!exportWarnings.includes(message)) exportWarnings.push(message);
+                },
               },
             );
+            if (resultPath === null) {
+              setLastError(null);
+              return;
+            }
             setExportNotice({
               message: '导出成功（PDF）',
               path: resultPath,
+              warnings: exportWarnings,
             });
             setLastError(null);
           } catch (error) {

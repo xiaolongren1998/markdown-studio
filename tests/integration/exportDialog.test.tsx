@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExportDialog } from '../../src/components/dialogs/ExportDialog';
 import { pandocExportService } from '../../src/services/export-service/pandocExportService';
+import { exportService } from '../../src/services/export-service/exportService';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { DEFAULT_SETTINGS } from '../../src/types/settings';
 import type { ExportPreset } from '../../src/core/markdown/exportPresets';
@@ -131,6 +132,18 @@ async function setName(container: HTMLElement, value: string): Promise<void> {
   });
 }
 
+async function setTextInputByAriaLabel(
+  container: HTMLElement,
+  label: string,
+  value: string,
+): Promise<void> {
+  const input = container.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+  if (!input) throw new Error(`input not found: ${label}`);
+  await act(async () => {
+    setNativeInputValue(input, value);
+  });
+}
+
 function presetSelect(container: HTMLElement): HTMLSelectElement {
   return container.querySelector('select[aria-label="导出预设"]') as HTMLSelectElement;
 }
@@ -165,6 +178,13 @@ function makePreset(
       marginMm: 18,
       includeFrontMatter: true,
       showPageHeader: true,
+      includeToc: false,
+      tocMaxDepth: 3,
+      codeLineNumbers: false,
+      showPageNumbers: false,
+      hideFirstPageNumber: false,
+      headerTemplate: '',
+      footerTemplate: '',
       ...overrides,
     },
   };
@@ -178,6 +198,9 @@ describe('ExportDialog export presets', () => {
       title: '测试文档',
       theme: 'light',
       includeFrontMatter: true,
+      includeToc: false,
+      tocMaxDepth: 3,
+      codeLineNumbers: false,
     });
     expect(handlers.onClose).toHaveBeenCalledTimes(1);
 
@@ -194,6 +217,13 @@ describe('ExportDialog export presets', () => {
       marginMm: 25,
       includeFrontMatter: false,
       showPageHeader: false,
+      includeToc: false,
+      tocMaxDepth: 3,
+      codeLineNumbers: false,
+      showPageNumbers: false,
+      hideFirstPageNumber: false,
+      headerTemplate: '',
+      footerTemplate: '',
     });
   });
 
@@ -336,6 +366,13 @@ describe('ExportDialog export presets', () => {
       marginMm: 25,
       includeFrontMatter: false,
       showPageHeader: false,
+      includeToc: false,
+      tocMaxDepth: 3,
+      codeLineNumbers: false,
+      showPageNumbers: false,
+      hideFirstPageNumber: false,
+      headerTemplate: '',
+      footerTemplate: '',
     });
 
     const second = await mountDialog();
@@ -348,6 +385,9 @@ describe('ExportDialog export presets', () => {
       title: '测试文档',
       theme: 'paper',
       includeFrontMatter: false,
+      includeToc: false,
+      tocMaxDepth: 3,
+      codeLineNumbers: false,
     });
   });
 
@@ -427,6 +467,85 @@ describe('ExportDialog export presets', () => {
       title: '测试文档',
       theme: 'light',
       includeFrontMatter: true,
+      includeToc: false,
+      tocMaxDepth: 3,
+      codeLineNumbers: false,
+    });
+  });
+
+  it('forwards TOC, code line numbers and PDF page template options and stores them in presets', async () => {
+    const { container, handlers } = await mountDialog();
+    await toggleCheckbox(checkboxByLabel(container, '生成目录'));
+    await selectValue(findSelectByLabel(container, '目录深度'), '4');
+    await toggleCheckbox(checkboxByLabel(container, '代码块显示行号'));
+    await clickButton(container, '导出 HTML');
+    expect(handlers.onExportHtml).toHaveBeenCalledWith({
+      title: '测试文档',
+      theme: 'light',
+      includeFrontMatter: true,
+      includeToc: true,
+      tocMaxDepth: 4,
+      codeLineNumbers: true,
+    });
+
+    const pdf = await mountDialog();
+    await selectValue(findSelectByLabel(pdf.container, '导出格式'), 'pdf');
+    await toggleCheckbox(checkboxByLabel(pdf.container, '生成目录'));
+    await selectValue(findSelectByLabel(pdf.container, '目录深度'), '2');
+    await toggleCheckbox(checkboxByLabel(pdf.container, '代码块显示行号'));
+    await toggleCheckbox(checkboxByLabel(pdf.container, '显示页码'));
+    await toggleCheckbox(checkboxByLabel(pdf.container, '首页不显示页码'));
+    await setTextInputByAriaLabel(pdf.container, '页眉文本', '{title} · {date}');
+    await setTextInputByAriaLabel(pdf.container, '页脚文本', '第 {page} 页 / 共 {total} 页');
+    await setName(pdf.container, '增强 PDF');
+    await clickButton(pdf.container, '保存为预设');
+    const saved = useSettingsStore.getState().exportPresets;
+    expect(saved).toHaveLength(1);
+    expect(saved[0].options).toMatchObject({
+      format: 'pdf',
+      includeToc: true,
+      tocMaxDepth: 2,
+      codeLineNumbers: true,
+      showPageNumbers: true,
+      hideFirstPageNumber: true,
+      headerTemplate: '{title} · {date}',
+      footerTemplate: '第 {page} 页 / 共 {total} 页',
+    });
+    await clickButton(pdf.container, '导出 PDF');
+    expect(pdf.handlers.onExportPdf).toHaveBeenCalledWith({
+      title: '测试文档',
+      pageSize: 'A4',
+      marginMm: 18,
+      includeFrontMatter: true,
+      showPageHeader: true,
+      includeToc: true,
+      tocMaxDepth: 2,
+      codeLineNumbers: true,
+      showPageNumbers: true,
+      hideFirstPageNumber: true,
+      headerTemplate: '{title} · {date}',
+      footerTemplate: '第 {page} 页 / 共 {total} 页',
+    });
+  });
+
+  it('shows the PDF cancel action while exporting and forwards cancel requests', async () => {
+    let resolveExport: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => {
+      resolveExport = resolve;
+    });
+    const cancelSpy = vi
+      .spyOn(exportService, 'cancelPdfExport')
+      .mockResolvedValue(undefined);
+    const { container } = await mountDialog({
+      onExportPdf: vi.fn(() => pending),
+    });
+    await selectValue(findSelectByLabel(container, '导出格式'), 'pdf');
+    await clickButton(container, '导出 PDF');
+    await clickButton(container, '取消导出');
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveExport();
+      await pending;
     });
   });
 });

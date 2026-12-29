@@ -211,13 +211,13 @@ describe('exporter & mermaid helpers', () => {
       includeFrontMatter: false,
     });
     expect(withoutMeta).not.toContain('class="doc-meta"');
-    expect(withoutMeta).toContain('<h1>正文</h1>');
+    expect(withoutMeta).toContain('<h1 id="正文">正文</h1>');
     expect(withoutMeta).not.toContain('tags: [a, b]');
 
     const fragment = await markdownToHtmlFragment(md);
     expect(fragment).not.toContain('---');
     expect(fragment).not.toContain('CRLF 导出');
-    expect(fragment).toContain('<h1>正文</h1>');
+    expect(fragment).toContain('<h1 id="正文">正文</h1>');
   });
 
   it('falls back to simple scalar fields for complex Front Matter summaries', async () => {

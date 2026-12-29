@@ -2,13 +2,17 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 #[cfg(target_os = "windows")]
+use std::collections::HashMap;
+#[cfg(target_os = "windows")]
 use std::fs;
 #[cfg(target_os = "windows")]
 use std::os::windows::ffi::OsStrExt;
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", test))]
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "windows")]
 use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(target_os = "windows")]
+use std::sync::{Mutex, OnceLock};
 #[cfg(target_os = "windows")]
 use tauri::webview::{PageLoadEvent, PlatformWebview};
 #[cfg(target_os = "windows")]
@@ -54,6 +58,21 @@ impl PdfPrintSettings {
     }
 }
 
+#[cfg(any(target_os = "windows", test))]
+fn temp_pdf_path(target_path: &Path, sequence: u64) -> PathBuf {
+    let file_name = target_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .unwrap_or("document.pdf");
+    target_path.with_file_name(format!(
+        ".{}.{}.{}.ms.pdf.tmp",
+        file_name,
+        std::process::id(),
+        sequence
+    ))
+}
+
 #[tauri::command]
 pub async fn export_html_to_pdf(
     app: AppHandle,
@@ -92,6 +111,54 @@ pub async fn export_html_to_pdf(
     }
 }
 
+#[tauri::command]
+pub fn cancel_pdf_export(app: AppHandle, job_id: String) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let job = pdf_export_jobs()
+            .lock()
+            .map_err(|_| "PDF 导出任务状态异常".to_string())?
+            .remove(&job_id);
+        if let Some(job) = job {
+            cleanup_pdf_job_files(&job);
+            let payload = PdfExportFinishedPayload {
+                job_id: job.job_id.clone(),
+                success: false,
+                error: Some("已取消导出".to_string()),
+            };
+            let _ = app.emit("pdf-export-finished", payload);
+            exit_hidden_window(&app, &job.label);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, job_id);
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone)]
+struct PdfExportJob {
+    label: String,
+    job_id: String,
+    temp_html: PathBuf,
+    temp_pdf: PathBuf,
+    target_path: PathBuf,
+}
+
+#[cfg(target_os = "windows")]
+fn pdf_export_jobs() -> &'static Mutex<HashMap<String, PdfExportJob>> {
+    static JOBS: OnceLock<Mutex<HashMap<String, PdfExportJob>>> = OnceLock::new();
+    JOBS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+#[cfg(target_os = "windows")]
+fn cleanup_pdf_job_files(job: &PdfExportJob) {
+    let _ = fs::remove_file(&job.temp_html);
+    let _ = fs::remove_file(&job.temp_pdf);
+}
+
 #[cfg(target_os = "windows")]
 fn exit_hidden_window(app: &AppHandle, label: &str) {
     let close_app = app.clone();
@@ -103,22 +170,30 @@ fn exit_hidden_window(app: &AppHandle, label: &str) {
     });
 }
 
+/// Commits a finished print job: only when the job is still active (not
+/// cancelled) is the temporary PDF atomically moved over the target path.
 #[cfg(target_os = "windows")]
-fn finish_pdf_export(
-    app: &AppHandle,
-    label: &str,
-    temp_path: &Path,
-    job_id: &str,
-    result: Result<(), String>,
-) {
-    let _ = fs::remove_file(temp_path);
+fn complete_pdf_export(app: &AppHandle, job_id: &str, print_result: Result<(), String>) {
+    let job = pdf_export_jobs()
+        .lock()
+        .ok()
+        .and_then(|mut jobs| jobs.remove(job_id));
+    let Some(job) = job else {
+        return;
+    };
+    let result = match print_result {
+        Ok(()) => crate::replace_file(&job.temp_pdf, &job.target_path)
+            .map_err(|error| format!("替换目标 PDF 文件失败: {}", error)),
+        Err(error) => Err(error),
+    };
+    cleanup_pdf_job_files(&job);
     let payload = PdfExportFinishedPayload {
-        job_id: job_id.to_string(),
+        job_id: job.job_id.clone(),
         success: result.is_ok(),
         error: result.err(),
     };
     let _ = app.emit("pdf-export-finished", payload);
-    exit_hidden_window(app, label);
+    exit_hidden_window(app, &job.label);
 }
 
 #[cfg(target_os = "windows")]
@@ -155,7 +230,8 @@ fn export_html_to_pdf_windows(
 
     let sequence = PDF_EXPORT_SEQUENCE.fetch_add(1, Ordering::Relaxed);
     let temp_path = export_dir.join(format!("export-{}-{}.html", std::process::id(), sequence));
-    fs::write(&temp_path, html.as_bytes()).map_err(|error| format!("写入临时导出页面失败: {}", error))?;
+    fs::write(&temp_path, html.as_bytes())
+        .map_err(|error| format!("写入临时导出页面失败: {}", error))?;
 
     let url = match Url::from_file_path(&temp_path) {
         Ok(url) => url,
@@ -164,13 +240,29 @@ fn export_html_to_pdf_windows(
             return Err(format!("无法转换临时导出页面路径: {}", temp_path.display()));
         }
     };
+
+    let target_path_buf = PathBuf::from(&target_path);
+    let temp_pdf = temp_pdf_path(&target_path_buf, sequence);
     let label = format!("pdf-export-{}", sequence);
+    let job = PdfExportJob {
+        label: label.clone(),
+        job_id: job_id.clone(),
+        temp_html: temp_path.clone(),
+        temp_pdf: temp_pdf.clone(),
+        target_path: target_path_buf,
+    };
+    pdf_export_jobs()
+        .lock()
+        .map_err(|_| {
+            let _ = fs::remove_file(&temp_path);
+            "PDF 导出任务状态异常".to_string()
+        })?
+        .insert(job_id.clone(), job);
 
     let on_load_app = app.clone();
-    let on_load_label = label.clone();
-    let on_load_temp = temp_path.clone();
-    let on_load_target = target_path.clone();
     let on_load_job = job_id.clone();
+    let on_load_temp_html = temp_path.clone();
+    let on_load_temp_pdf = temp_pdf.clone();
 
     let build_result = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(url))
         .title("PDF 导出")
@@ -185,39 +277,29 @@ fn export_html_to_pdf_windows(
                 return;
             }
             let app_inner = on_load_app.clone();
-            let label_inner = on_load_label.clone();
-            let temp_inner = on_load_temp.clone();
-            let target_inner = on_load_target.clone();
             let job_inner = on_load_job.clone();
+            let temp_html_inner = on_load_temp_html.clone();
+            let temp_pdf_inner = on_load_temp_pdf.clone();
             let app_for_print = app_inner.clone();
-            let label_for_print = label_inner.clone();
-            let temp_for_print = temp_inner.clone();
             let job_for_print = job_inner.clone();
+            let temp_html_for_print = temp_html_inner.clone();
+            let temp_pdf_for_print = temp_pdf_inner.clone();
             let with_result = window.with_webview(move |webview| {
                 let print_result = print_webview_to_pdf(
                     &webview,
-                    &target_inner,
+                    &temp_html_for_print,
+                    &temp_pdf_for_print,
                     settings,
                     app_for_print.clone(),
-                    label_for_print.clone(),
-                    temp_for_print.clone(),
                     job_for_print.clone(),
                 );
                 if let Err(error) = print_result {
-                    finish_pdf_export(
-                        &app_for_print,
-                        &label_for_print,
-                        &temp_for_print,
-                        &job_for_print,
-                        Err(error),
-                    );
+                    complete_pdf_export(&app_for_print, &job_for_print, Err(error));
                 }
             });
             if let Err(error) = with_result {
-                finish_pdf_export(
+                complete_pdf_export(
                     &app_inner,
-                    &label_inner,
-                    &temp_inner,
                     &job_inner,
                     Err(format!("启动 PDF 打印失败: {}", error)),
                 );
@@ -226,7 +308,16 @@ fn export_html_to_pdf_windows(
         .build();
 
     if let Err(error) = build_result {
-        let _ = fs::remove_file(&temp_path);
+        let removed = pdf_export_jobs()
+            .lock()
+            .ok()
+            .and_then(|mut jobs| jobs.remove(&job_id));
+        if let Some(job) = removed {
+            cleanup_pdf_job_files(&job);
+        } else {
+            let _ = fs::remove_file(&temp_path);
+            let _ = fs::remove_file(&temp_pdf);
+        }
         return Err(format!("创建 PDF 导出窗口失败: {}", error));
     }
     Ok(())
@@ -235,11 +326,10 @@ fn export_html_to_pdf_windows(
 #[cfg(target_os = "windows")]
 fn print_webview_to_pdf(
     webview: &PlatformWebview,
-    target_path: &str,
+    temp_html: &Path,
+    temp_pdf: &Path,
     settings: PdfPrintSettings,
     app: AppHandle,
-    label: String,
-    temp_path: PathBuf,
     job_id: String,
 ) -> Result<(), String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -248,10 +338,13 @@ fn print_webview_to_pdf(
     use webview2_com::PrintToPdfCompletedHandler;
     use windows_core::{Interface, PCWSTR};
 
-    let target_wide: Vec<u16> = std::ffi::OsStr::new(target_path)
+    let target_wide: Vec<u16> = temp_pdf
+        .as_os_str()
         .encode_wide()
         .chain(Some(0))
         .collect();
+    let cleanup_html = temp_html.to_path_buf();
+    let cleanup_pdf = temp_pdf.to_path_buf();
 
     unsafe {
         let controller = webview.controller();
@@ -300,7 +393,11 @@ fn print_webview_to_pdf(
             } else {
                 Err(format!("WebView2 生成 PDF 失败: {:?}", hr))
             };
-            finish_pdf_export(&app, &label, &temp_path, &job_id, result);
+            complete_pdf_export(&app, &job_id, result);
+            // A cancelled job cleans up again here in case the print call
+            // still wrote the temporary file after cancellation.
+            let _ = fs::remove_file(&cleanup_pdf);
+            let _ = fs::remove_file(&cleanup_html);
             Ok(())
         }));
 
@@ -315,6 +412,10 @@ fn print_webview_to_pdf(
 #[cfg(test)]
 mod tests {
     use super::PdfPrintSettings;
+    #[cfg(any(target_os = "windows", test))]
+    use super::temp_pdf_path;
+    #[cfg(any(target_os = "windows", test))]
+    use std::path::Path;
 
     #[test]
     fn converts_millimeters_to_inches() {
@@ -330,5 +431,18 @@ mod tests {
         assert!(PdfPrintSettings::from_mm(f64::NAN, 297.0, 18.0).is_err());
         assert!(PdfPrintSettings::from_mm(210.0, 297.0, -1.0).is_err());
         assert!(PdfPrintSettings::from_mm(210.0, 297.0, 150.0).is_err());
+    }
+
+    #[test]
+    fn builds_temporary_pdf_next_to_target() {
+        let target = Path::new("/tmp/docs/report.pdf");
+        let first = temp_pdf_path(target, 1);
+        let second = temp_pdf_path(target, 2);
+        assert_eq!(first.parent(), target.parent());
+        assert_ne!(first, target);
+        assert_ne!(first, second);
+        let name = first.file_name().unwrap().to_string_lossy();
+        assert!(name.starts_with(".report.pdf."));
+        assert!(name.ends_with(".ms.pdf.tmp"));
     }
 }

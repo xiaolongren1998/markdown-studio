@@ -28,6 +28,14 @@ import {
   normalizeMarkdownExtensions,
   type MarkdownExtensionsConfig,
 } from './extensions';
+import {
+  buildPageMarginRules,
+  buildTocHtml,
+  rehypeCodeLineNumbers,
+  rehypeHeadingAnchors,
+  rehypeNormalizeInternalLinks,
+  type ExportHeading,
+} from './exportEnhancements';
 
 export type ExportTheme = 'light' | 'dark' | 'paper';
 export type PdfPageSize = 'A4' | 'Letter';
@@ -54,6 +62,20 @@ export interface ExportOptions {
   renderMermaid?: (code: string, theme: 'default' | 'dark') => Promise<{ svg?: string; error?: string }>;
   /** Optional syntax extensions enabled for this export (defaults to GFM only). */
   extensions?: Partial<MarkdownExtensionsConfig> | null;
+  /** Include an auto-generated table of contents (HTML/PDF). */
+  includeToc?: boolean;
+  /** Maximum heading depth included in the TOC (1-6, defaults to 3). */
+  tocMaxDepth?: number;
+  /** Show CSS-counter line numbers in code blocks (not part of copied text). */
+  codeLineNumbers?: boolean;
+  /** Print page numbers in the @page bottom margin box. */
+  showPageNumbers?: boolean;
+  /** Hide the page number on the first page (e.g. cover page). */
+  hideFirstPageNumber?: boolean;
+  /** Custom page header text; supports {title}, {date}, {page}, {total}. */
+  headerTemplate?: string;
+  /** Custom page footer text; supports {title}, {date}, {page}, {total}. */
+  footerTemplate?: string;
 }
 
 export interface ParsedFrontMatter {
@@ -214,9 +236,22 @@ export async function markdownToHtmlFragment(
   resolveImageSrc?: ImageSrcResolver,
   extensions?: Partial<MarkdownExtensionsConfig> | null,
 ): Promise<string> {
+  return (await renderMarkdownFragment(markdown, resolveImageSrc, extensions, {})).html;
+}
+
+async function renderMarkdownFragment(
+  markdown: string,
+  resolveImageSrc?: ImageSrcResolver,
+  extensions?: Partial<MarkdownExtensionsConfig> | null,
+  options: { codeLineNumbers?: boolean } = {},
+): Promise<{ html: string; headings: ExportHeading[] }> {
   const extensionConfig = normalizeMarkdownExtensions(extensions);
   const extensionPlugins: PluggableList = hasAnyMarkdownExtension(extensionConfig)
     ? [markdownExtensionsRemarkPlugin(extensionConfig)]
+    : [];
+  const headings: ExportHeading[] = [];
+  const enhancementPlugins: PluggableList = options.codeLineNumbers
+    ? [rehypeCodeLineNumbers]
     : [];
   const processor = unified()
     .use(remarkParse)
@@ -238,10 +273,13 @@ export async function markdownToHtmlFragment(
     .use(rehypeResolveImages, { resolveImageSrc })
     .use(rehypeSanitize, sanitizeSchema)
     .use(rehypeResolveClobberedFragmentLinks)
+    .use(rehypeHeadingAnchors, headings)
+    .use(rehypeNormalizeInternalLinks, headings)
+    .use(enhancementPlugins)
     .use(rehypeKatex)
     .use(rehypeStringify);
   const file = await processor.process(markdown);
-  return String(file);
+  return { html: String(file), headings };
 }
 
 function escapeHtml(text: string): string {
@@ -303,6 +341,7 @@ function getThemeStyles(
   pageSize: PdfPageSize,
   marginMm: number,
   typography?: ExportTypography,
+  pageChrome?: { showPageNumbers?: boolean; hideFirstPageNumber?: boolean; headerTemplate?: string; footerTemplate?: string; title?: string; date?: string },
 ): string {
   const fontSize = clampExportNumber(
     typography?.fontSize,
@@ -356,7 +395,9 @@ function getThemeStyles(
     @page {
       size: ${pageSize};
       margin: ${marginMm}mm;
+${buildPageMarginRules({ ...pageChrome, color: palette.muted })}
     }
+${pageChrome?.hideFirstPageNumber ? '    @page :first { @bottom-center { content: none; } }' : ''}
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -382,6 +423,52 @@ function getThemeStyles(
       border-radius: 6px;
       font-size: 13px;
       color: ${palette.muted};
+    }
+    .doc-toc {
+      margin: 20px 0 28px;
+      padding: 12px 16px;
+      background: ${palette.surface};
+      border: 1px solid ${palette.border};
+      border-radius: 6px;
+      font-size: 0.92em;
+    }
+    .doc-toc-title {
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .doc-toc ul {
+      margin: 0;
+      padding-left: 0;
+      list-style: none;
+    }
+    .doc-toc li {
+      margin: 4px 0;
+    }
+    .doc-toc li.toc-level-1 {
+      font-weight: 600;
+    }
+    .doc-toc li.toc-level-2 {
+      padding-left: 1em;
+    }
+    .doc-toc li.toc-level-3 {
+      padding-left: 2em;
+    }
+    .doc-toc li.toc-level-4 {
+      padding-left: 3em;
+    }
+    .doc-toc li.toc-level-5 {
+      padding-left: 4em;
+    }
+    .doc-toc li.toc-level-6 {
+      padding-left: 5em;
+    }
+    .doc-toc a {
+      color: ${palette.text};
+      text-decoration: none;
+    }
+    .doc-toc a:hover {
+      color: ${palette.accent};
+      text-decoration: underline;
     }
     h1, h2, h3, h4, h5, h6 {
       margin-top: 1.5em;
@@ -481,10 +568,32 @@ function getThemeStyles(
       background: ${palette.surface};
       border: 1px solid ${palette.border};
       overflow-x: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
     }
     pre code {
       padding: 0;
       background: transparent;
+    }
+    pre.code-with-line-numbers {
+      counter-reset: code-line;
+    }
+    pre.code-with-line-numbers code {
+      display: inline;
+    }
+    .code-line {
+      display: inline;
+    }
+    .code-line::before {
+      counter-increment: code-line;
+      content: counter(code-line);
+      display: inline-block;
+      min-width: 2em;
+      margin-right: 1em;
+      text-align: right;
+      color: ${palette.muted};
+      user-select: none;
+      -webkit-user-select: none;
     }
     blockquote {
       margin: 16px 0;
@@ -545,8 +654,18 @@ function getThemeStyles(
         color: #202124 !important;
         padding: 0;
       }
-      pre, blockquote, table, .mermaid-diagram {
+      h1, h2, h3, h4, h5, h6 {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+      pre, blockquote, table, .mermaid-diagram, .doc-toc {
         break-inside: avoid;
+      }
+      tr, img {
+        break-inside: avoid;
+      }
+      img {
+        max-height: 100vh;
       }
       .footnotes li {
         break-inside: avoid;
@@ -564,12 +683,15 @@ export async function buildStandaloneHtml(
   const pageSize = options.pageSize ?? 'A4';
   const marginMm = options.marginMm ?? 18;
 
-  let fragment = await markdownToHtmlFragment(
+  const rendered = await renderMarkdownFragment(
     fm.body,
     options.resolveImageSrc,
     options.extensions,
+    { codeLineNumbers: options.codeLineNumbers },
   );
-  fragment = await replaceMermaidBlocks(fragment, options.theme, options.renderMermaid);
+  let fragment = await replaceMermaidBlocks(rendered.html, options.theme, options.renderMermaid);
+  const tocHtml = options.includeToc ? buildTocHtml(rendered.headings, options.tocMaxDepth ?? 3) : '';
+  const docDate = fm.fields.date || new Date().toLocaleDateString();
 
   const metaEntries = Object.entries(fm.fields);
   const metaBlock =
@@ -580,7 +702,7 @@ export async function buildStandaloneHtml(
       : '';
 
   const headerBlock = options.showPageHeader
-    ? `<div class="print-header"><span>${escapeHtml(docTitle)}</span><span>${escapeHtml(fm.fields.date || new Date().toLocaleDateString())}</span></div>`
+    ? `<div class="print-header"><span>${escapeHtml(docTitle)}</span><span>${escapeHtml(docDate)}</span></div>`
     : '';
 
   return `<!doctype html>
@@ -589,12 +711,20 @@ export async function buildStandaloneHtml(
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(docTitle)}</title>
-  <style>${getThemeStyles(options.theme, pageSize, marginMm, options.typography)}</style>
+  <style>${getThemeStyles(options.theme, pageSize, marginMm, options.typography, {
+    showPageNumbers: options.showPageNumbers,
+    hideFirstPageNumber: options.hideFirstPageNumber,
+    headerTemplate: options.headerTemplate,
+    footerTemplate: options.footerTemplate,
+    title: docTitle,
+    date: docDate,
+  })}</style>
 </head>
 <body>
   <article class="doc-container">
     ${headerBlock}
     ${metaBlock}
+    ${tocHtml}
     ${fragment}
   </article>
 </body>

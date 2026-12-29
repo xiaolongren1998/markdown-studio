@@ -222,6 +222,13 @@ describe('settingsService compatibility', () => {
           marginMm: 18,
           includeFrontMatter: false,
           showPageHeader: true,
+          includeToc: false,
+          tocMaxDepth: 3,
+          codeLineNumbers: false,
+          showPageNumbers: false,
+          hideFirstPageNumber: false,
+          headerTemplate: '',
+          footerTemplate: '',
         },
       },
     ]);

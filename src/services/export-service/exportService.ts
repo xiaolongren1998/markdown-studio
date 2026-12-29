@@ -8,6 +8,8 @@ import { imageService } from '../image-service/imageService';
 export interface ExportAssetContext {
   documentPath?: string | null;
   workspacePath?: string | null;
+  /** Receives non-fatal issues such as images that could not be embedded. */
+  onWarning?: (message: string) => void;
 }
 
 interface PdfExportFinishedPayload {
@@ -35,14 +37,27 @@ function createJobId(): string {
 
 function createImageResolver(context?: ExportAssetContext) {
   const cache = new Map<string, Promise<string | null>>();
+  const warnUnresolved = (src: string, reason: string) => {
+    if (/^(?:https?:|data:)/i.test(src)) return;
+    context?.onWarning?.(`${reason}：${src}`);
+  };
   return (src: string) => {
     let pending = cache.get(src);
     if (!pending) {
-      pending = imageService.resolveImageForExport(
-        src,
-        context?.documentPath ?? null,
-        context?.workspacePath ?? '',
-      );
+      pending = imageService
+        .resolveImageForExport(
+          src,
+          context?.documentPath ?? null,
+          context?.workspacePath ?? '',
+        )
+        .then((resolved) => {
+          if (!resolved) warnUnresolved(src, '图片未能内嵌，已保留原引用');
+          return resolved;
+        })
+        .catch(() => {
+          warnUnresolved(src, '图片读取失败，已保留原引用');
+          return null;
+        });
       cache.set(src, pending);
     }
     return pending;
@@ -106,15 +121,23 @@ async function printHtmlInIframe(html: string): Promise<void> {
   });
 }
 
+interface ActivePdfExport {
+  jobId: string;
+  cancel: () => void;
+}
+
+let activePdfExport: ActivePdfExport | null = null;
+
 async function exportPdfWithWebView2(
   html: string,
   targetPath: string,
   pageSize: PdfPageSize,
   marginMm: number,
-): Promise<void> {
+): Promise<boolean> {
   const jobId = createJobId();
   const dimensions = PDF_PAGE_DIMENSIONS_MM[pageSize];
   let settled = false;
+  let canceled = false;
   let unlisten: (() => void) | undefined;
   let timeoutId: number | undefined;
   let resolveFinished: () => void = () => undefined;
@@ -133,6 +156,21 @@ async function exportPdfWithWebView2(
       window.clearTimeout(timeoutId);
       timeoutId = undefined;
     }
+    if (activePdfExport?.jobId === jobId) {
+      activePdfExport = null;
+    }
+  };
+
+  activePdfExport = {
+    jobId,
+    cancel: () => {
+      if (settled) return;
+      settled = true;
+      canceled = true;
+      cleanup();
+      void invoke<void>('cancel_pdf_export', { jobId }).catch(() => undefined);
+      resolveFinished();
+    },
   };
 
   unlisten = await listen<PdfExportFinishedPayload>('pdf-export-finished', (event) => {
@@ -146,11 +184,17 @@ async function exportPdfWithWebView2(
       rejectFinished(new Error(payload.error || '导出 PDF 失败'));
     }
   });
+  if (canceled) {
+    unlisten?.();
+    unlisten = undefined;
+    return false;
+  }
 
   timeoutId = window.setTimeout(() => {
     if (settled) return;
     settled = true;
     cleanup();
+    void invoke<void>('cancel_pdf_export', { jobId }).catch(() => undefined);
     rejectFinished(new Error('导出 PDF 超时，请稍后重试'));
   }, 60000);
 
@@ -170,6 +214,7 @@ async function exportPdfWithWebView2(
   });
 
   await finished;
+  return !canceled;
 }
 
 export const exportService = {
@@ -238,13 +283,17 @@ export const exportService = {
       return null;
     }
 
-    await exportPdfWithWebView2(
+    const completed = await exportPdfWithWebView2(
       html,
       targetPath,
       options.pageSize ?? 'A4',
       options.marginMm ?? 18,
     );
-    return targetPath;
+    return completed ? targetPath : null;
+  },
+
+  async cancelPdfExport(): Promise<void> {
+    activePdfExport?.cancel();
   },
 
   async exportPdfViaPrint(

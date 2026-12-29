@@ -478,6 +478,13 @@ describe('settingsStore typography check preferences', () => {
           marginMm: 18,
           includeFrontMatter: true,
           showPageHeader: true,
+          includeToc: false,
+          tocMaxDepth: 3,
+          codeLineNumbers: false,
+          showPageNumbers: false,
+          hideFirstPageNumber: false,
+          headerTemplate: '',
+          footerTemplate: '',
         },
       },
     ]);

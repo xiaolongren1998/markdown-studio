@@ -35,6 +35,13 @@ describe('exportPresets', () => {
       marginMm: 18,
       includeFrontMatter: true,
       showPageHeader: true,
+      includeToc: false,
+      tocMaxDepth: 3,
+      codeLineNumbers: false,
+      showPageNumbers: false,
+      hideFirstPageNumber: false,
+      headerTemplate: '',
+      footerTemplate: '',
     });
     const defaults = createDefaultExportOptions();
     defaults.theme = 'dark';
@@ -93,6 +100,8 @@ describe('exportPresets', () => {
         marginMm: 200,
         includeFrontMatter: 'yes',
         showPageHeader: 0,
+        tocMaxDepth: 99,
+        codeLineNumbers: 'yes',
       }),
     ).toEqual({
       format: 'html',
@@ -101,6 +110,32 @@ describe('exportPresets', () => {
       marginMm: 50,
       includeFrontMatter: true,
       showPageHeader: true,
+      includeToc: false,
+      tocMaxDepth: 6,
+      codeLineNumbers: false,
+      showPageNumbers: false,
+      hideFirstPageNumber: false,
+      headerTemplate: '',
+      footerTemplate: '',
+    });
+    expect(
+      normalizeExportPresetOptions({
+        includeToc: true,
+        tocMaxDepth: 0,
+        codeLineNumbers: true,
+        showPageNumbers: true,
+        hideFirstPageNumber: true,
+        headerTemplate: `  文档标题\u0000{page}  `,
+        footerTemplate: 'x'.repeat(260),
+      }),
+    ).toMatchObject({
+      includeToc: true,
+      tocMaxDepth: 1,
+      codeLineNumbers: true,
+      showPageNumbers: true,
+      hideFirstPageNumber: true,
+      headerTemplate: '文档标题 {page}',
+      footerTemplate: 'x'.repeat(200),
     });
   });
 
@@ -277,5 +312,53 @@ describe('exportPresets', () => {
         [],
       ),
     ).toThrow('字段 exportPresets[0].options.showPageHeader 必须是布尔值');
+    expect(() =>
+      validateExportPresetsForImport(
+        [{ id: 'a', name: 'A', options: { includeToc: 'yes' } }],
+        [],
+      ),
+    ).toThrow('字段 exportPresets[0].options.includeToc 必须是布尔值');
+    expect(() =>
+      validateExportPresetsForImport(
+        [{ id: 'a', name: 'A', options: { codeLineNumbers: 1 } }],
+        [],
+      ),
+    ).toThrow('字段 exportPresets[0].options.codeLineNumbers 必须是布尔值');
+    expect(() =>
+      validateExportPresetsForImport(
+        [{ id: 'a', name: 'A', options: { showPageNumbers: 'true' } }],
+        [],
+      ),
+    ).toThrow('字段 exportPresets[0].options.showPageNumbers 必须是布尔值');
+    expect(() =>
+      validateExportPresetsForImport(
+        [{ id: 'a', name: 'A', options: { tocMaxDepth: 7 } }],
+        [],
+      ),
+    ).toThrow('字段 exportPresets[0].options.tocMaxDepth 必须是 1–6 的整数');
+    expect(() =>
+      validateExportPresetsForImport(
+        [{ id: 'a', name: 'A', options: { tocMaxDepth: 2.5 } }],
+        [],
+      ),
+    ).toThrow('字段 exportPresets[0].options.tocMaxDepth 必须是 1–6 的整数');
+    expect(() =>
+      validateExportPresetsForImport(
+        [{ id: 'a', name: 'A', options: { hideFirstPageNumber: 1 } }],
+        [],
+      ),
+    ).toThrow('字段 exportPresets[0].options.hideFirstPageNumber 必须是布尔值');
+    expect(() =>
+      validateExportPresetsForImport(
+        [{ id: 'a', name: 'A', options: { headerTemplate: 1 } }],
+        [],
+      ),
+    ).toThrow('字段 exportPresets[0].options.headerTemplate 必须是字符串');
+    expect(() =>
+      validateExportPresetsForImport(
+        [{ id: 'a', name: 'A', options: { footerTemplate: null } }],
+        [],
+      ),
+    ).toThrow('字段 exportPresets[0].options.footerTemplate 必须是字符串');
   });
 });

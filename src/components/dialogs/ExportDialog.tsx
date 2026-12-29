@@ -28,6 +28,7 @@ import {
   type PandocExportFormat,
 } from '../../core/markdown/pandocExport';
 import { pandocExportService } from '../../services/export-service/pandocExportService';
+import { exportService } from '../../services/export-service/exportService';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { copyTextToClipboard } from '../../utils/clipboard';
 
@@ -38,6 +39,9 @@ interface ExportDialogProps {
     title: string;
     theme: ExportTheme;
     includeFrontMatter: boolean;
+    includeToc: boolean;
+    tocMaxDepth: number;
+    codeLineNumbers: boolean;
   }) => Promise<void>;
   onExportPdf: (opts: {
     title: string;
@@ -45,6 +49,13 @@ interface ExportDialogProps {
     marginMm: number;
     includeFrontMatter: boolean;
     showPageHeader: boolean;
+    includeToc: boolean;
+    tocMaxDepth: number;
+    codeLineNumbers: boolean;
+    showPageNumbers: boolean;
+    hideFirstPageNumber: boolean;
+    headerTemplate: string;
+    footerTemplate: string;
   }) => Promise<void>;
   onExportPandoc: (opts: {
     title: string;
@@ -87,6 +98,13 @@ export function ExportDialog({
   const [marginMm, setMarginMm] = useState<number>(18);
   const [includeFrontMatter, setIncludeFrontMatter] = useState<boolean>(true);
   const [showPageHeader, setShowPageHeader] = useState<boolean>(true);
+  const [includeToc, setIncludeToc] = useState<boolean>(false);
+  const [tocMaxDepth, setTocMaxDepth] = useState<number>(3);
+  const [codeLineNumbers, setCodeLineNumbers] = useState<boolean>(false);
+  const [showPageNumbers, setShowPageNumbers] = useState<boolean>(false);
+  const [hideFirstPageNumber, setHideFirstPageNumber] = useState<boolean>(false);
+  const [headerTemplate, setHeaderTemplate] = useState<string>('');
+  const [footerTemplate, setFooterTemplate] = useState<string>('');
   const [exporting, setExporting] = useState<boolean>(false);
 
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
@@ -182,6 +200,13 @@ export function ExportDialog({
     marginMm,
     includeFrontMatter,
     showPageHeader,
+    includeToc,
+    tocMaxDepth,
+    codeLineNumbers,
+    showPageNumbers,
+    hideFirstPageNumber,
+    headerTemplate,
+    footerTemplate,
   };
   const selectedPreset = selectedPresetId
     ? exportPresets.find((preset) => preset.id === selectedPresetId) ?? null
@@ -204,6 +229,13 @@ export function ExportDialog({
     setMarginMm(next.marginMm);
     setIncludeFrontMatter(next.includeFrontMatter);
     setShowPageHeader(next.showPageHeader);
+    setIncludeToc(next.includeToc);
+    setTocMaxDepth(next.tocMaxDepth);
+    setCodeLineNumbers(next.codeLineNumbers);
+    setShowPageNumbers(next.showPageNumbers);
+    setHideFirstPageNumber(next.hideFirstPageNumber);
+    setHeaderTemplate(next.headerTemplate);
+    setFooterTemplate(next.footerTemplate);
   };
 
   const persistPreset = (preset: ExportPreset, message: string) => {
@@ -351,7 +383,14 @@ export function ExportDialog({
     setExporting(true);
     try {
       if (format === 'html') {
-        await onExportHtml({ title: defaultTitle, theme, includeFrontMatter });
+        await onExportHtml({
+          title: defaultTitle,
+          theme,
+          includeFrontMatter,
+          includeToc,
+          tocMaxDepth,
+          codeLineNumbers,
+        });
       } else if (format === 'pdf') {
         await onExportPdf({
           title: defaultTitle,
@@ -359,6 +398,13 @@ export function ExportDialog({
           marginMm,
           includeFrontMatter,
           showPageHeader,
+          includeToc,
+          tocMaxDepth,
+          codeLineNumbers,
+          showPageNumbers,
+          hideFirstPageNumber,
+          headerTemplate,
+          footerTemplate,
         });
       } else {
         await onExportPandoc({
@@ -512,6 +558,54 @@ export function ExportDialog({
             </select>
           </label>
 
+          {format === 'html' || format === 'pdf' ? (
+            <div className="export-enhance-panel" role="group" aria-label="目录与代码块">
+              <label className="form-check">
+                <input
+                  type="checkbox"
+                  checked={includeToc}
+                  onChange={(e) => {
+                    setIncludeToc(e.target.checked);
+                    clearTransientPresetState();
+                  }}
+                />
+                <span>生成目录（TOC）</span>
+              </label>
+              {includeToc ? (
+                <label className="form-row">
+                  <span>目录深度</span>
+                  <select
+                    value={tocMaxDepth}
+                    onChange={(e) => {
+                      setTocMaxDepth(Number(e.target.value));
+                      clearTransientPresetState();
+                    }}
+                  >
+                    <option value={2}>最多 2 级</option>
+                    <option value={3}>最多 3 级</option>
+                    <option value={4}>最多 4 级</option>
+                    <option value={5}>最多 5 级</option>
+                    <option value={6}>最多 6 级</option>
+                  </select>
+                </label>
+              ) : null}
+              <label className="form-check">
+                <input
+                  type="checkbox"
+                  checked={codeLineNumbers}
+                  onChange={(e) => {
+                    setCodeLineNumbers(e.target.checked);
+                    clearTransientPresetState();
+                  }}
+                />
+                <span>代码块显示行号</span>
+              </label>
+              <p className="export-preset-hint">
+                目录使用标题锚点生成可点击链接；代码块行号由 CSS 计数器渲染，不会混入复制的代码文本。
+              </p>
+            </div>
+          ) : null}
+
           {format === 'html' ? (
             <label className="form-row">
               <span>导出主题</span>
@@ -567,6 +661,57 @@ export function ExportDialog({
                 />
                 <span>显示页眉（文档标题与日期）</span>
               </label>
+              <label className="form-check">
+                <input
+                  type="checkbox"
+                  checked={showPageNumbers}
+                  onChange={(e) => {
+                    setShowPageNumbers(e.target.checked);
+                    clearTransientPresetState();
+                  }}
+                />
+                <span>显示页码</span>
+              </label>
+              <label className="form-check">
+                <input
+                  type="checkbox"
+                  checked={hideFirstPageNumber}
+                  onChange={(e) => {
+                    setHideFirstPageNumber(e.target.checked);
+                    clearTransientPresetState();
+                  }}
+                />
+                <span>首页不显示页码</span>
+              </label>
+              <label className="form-row">
+                <span>页眉文本（可选）</span>
+                <input
+                  type="text"
+                  aria-label="页眉文本"
+                  placeholder="支持 {title} {date} {page} {total}，留空不显示"
+                  value={headerTemplate}
+                  onChange={(e) => {
+                    setHeaderTemplate(e.target.value);
+                    clearTransientPresetState();
+                  }}
+                />
+              </label>
+              <label className="form-row">
+                <span>页脚文本（可选）</span>
+                <input
+                  type="text"
+                  aria-label="页脚文本"
+                  placeholder="留空且勾选“显示页码”时使用默认页码"
+                  value={footerTemplate}
+                  onChange={(e) => {
+                    setFooterTemplate(e.target.value);
+                    clearTransientPresetState();
+                  }}
+                />
+              </label>
+              <p className="export-preset-hint">
+                占位符：{'{title}'} 标题、{'{date}'} 日期、{'{page}'} 当前页、{'{total}'} 总页数；页眉页脚通过打印页边距区域渲染。
+              </p>
             </>
           ) : null}
 
@@ -689,6 +834,15 @@ export function ExportDialog({
                 type="button"
                 className="secondary-btn"
                 onClick={() => void pandocExportService.cancelActiveExport()}
+              >
+                取消导出
+              </button>
+            ) : null}
+            {exporting && format === 'pdf' ? (
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => void exportService.cancelPdfExport()}
               >
                 取消导出
               </button>
