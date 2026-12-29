@@ -34,6 +34,7 @@ function createActions(): AppContextMenuActions {
     onNewTab: vi.fn(),
     onOpenLink: vi.fn(),
     onEditCommand: vi.fn(),
+    onCopyAs: vi.fn(),
     onOpenFind: vi.fn(),
     onInsertImage: vi.fn(),
     onSave: vi.fn(),
@@ -190,6 +191,33 @@ describe('buildAppContextMenuItems', () => {
     const items = buildAppContextMenuItems({ target: 'text-input' }, createState(), actions);
     findAction(items, 'input-paste').onSelect();
     expect(actions.onEditCommand).toHaveBeenCalledWith('paste');
+    expect(items.some((item) => item.id === 'input-copy-as-html')).toBe(false);
+  });
+
+  it('disables copy-as actions without a selection and wires all three formats', () => {
+    const actions = createActions();
+    const withoutSelection = buildAppContextMenuItems(
+      { target: 'editor' },
+      { ...createState(), hasSelection: false },
+      actions,
+    );
+    expect(findAction(withoutSelection, 'editor-copy-as-html').disabled).toBe(true);
+    expect(findAction(withoutSelection, 'editor-copy-as-markdown').disabled).toBe(true);
+    expect(findAction(withoutSelection, 'editor-copy-as-plain').disabled).toBe(true);
+    expect(withoutSelection.some((item) => item.kind === 'heading' && item.label === '复制为')).toBe(true);
+
+    const withSelection = buildAppContextMenuItems(
+      { target: 'editor' },
+      { ...createState(), hasSelection: true },
+      actions,
+    );
+    expect(findAction(withSelection, 'editor-copy-as-html').disabled).toBeFalsy();
+    findAction(withSelection, 'editor-copy-as-html').onSelect();
+    findAction(withSelection, 'editor-copy-as-markdown').onSelect();
+    findAction(withSelection, 'editor-copy-as-plain').onSelect();
+    expect(actions.onCopyAs).toHaveBeenNthCalledWith(1, 'html');
+    expect(actions.onCopyAs).toHaveBeenNthCalledWith(2, 'markdown');
+    expect(actions.onCopyAs).toHaveBeenNthCalledWith(3, 'plain');
   });
 
   it('builds image asset actions with relative Markdown image references', () => {

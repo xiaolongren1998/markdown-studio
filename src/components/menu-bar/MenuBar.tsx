@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { EditorMode } from '../../core/document/types';
 import { getShortcutLabel } from '../../core/commands/commandRegistry';
+import type { CopyAsFormat } from '../../features/editor/copyAs';
 import type { ThemeMode } from '../../types/settings';
 
 interface MenuBarProps {
@@ -30,6 +31,8 @@ interface MenuBarProps {
   onInsertImage: () => void;
   onInsertFrontMatter: () => void;
   onInsertFootnote: () => void;
+  onCopyAs: (format: CopyAsFormat) => void;
+  canCopyAs: boolean;
   onOpenMermaidPreview: () => void;
   onSwitchMode: (mode: EditorMode) => void;
   onToggleSidebar: () => void;
@@ -79,6 +82,8 @@ export function MenuBar({
   onInsertImage,
   onInsertFrontMatter,
   onInsertFootnote,
+  onCopyAs,
+  canCopyAs,
   onOpenMermaidPreview,
   onSwitchMode,
   onToggleSidebar,
@@ -227,6 +232,32 @@ export function MenuBar({
             <button type="button" onClick={() => runAndClose(() => document.execCommand('paste'))}>
               <span>粘贴</span>
               <kbd>Ctrl+V</kbd>
+            </button>
+            <div className="menu-divider" />
+            <div className="menu-section-title">复制为</div>
+            <button
+              type="button"
+              disabled={!canCopyAs}
+              onClick={() => runAndClose(() => onCopyAs('html'))}
+            >
+              <span>富文本 HTML</span>
+              <kbd />
+            </button>
+            <button
+              type="button"
+              disabled={!canCopyAs}
+              onClick={() => runAndClose(() => onCopyAs('markdown'))}
+            >
+              <span>Markdown 源码</span>
+              <kbd />
+            </button>
+            <button
+              type="button"
+              disabled={!canCopyAs}
+              onClick={() => runAndClose(() => onCopyAs('plain'))}
+            >
+              <span>纯文本</span>
+              <kbd />
             </button>
             <div className="menu-divider" />
             <button type="button" onClick={() => runAndClose(onOpenFind)}>

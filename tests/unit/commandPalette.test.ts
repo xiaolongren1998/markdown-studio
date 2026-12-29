@@ -178,6 +178,25 @@ describe('commandPalette', () => {
     expect(noDocument.disabledReason).toBe('当前没有可用的文档');
   });
 
+  it('disables copy-as commands without a selection and enables them with one', () => {
+    const withoutSelection = build({ hasSelection: false });
+    for (const id of ['edit.copyAsHtml', 'edit.copyAsMarkdown', 'edit.copyAsPlainText']) {
+      const command = byId(withoutSelection, id);
+      expect(command.enabled).toBe(false);
+      expect(command.disabledReason).toBe('请先选择要复制的内容');
+    }
+
+    const withSelection = build({ hasSelection: true });
+    for (const id of ['edit.copyAsHtml', 'edit.copyAsMarkdown', 'edit.copyAsPlainText']) {
+      const command = byId(withSelection, id);
+      expect(command.enabled).toBe(true);
+      expect(command.disabledReason).toBeNull();
+    }
+
+    const noDocument = build({ hasActiveDocument: false, hasSelection: false });
+    expect(byId(noDocument, 'edit.copyAsHtml').disabledReason).toBe('当前没有可用的文档');
+  });
+
   it('truncates results beyond the configured limit', () => {
     const template = byId(build(), 'file.save');
     const many: CommandPaletteCommand[] = Array.from({ length: 65 }, (_, index) => ({

@@ -23,10 +23,12 @@ import {
   Search,
   SquareCheck,
   Trash2,
+  Type,
   Undo2,
   X,
 } from 'lucide-react';
 import type { EditorMode } from '../../core/document/types';
+import type { CopyAsFormat } from '../../features/editor/copyAs';
 import type { FileTreeNode } from '../../services/file-service/fileService';
 import type { ContextMenuItem } from './contextMenuModel';
 
@@ -59,6 +61,7 @@ export interface AppContextMenuState {
   sidebarRoot: string;
   activeFilePath: string | null;
   tabs: Array<{ id: string; fileName: string; filePath: string | null; dirty: boolean }>;
+  hasSelection?: boolean;
 }
 
 export interface AppContextMenuActions {
@@ -81,6 +84,7 @@ export interface AppContextMenuActions {
   onNewTab: () => void;
   onOpenLink: (href: string) => void;
   onEditCommand: (command: EditCommand) => void;
+  onCopyAs: (format: CopyAsFormat) => void;
   onOpenFind: () => void;
   onInsertImage: () => void;
   onInsertFrontMatter: () => void;
@@ -157,7 +161,42 @@ export function buildMarkdownImageReference(
   return `![](${encodeMarkdownDestination(relative)})`;
 }
 
-function editItems(actions: AppContextMenuActions, prefix: string): ContextMenuItem[] {
+function editItems(
+  actions: AppContextMenuActions,
+  prefix: string,
+  options?: { copyAs?: boolean; hasSelection?: boolean },
+): ContextMenuItem[] {
+  const copyAsItems: ContextMenuItem[] = options?.copyAs
+    ? [
+        { kind: 'separator', id: `${prefix}-sep-copy-as` },
+        { kind: 'heading', id: `${prefix}-copy-as-heading`, label: '复制为' },
+        {
+          kind: 'action',
+          id: `${prefix}-copy-as-html`,
+          label: '富文本 HTML',
+          icon: FileText,
+          disabled: !options.hasSelection,
+          onSelect: () => actions.onCopyAs('html'),
+        },
+        {
+          kind: 'action',
+          id: `${prefix}-copy-as-markdown`,
+          label: 'Markdown 源码',
+          icon: Code2,
+          disabled: !options.hasSelection,
+          onSelect: () => actions.onCopyAs('markdown'),
+        },
+        {
+          kind: 'action',
+          id: `${prefix}-copy-as-plain`,
+          label: '纯文本',
+          icon: Type,
+          disabled: !options.hasSelection,
+          onSelect: () => actions.onCopyAs('plain'),
+        },
+      ]
+    : [];
+
   return [
     { kind: 'action', id: `${prefix}-undo`, label: '撤销', icon: Undo2, shortcut: 'Ctrl+Z', onSelect: () => actions.onEditCommand('undo') },
     { kind: 'action', id: `${prefix}-redo`, label: '重做', icon: Redo2, shortcut: 'Ctrl+Y', onSelect: () => actions.onEditCommand('redo') },
@@ -166,6 +205,7 @@ function editItems(actions: AppContextMenuActions, prefix: string): ContextMenuI
     { kind: 'action', id: `${prefix}-copy`, label: '复制', icon: Copy, shortcut: 'Ctrl+C', onSelect: () => actions.onEditCommand('copy') },
     { kind: 'action', id: `${prefix}-paste`, label: '粘贴', icon: ClipboardPaste, shortcut: 'Ctrl+V', onSelect: () => actions.onEditCommand('paste') },
     { kind: 'action', id: `${prefix}-select-all`, label: '全选', icon: SquareCheck, shortcut: 'Ctrl+A', onSelect: () => actions.onEditCommand('selectAll') },
+    ...copyAsItems,
   ];
 }
 
@@ -327,7 +367,7 @@ export function buildAppContextMenuItems(
       }
       return [
         ...items,
-        ...editItems(actions, 'editor'),
+        ...editItems(actions, 'editor', { copyAs: true, hasSelection: Boolean(state.hasSelection) }),
         { kind: 'separator', id: 'editor-sep-find' },
         { kind: 'action', id: 'editor-find', label: '查找与替换', icon: Search, shortcut: 'Ctrl+F', onSelect: actions.onOpenFind },
         { kind: 'action', id: 'editor-insert-image', label: '插入图片...', icon: ImagePlus, onSelect: actions.onInsertImage },

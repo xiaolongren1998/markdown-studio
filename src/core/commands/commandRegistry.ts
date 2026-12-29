@@ -154,6 +154,27 @@ export const COMMANDS: CommandDefinition[] = [
     keywords: ['footnote', 'jiaozhu', 'jz', '脚注', 'fn'],
   },
   {
+    id: 'edit.copyAsHtml',
+    title: '复制为富文本 HTML',
+    category: 'edit',
+    defaultShortcuts: [],
+    keywords: ['copy as html', 'rich text', 'fuzhi wei', 'fzw'],
+  },
+  {
+    id: 'edit.copyAsMarkdown',
+    title: '复制为 Markdown',
+    category: 'edit',
+    defaultShortcuts: [],
+    keywords: ['copy as markdown', 'source', 'fuzhi wei', 'fzw'],
+  },
+  {
+    id: 'edit.copyAsPlainText',
+    title: '复制为纯文本',
+    category: 'edit',
+    defaultShortcuts: [],
+    keywords: ['copy as plain text', 'plain', 'fuzhi wei', 'fzw'],
+  },
+  {
     id: 'nav.back',
     title: '后退',
     category: 'view',

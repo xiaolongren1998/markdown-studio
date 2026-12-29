@@ -57,6 +57,8 @@ import { ContextMenu } from './components/context-menu/ContextMenu';
 import { buildAppContextMenuItems, type ContextMenuTarget, type ContextMenuTargetInfo, type EditCommand } from './components/context-menu/appContextMenu';
 import type { ContextMenuState } from './components/context-menu/contextMenuModel';
 import { copyTextToClipboard } from './utils/clipboard';
+import { buildCopyAsPayload, type CopyAsFormat } from './features/editor/copyAs';
+import { writeClipboardWithImage } from './features/editor/imageClipboardCopy';
 import { ExportDialog } from './components/dialogs/ExportDialog';
 import { MermaidPreviewModal } from './components/preview/MermaidPreviewModal';
 import {
@@ -308,6 +310,7 @@ export default function App() {
   const [liveMarkdown, setLiveMarkdown] = useState<string>(activeTab.content);
   const [splitPreviewMarkdown, setSplitPreviewMarkdown] = useState<string>(activeTab.content);
   const [selectionStats, setSelectionStats] = useState<SelectionStats | null>(null);
+  const [hasEditorSelection, setHasEditorSelection] = useState<boolean>(false);
   const [activeHeadingIndex, setActiveHeadingIndex] = useState<number | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
@@ -318,6 +321,10 @@ export default function App() {
   const [typographyJumpHint, setTypographyJumpHint] = useState<string | null>(null);
   const [conflictDiffOpen, setConflictDiffOpen] = useState<boolean>(false);
   const [exportOpen, setExportOpen] = useState<boolean>(false);
+  const [exportNotice, setExportNotice] = useState<{
+    message: string;
+    path: string | null;
+  } | null>(null);
   const [mermaidOpen, setMermaidOpen] = useState<boolean>(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [focusMode, setFocusMode] = useState<boolean>(false);
@@ -666,6 +673,7 @@ export default function App() {
     setLiveMarkdown(activeTab.content);
     setSplitPreviewMarkdown(activeTab.content);
     setSelectionStats(null);
+    setHasEditorSelection(false);
 
     return () => {
       splitPreviewSyncRef.current?.cancel();
@@ -2825,6 +2833,40 @@ export default function App() {
     void copyTextToClipboard(text).catch(() => setLastError('复制到剪贴板失败'));
   }, [setLastError]);
 
+  const handleCopyAs = useCallback(
+    async (format: CopyAsFormat) => {
+      const selection = editorRef.current?.getSelectionContent?.();
+      if (!selection) {
+        setLastError('请先选择要复制的内容');
+        return;
+      }
+      try {
+        const payload = await buildCopyAsPayload({
+          format,
+          markdown: selection.markdown,
+          html: selection.html,
+          resolveImageSrc: resolveImageDataUrl,
+          extensions,
+        });
+        if (format === 'html' && payload.html) {
+          const written = await writeClipboardWithImage({
+            html: payload.html,
+            plainText: payload.plainText,
+            png: payload.png,
+            imageOnly: payload.imageOnly,
+          });
+          if (!written) throw new Error('当前环境不支持写入富文本剪贴板');
+        } else {
+          await copyTextToClipboard(payload.plainText);
+        }
+        setLastError(null);
+      } catch (error) {
+        setLastError(error instanceof Error ? error.message : '复制到剪贴板失败');
+      }
+    },
+    [extensions, resolveImageDataUrl, setLastError],
+  );
+
   useEffect(() => {
     const onContextMenu = (event: MouseEvent) => {
       event.preventDefault();
@@ -2875,6 +2917,7 @@ export default function App() {
           sidebarRoot,
           activeFilePath: activeTab.filePath,
           tabs,
+          hasSelection: Boolean(editorRef.current?.getSelectionContent?.()),
         },
         {
           onOpenFile: (filePath) => void openFileWithNavigation(filePath),
@@ -2896,6 +2939,7 @@ export default function App() {
           onNewTab: handleNew,
           onOpenLink: (href) => void handleOpenLink(href),
           onEditCommand: handleEditCommand,
+          onCopyAs: (format) => void handleCopyAs(format),
           onOpenFind: () => setFindOpen(true),
           onInsertImage: () => void handleInsertImage(),
           onInsertFrontMatter: handleInsertFrontMatter,
@@ -2923,6 +2967,7 @@ export default function App() {
     activeTab.mode,
     handleCloseTab,
     handleCloseTabs,
+    handleCopyAs,
     handleCopyText,
     handleDeleteEntry,
     handleEditCommand,
@@ -2967,6 +3012,9 @@ export default function App() {
       'edit.insertImage': () => void handleInsertImage(),
       'edit.insertFrontMatter': handleInsertFrontMatter,
       'edit.insertFootnote': handleInsertFootnote,
+      'edit.copyAsHtml': () => void handleCopyAs('html'),
+      'edit.copyAsMarkdown': () => void handleCopyAs('markdown'),
+      'edit.copyAsPlainText': () => void handleCopyAs('plain'),
       'view.toggleSidebar': toggleSidebar,
       'view.toggleOutline': toggleOutline,
       'view.toggleFocus': () => setFocusMode((v) => !v),
@@ -2988,6 +3036,7 @@ export default function App() {
       activeTab.id,
       activeTab.mode,
       handleCloseTab,
+      handleCopyAs,
       handleEditorRedo,
       handleEditorUndo,
       handleInsertFrontMatter,
@@ -3027,11 +3076,12 @@ export default function App() {
           hasActiveDocument: Boolean(activeTab),
           hasFilePath: Boolean(activeTab.filePath),
           findOpen,
+          hasSelection: hasEditorSelection,
           canNavigateBack,
           canNavigateForward,
         },
       }),
-    [activeTab, canNavigateBack, canNavigateForward, findOpen, keybindings],
+    [activeTab, canNavigateBack, canNavigateForward, findOpen, hasEditorSelection, keybindings],
   );
 
   const handleExecuteCommandPaletteCommand = useCallback(
@@ -3161,6 +3211,8 @@ export default function App() {
             onInsertImage={() => void handleInsertImage()}
             onInsertFrontMatter={handleInsertFrontMatter}
             onInsertFootnote={handleInsertFootnote}
+            onCopyAs={(format) => void handleCopyAs(format)}
+            canCopyAs={hasEditorSelection}
             onOpenMermaidPreview={() => setMermaidOpen(true)}
             onSwitchMode={(m) => void handleSwitchMode(m)}
             onToggleSidebar={toggleSidebar}
@@ -3279,6 +3331,23 @@ export default function App() {
           ) : (
             <span>提示：{warnings.join(' | ')}</span>
           )}
+        </div>
+      )}
+
+      {exportNotice && (
+        <div className="notice success export-notice" role="status">
+          <span className="export-notice-message">{exportNotice.message}</span>
+          {exportNotice.path ? (
+            <span className="export-notice-path">{exportNotice.path}</span>
+          ) : null}
+          <button
+            type="button"
+            className="export-notice-close"
+            onClick={() => setExportNotice(null)}
+            aria-label="关闭导出成功提示"
+          >
+            关闭
+          </button>
         </div>
       )}
 
@@ -3404,6 +3473,7 @@ export default function App() {
                 onOpenLink={(href) => void handleOpenLink(href)}
                 onChange={handleEditorChange}
                 onSelectionChange={setSelectionStats}
+                onSelectionPresenceChange={setHasEditorSelection}
                 onScrollProgress={handleEditorScrollAnchor}
                 onCursorHeadingIndex={handleCursorHeadingIndex}
               />
@@ -3427,6 +3497,7 @@ export default function App() {
                 onReady={handleEditorReady}
                 onChange={handleEditorChange}
                 onSelectionChange={setSelectionStats}
+                onSelectionPresenceChange={setHasEditorSelection}
                 onScrollProgress={handleEditorScrollAnchor}
                 onCursorLineChange={handleCursorLineChange}
               />
@@ -3452,6 +3523,7 @@ export default function App() {
                     onReady={handleEditorReady}
                     onChange={handleEditorChange}
                     onSelectionChange={setSelectionStats}
+                    onSelectionPresenceChange={setHasEditorSelection}
                     onScrollProgress={handleSourceScrollProgress}
                     onCursorLineChange={handleCursorLineChange}
                   />
@@ -3612,41 +3684,64 @@ export default function App() {
         open={exportOpen}
         defaultTitle={activeTab.fileName.replace(/\.(md|markdown|mdown|txt)$/i, '')}
         onExportHtml={async (opts) => {
+          setExportNotice(null);
           try {
             const current = editorRef.current?.getMarkdown() ?? activeTab.content;
-            await exportService.exportHtml(current, activeTab.fileName, {
-              ...opts,
-              typography: exportTypography,
-              extensions,
-            }, {
-              documentPath: activeTab.filePath,
-              workspacePath: lastWorkspace,
+            const resultPath = await exportService.exportHtml(
+              current,
+              activeTab.fileName,
+              {
+                ...opts,
+                typography: exportTypography,
+                extensions,
+              },
+              {
+                documentPath: activeTab.filePath,
+                workspacePath: lastWorkspace,
+              },
+            );
+            setExportNotice({
+              message: '导出成功（HTML）',
+              path: resultPath,
             });
+            setLastError(null);
           } catch (error) {
             setLastError(error instanceof Error ? error.message : '导出 HTML 失败');
           }
         }}
         onExportPdf={async (opts) => {
+          setExportNotice(null);
           try {
             const current = editorRef.current?.getMarkdown() ?? activeTab.content;
-            await exportService.exportPdf(current, activeTab.fileName, {
-              title: opts.title,
-              theme: 'light',
-              includeFrontMatter: opts.includeFrontMatter,
-              pageSize: opts.pageSize,
-              marginMm: opts.marginMm,
-              showPageHeader: opts.showPageHeader,
-              typography: exportTypography,
-              extensions,
-            }, {
-              documentPath: activeTab.filePath,
-              workspacePath: lastWorkspace,
+            const resultPath = await exportService.exportPdf(
+              current,
+              activeTab.fileName,
+              {
+                title: opts.title,
+                theme: 'light',
+                includeFrontMatter: opts.includeFrontMatter,
+                pageSize: opts.pageSize,
+                marginMm: opts.marginMm,
+                showPageHeader: opts.showPageHeader,
+                typography: exportTypography,
+                extensions,
+              },
+              {
+                documentPath: activeTab.filePath,
+                workspacePath: lastWorkspace,
+              },
+            );
+            setExportNotice({
+              message: '导出成功（PDF）',
+              path: resultPath,
             });
+            setLastError(null);
           } catch (error) {
             setLastError(error instanceof Error ? error.message : '导出 PDF 失败');
           }
         }}
         onExportPandoc={async (opts) => {
+          setExportNotice(null);
           try {
             const current = editorRef.current?.getMarkdown() ?? activeTab.content;
             const resourcePaths: string[] = [];
@@ -3662,7 +3757,7 @@ export default function App() {
             if (lastWorkspace) {
               resourcePaths.push(lastWorkspace);
             }
-            await pandocExportService.exportPandoc({
+            const resultPath = await pandocExportService.exportPandoc({
               markdown: current,
               defaultFileName: activeTab.fileName,
               format: opts.format,
@@ -3673,6 +3768,13 @@ export default function App() {
               cssPath: opts.cssPath ?? null,
               templatePath: opts.templatePath ?? null,
             });
+            if (resultPath) {
+              setExportNotice({
+                message: `导出成功（${opts.format.toUpperCase()}）`,
+                path: resultPath,
+              });
+              setLastError(null);
+            }
           } catch (error) {
             setLastError(error instanceof Error ? error.message : 'Pandoc 导出失败');
           }

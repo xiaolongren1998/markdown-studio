@@ -73,8 +73,15 @@ export interface EditorNavigationState {
   offset: number | null;
 }
 
+export interface EditorSelectionContent {
+  markdown: string;
+  html: string | null;
+  text: string;
+}
+
 export interface EditorHandle {
   getMarkdown: () => string;
+  getSelectionContent?: () => EditorSelectionContent | null;
   focus?: () => void;
   getNavigationState?: () => EditorNavigationState | null;
   undo?: () => boolean;
@@ -116,6 +123,7 @@ interface WysiwygEditorProps {
   onOpenLink?: (href: string) => void;
   onChange?: (markdown: string) => void;
   onSelectionChange?: (stats: SelectionStats | null) => void;
+  onSelectionPresenceChange?: (hasSelection: boolean) => void;
   onReady?: () => void;
   onScrollProgress?: (progress: number, anchor?: HeadingScrollAnchor | null) => void;
   onCursorHeadingIndex?: (index: number | null) => void;
@@ -363,6 +371,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       onOpenLink,
       onChange,
       onSelectionChange,
+      onSelectionPresenceChange,
       onReady,
       onScrollProgress,
       onCursorHeadingIndex,
@@ -381,6 +390,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     initialValueRef.current = initialValue;
     const onChangeRef = useRef(onChange);
     const onSelectionChangeRef = useRef(onSelectionChange);
+    const onSelectionPresenceChangeRef = useRef(onSelectionPresenceChange);
     const onReadyRef = useRef(onReady);
     const onScrollProgressRef = useRef(onScrollProgress);
     const onCursorHeadingIndexRef = useRef(onCursorHeadingIndex);
@@ -409,6 +419,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     onOpenLinkRef.current = onOpenLink;
     onChangeRef.current = onChange;
     onSelectionChangeRef.current = onSelectionChange;
+    onSelectionPresenceChangeRef.current = onSelectionPresenceChange;
     onReadyRef.current = onReady;
     onScrollProgressRef.current = onScrollProgress;
     onCursorHeadingIndexRef.current = onCursorHeadingIndex;
@@ -430,6 +441,33 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
             }
           }
           return latestMarkdownRef.current;
+        },
+        getSelectionContent: () => {
+          const crepe = crepeRef.current;
+          if (!crepe) return null;
+          try {
+            const view = crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+            const { selection } = view.state;
+            if (selection.empty) return null;
+            const slice = selection.content();
+            const wrap = document.createElement('div');
+            wrap.appendChild(
+              DOMSerializer.fromSchema(view.state.schema).serializeFragment(slice.content),
+            );
+            let markdown = '';
+            try {
+              const serializer = crepe.editor.action((ctx) => ctx.get(serializerCtx));
+              const doc = view.state.schema.topNodeType.createAndFill(undefined, slice.content);
+              if (doc) markdown = serializer(doc);
+            } catch {
+              // Fall back to plain text extraction below.
+            }
+            const text = slice.content.textBetween(0, slice.content.size, '\n\n');
+            if (!markdown && !text && wrap.innerHTML.trim().length === 0) return null;
+            return { markdown, html: wrap.innerHTML, text };
+          } catch {
+            return null;
+          }
         },
         scrollToProgress: (progress: number) => {
           const root = containerRef.current;
@@ -915,6 +953,12 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
         });
         if (!readOnly) {
           let lastSelectionText: string | null = null;
+          let lastSelectionPresence: boolean | null = null;
+          const emitSelectionPresence = (hasSelection: boolean) => {
+            if (lastSelectionPresence === hasSelection) return;
+            lastSelectionPresence = hasSelection;
+            onSelectionPresenceChangeRef.current?.(hasSelection);
+          };
           const emitSelectionText = (text: string | null) => {
             const normalized = text && text.trim().length > 0 ? text : null;
             if (lastSelectionText === normalized) return;
@@ -924,6 +968,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
             );
           };
           const emitSelection = (selection: Selection) => {
+            emitSelectionPresence(!selection.empty);
             if (selection.empty) {
               emitSelectionText(null);
               return;
@@ -936,7 +981,10 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
             emitSelection(selection);
             emitHeadingIndex(ctx.get(editorViewCtx));
           });
-          listener.blur(() => emitSelectionText(null));
+          listener.blur(() => {
+            emitSelectionPresence(false);
+            emitSelectionText(null);
+          });
           listener.focus((ctx) => {
             try {
               const view = ctx.get(editorViewCtx);

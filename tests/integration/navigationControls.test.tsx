@@ -96,6 +96,10 @@ function makeMenuBarProps(
     onLoadSample: vi.fn(),
     onOpenFind: vi.fn(),
     onInsertImage: vi.fn(),
+    onInsertFrontMatter: vi.fn(),
+    onInsertFootnote: vi.fn(),
+    onCopyAs: vi.fn(),
+    canCopyAs: false,
     onOpenMermaidPreview: vi.fn(),
     onSwitchMode: vi.fn(),
     onToggleSidebar: vi.fn(),
@@ -164,5 +168,42 @@ describe('navigation controls', () => {
     });
     expect(props.onNavigateBack).toHaveBeenCalledTimes(1);
     expect(container.querySelector('.menu-dropdown')).toBeNull();
+  });
+
+  it('disables copy-as menu items without a selection and invokes the chosen format', async () => {
+    const onCopyAs = vi.fn();
+    const container = await mount(createElement(MenuBar, makeMenuBarProps({ onCopyAs, canCopyAs: false })));
+    const editTrigger = Array.from(container.querySelectorAll('.menu-trigger')).find(
+      (button) => button.textContent === '编辑',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      editTrigger.click();
+    });
+    const findItem = (label: string) =>
+      Array.from(container.querySelectorAll('.menu-dropdown button')).find(
+        (button) => button.querySelector('span')?.textContent === label,
+      ) as HTMLButtonElement | undefined;
+
+    expect(findItem('富文本 HTML')?.disabled).toBe(true);
+    expect(findItem('Markdown 源码')?.disabled).toBe(true);
+    expect(findItem('纯文本')?.disabled).toBe(true);
+
+    const enabledContainer = await mount(createElement(MenuBar, makeMenuBarProps({ onCopyAs, canCopyAs: true })));
+    const enabledEditTrigger = Array.from(enabledContainer.querySelectorAll('.menu-trigger')).find(
+      (button) => button.textContent === '编辑',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      enabledEditTrigger.click();
+    });
+    const enabledItem = (label: string) =>
+      Array.from(enabledContainer.querySelectorAll('.menu-dropdown button')).find(
+        (button) => button.querySelector('span')?.textContent === label,
+      ) as HTMLButtonElement;
+
+    expect(enabledItem('富文本 HTML').disabled).toBe(false);
+    await act(async () => {
+      enabledItem('富文本 HTML').click();
+    });
+    expect(onCopyAs).toHaveBeenCalledWith('html');
   });
 });

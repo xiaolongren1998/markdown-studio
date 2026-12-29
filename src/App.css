@@ -327,6 +327,48 @@ body,
   color: var(--error-text);
 }
 
+.notice.success {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.export-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.export-notice-message {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.export-notice-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.export-notice-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.export-notice-close:hover {
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+
 /* Workbench 3-column layout */
 .workbench {
   flex: 1;

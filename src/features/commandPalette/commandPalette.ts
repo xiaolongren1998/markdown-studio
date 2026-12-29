@@ -22,6 +22,7 @@ export interface CommandPaletteContext {
   hasActiveDocument: boolean;
   hasFilePath: boolean;
   findOpen: boolean;
+  hasSelection?: boolean;
   canNavigateBack?: boolean;
   canNavigateForward?: boolean;
 }
@@ -52,9 +53,18 @@ const DOCUMENT_COMMAND_IDS = new Set([
   'edit.toggleMode',
   'edit.insertFrontMatter',
   'edit.insertFootnote',
+  'edit.copyAsHtml',
+  'edit.copyAsMarkdown',
+  'edit.copyAsPlainText',
   'view.toggleOutline',
   'view.healthCheck',
   'view.typographyCheck',
+]);
+
+const COPY_AS_COMMAND_IDS = new Set([
+  'edit.copyAsHtml',
+  'edit.copyAsMarkdown',
+  'edit.copyAsPlainText',
 ]);
 
 export function getCommandDisabledReason(
@@ -63,6 +73,9 @@ export function getCommandDisabledReason(
 ): string | null {
   if (DOCUMENT_COMMAND_IDS.has(commandId) && !context.hasActiveDocument) {
     return '当前没有可用的文档';
+  }
+  if (COPY_AS_COMMAND_IDS.has(commandId) && !context.hasSelection) {
+    return '请先选择要复制的内容';
   }
   if (commandId === 'file.history' && !context.hasFilePath) {
     return '当前文档尚未保存到磁盘';

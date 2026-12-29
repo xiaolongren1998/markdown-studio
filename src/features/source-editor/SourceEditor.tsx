@@ -52,6 +52,7 @@ interface SourceEditorProps {
   onOpenLink?: (href: string) => void;
   onChange?: (markdown: string) => void;
   onSelectionChange?: (stats: SelectionStats | null) => void;
+  onSelectionPresenceChange?: (hasSelection: boolean) => void;
   onScrollProgress?: (progress: number, anchor?: HeadingScrollAnchor | null) => void;
   onCursorLineChange?: (line: number) => void;
   onReady?: () => void;
@@ -129,7 +130,7 @@ const lightThemeExtension = EditorView.theme({
 });
 
 export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
-  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, autoPairPunctuation = true, wrapSelectionWithPair = true, paragraphFocusMode = 'off', paragraphFocusDimLevel = 'medium', sentenceFocusHighlight = false, extensions, onOpenLink, onChange, onSelectionChange, onScrollProgress, onCursorLineChange, onReady }, ref) {
+  function SourceEditor({ initialValue, docVersion, theme, typewriterMode = false, findActive = false, autoPairPunctuation = true, wrapSelectionWithPair = true, paragraphFocusMode = 'off', paragraphFocusDimLevel = 'medium', sentenceFocusHighlight = false, extensions, onOpenLink, onChange, onSelectionChange, onSelectionPresenceChange, onScrollProgress, onCursorLineChange, onReady }, ref) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
     const autoPairRef = useRef(autoPairPunctuation);
@@ -149,7 +150,9 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
     initialValueRef.current = initialValue;
     const onChangeRef = useRef(onChange);
     const onSelectionChangeRef = useRef(onSelectionChange);
+    const onSelectionPresenceChangeRef = useRef(onSelectionPresenceChange);
     const lastSelectionTextRef = useRef<string | null>(null);
+    const lastSelectionPresenceRef = useRef<boolean | null>(null);
     const onOpenLinkRef = useRef(onOpenLink);
     const onScrollProgressRef = useRef(onScrollProgress);
     const onCursorLineChangeRef = useRef(onCursorLineChange);
@@ -160,6 +163,7 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
     const focusConfigRef = useRef({ mode: paragraphFocusMode, sentenceHighlight: sentenceFocusHighlight });
     onChangeRef.current = onChange;
     onSelectionChangeRef.current = onSelectionChange;
+    onSelectionPresenceChangeRef.current = onSelectionPresenceChange;
     onOpenLinkRef.current = onOpenLink;
     onScrollProgressRef.current = onScrollProgress;
     onCursorLineChangeRef.current = onCursorLineChange;
@@ -178,6 +182,15 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
             return viewRef.current.state.doc.toString();
           }
           return latestMarkdownRef.current;
+        },
+        getSelectionContent: () => {
+          const view = viewRef.current;
+          if (!view) return null;
+          const { from, to } = view.state.selection.main;
+          if (from === to) return null;
+          const markdown = view.state.sliceDoc(from, to);
+          if (!markdown) return null;
+          return { markdown, html: null, text: markdown };
         },
         focus: () => {
           viewRef.current?.focus();
@@ -376,12 +389,21 @@ export const SourceEditor = memo(forwardRef<EditorHandle, SourceEditorProps>(
               }
             }
             if (update.focusChanged && !update.view.hasFocus) {
+              if (lastSelectionPresenceRef.current !== false) {
+                lastSelectionPresenceRef.current = false;
+                onSelectionPresenceChangeRef.current?.(false);
+              }
               if (lastSelectionTextRef.current !== null) {
                 lastSelectionTextRef.current = null;
                 onSelectionChangeRef.current?.(null);
               }
             } else if (update.docChanged || update.selectionSet || update.focusChanged) {
               const range = update.state.selection.main;
+              const hasSelection = range.from !== range.to;
+              if (lastSelectionPresenceRef.current !== hasSelection) {
+                lastSelectionPresenceRef.current = hasSelection;
+                onSelectionPresenceChangeRef.current?.(hasSelection);
+              }
               const rawText =
                 range.from === range.to ? '' : update.state.sliceDoc(range.from, range.to);
               const selectedText = rawText.trim().length > 0 ? rawText : null;
