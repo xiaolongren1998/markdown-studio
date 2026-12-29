@@ -469,8 +469,12 @@ export function analyzeModeSwitchPreview(
 ): ModeSwitchPreview {
   const diff = computeLineDiff(originalMarkdown, targetMarkdown);
   const rawEquivalent = isEquivalentMarkdownForModeSwitch(originalMarkdown, targetMarkdown);
+  // Byte-identical round trips need only one parse: the feature collection is
+  // immutable and both sides describe the same source blocks.
   const before = collectFeatures(originalMarkdown, extensions);
-  const after = collectFeatures(targetMarkdown, extensions);
+  const after = originalMarkdown === targetMarkdown
+    ? before
+    : collectFeatures(targetMarkdown, extensions);
   const semanticEqual = before.semanticSignature === after.semanticSignature;
   const items: ModeSwitchChangeItem[] = [];
   const changedLine = firstChangedLine(diff);
@@ -721,17 +725,17 @@ export function analyzeModeSwitchPreview(
       .map((finding) => finding.line);
     const segments: string[] = [];
     if (bulletLines.length > 0) {
-      segments.push(`无序列表使用了非默认符号（第 ${bulletLines.slice(0, 5).join('、')} 行），默认序列化为“-”`);
+      segments.push(`无序列表使用了非默认符号（第 ${bulletLines.slice(0, 5).join('、')} 行），当前会原样保留`);
     }
     if (orderedLines.length > 0) {
-      segments.push(`有序列表使用了非默认标记（第 ${orderedLines.slice(0, 5).join('、')} 行），默认序列化为“.”`);
+      segments.push(`有序列表使用了非默认标记（第 ${orderedLines.slice(0, 5).join('、')} 行），当前会原样保留`);
     }
     push({
       code: 'format-noncanonical',
       category: 'format',
       risk: 'low',
-      title: '检测到非规范列表格式',
-      detail: `${segments.join('；')}。当前预计算显示可保留原样，编辑对应列表项后可能被规范化。`,
+      title: '检测到非默认列表格式',
+      detail: `${segments.join('；')}；编辑对应列表项时仍会保留原始符号，其他未保留原始标记的工具可能按默认符号规范化。`,
       line: nonCanonicalMarkers[0].line,
     });
   }

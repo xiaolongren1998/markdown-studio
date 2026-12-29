@@ -967,6 +967,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           syncReadonlyDocument(crepe, root, initialValueRef.current, (count) => {
             outlineHeadingCountRef.current = count;
           });
+          latestMarkdownRef.current = initialValueRef.current;
         }
         onReadyRef.current?.();
       });
@@ -1356,6 +1357,9 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
       const crepe = crepeRef.current;
       const root = containerRef.current;
       if (!crepe || !root) return;
+      // A snapshot that equals the last projected Markdown cannot change the
+      // read-only document, so skip reparsing and diffing untouched blocks.
+      if (latestMarkdownRef.current === initialValue) return;
       latestMarkdownRef.current = initialValue;
       syncReadonlyDocument(crepe, root, initialValue, (count) => {
         outlineHeadingCountRef.current = count;
