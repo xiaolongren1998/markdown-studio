@@ -4,16 +4,42 @@
 
 ## [Unreleased]
 
-### 工程与文档
+_暂无待发布变更。_
 
-- 平台差异集中到 `src-tauri/src/platform/`，新增 [平台支持与平台抽象](developer-docs/平台支持与平台抽象.md)、Issue/PR 模板与 Windows 官方支持策略说明。
-- 无障碍与键盘可达性：新增统一对话框焦点陷阱/还原、菜单栏/工具栏/上下文菜单/标签页/文件树键盘导航与 ARIA、图标按钮可读标签、统一 `:focus-visible` 焦点环、全局 `prefers-reduced-motion` 降级，并调整默认浅色对比度达到 WCAG AA。
-- 新增 `.github/workflows/ci.yml`（前端类型检查/测试/构建与 Rust check/test/clippy 门禁）、`developer-docs/架构与模块地图.md`，`package.json` 增加 `typecheck` / `verify` 脚本，完善贡献指南与模板。
-- 性能回归基线：新增 `benchmarks/features.bench.ts`（排版体检、工作区健康检查、历史 diff 与索引序列化）、`benchmarks/baselines.json`、`scripts/perf/` 汇总与预算校验脚本、`pnpm run benchmark:report` 与独立的手动/定时工作流 `.github/workflows/perf.yml`，并公开 [性能基准与回归](developer-docs/性能基准与回归.md)。
+## [0.1.2] - 2026-12-30（预览版）
+
+### 新增
+
+- **命令面板与快速打开**：新增命令注册与模糊匹配、快速打开文件，支持键盘检索并跳转工作区文档；新增导航历史前进后退。
+- **文档历史与健康检查**：Rust 桌面层记录本地历史快照并提供差异对比与版本恢复；新增文档健康检查与结果定位。
+- **中文写作辅助**：中文标点自动配对与选区包裹、中文排版体检与自动修正（含排版预设）、段落聚焦与当前句高亮。
+- **Markdown 语法能力**：Front Matter 可视化编辑与插入（复杂 YAML 保留原始字节）、GFM 脚注解析/插入/导出，以及可选的高亮、上下标与定义列表扩展语法。
+- **模式切换保真预览**：切换编辑模式前预览序列化差异，并增强源码保真边界与保真测试覆盖。
+- **导出能力**：导出预设管理与持久化、Pandoc 导出与检测取消、导出目录/代码行号/页眉页脚/取消支持，以及复制为 HTML / Markdown / 纯文本。
+- **设置中心与国际化**：自定义主题与快捷键配置、状态栏统计与修订版本显示选项，新增中英文界面与语言切换。
+- **工作区文件管理**：移动工作空间文档并自动重写引用、把文件与图片移到系统回收站、编辑器图片复制为剪贴板图片与数据链接。
+- **无障碍与键盘可达性**：统一对话框焦点陷阱/还原、菜单栏/工具栏/上下文菜单/标签页/文件树键盘导航与 ARIA、图标按钮可读标签、统一 `:focus-visible` 焦点环、全局 `prefers-reduced-motion` 降级，并调整默认浅色对比度达到 WCAG AA。
+
+### 界面优化
+
+- 大纲面板支持筛选与当前标题定位；工作区搜索支持范围、整词与上下文；查找替换支持全字匹配。
+- 增强外部修改冲突处理与差异对比；优化排版预览并补充主题变量说明。
+- 移除菜单栏品牌文字与样式；打开文件时自动设置侧边栏工作区根目录。
+
+### 修复
+
+- 用指针事件替换文件树拖拽，避免 WebView2 下的光标异常。
 - 修复设置中心「快捷键」搜索框在列表溢出时被压缩高度的问题。
-- 新增公开隐私声明 [PRIVACY.md](PRIVACY.md) 与站点隐私页面 `site/privacy.html`（站点导航与页脚增加入口），明确无账号/无遥测/无广告/默认离线，并列出全部联网场景（用户点击外链、可视化/分栏预览加载文档远程图片、可视化粘贴网页图片下载、本机 Pandoc 程序）、本地数据目录（`settings.json`、`recovery/`、`history/`、`logs/`、工作空间 `.markdown-studio-transactions/`）与清理/卸载说明。
+
+### 工程与测试
+
+- 新增 `.github/workflows/ci.yml`（前端类型检查/测试/构建与 Rust check/test/clippy 门禁）、`typecheck` / `verify` 脚本、[架构与模块地图](developer-docs/架构与模块地图.md)、Issue/PR 模板与贡献指南。
+- 平台差异集中到 `src-tauri/src/platform/`，明确 [平台支持与平台抽象](developer-docs/平台支持与平台抽象.md) 与 Windows 官方支持策略。
+- 性能回归基线：`benchmarks/features.bench.ts`、`benchmarks/baselines.json`、`scripts/perf/` 汇总与预算校验、`benchmark:report` 与独立工作流 `.github/workflows/perf.yml`，并公开 [性能基准与回归](developer-docs/性能基准与回归.md)。
+- 新增 79 个测试相关文件（含 fixtures），覆盖导出预设、Front Matter、脚注、扩展语法、保真预览、命令面板/快速打开、导航历史、文档历史/健康、国际化、无障碍、设置与主题等方向；新增 `tests/unit/releaseConsistency.test.ts` 校验三处版本号与关于页一致。当前前端 97 个测试文件 / 857 个用例、Rust 87 个测试全部通过。
+- 公开隐私声明 [PRIVACY.md](PRIVACY.md) 与站点隐私页 `site/privacy.html`：明确无账号/无遥测/无广告/默认离线，列出全部联网场景（用户点击外链、可视化/分栏预览加载文档远程图片、可视化粘贴网页图片下载、本机 Pandoc 程序）、本地数据目录（`settings.json`、`recovery/`、`history/`、`logs/`、工作空间 `.markdown-studio-transactions/`）与清理/卸载说明。
 - 新增 [发布检查清单](developer-docs/发布检查清单.md) 与 `scripts/release/generate-checksums.mjs`（`pnpm release:checksums` 生成 `SHA256SUMS.txt`），补充下载页与 Windows 安装包构建文档的校验和验证方法；明确当前预览版未配置代码签名、不内置自动更新。
-- 关于页使用真实版本与许可证并新增隐私声明、问题反馈与 Releases 入口（仅用户点击时打开系统浏览器）；同步更新 `SECURITY.md`（支持版本、报告响应预期、网络与本地数据说明）、`README.md`，新增版本一致性与关于页链接测试。
+- 关于页使用真实版本与许可证，并新增隐私声明、问题反馈与 Releases 入口（仅用户点击时打开系统浏览器）；同步更新 `SECURITY.md`、`README.md` 与站点，新增版本一致性与关于页链接测试。
 
 ## [0.1.1] - 2026-12-23（预览版）
 

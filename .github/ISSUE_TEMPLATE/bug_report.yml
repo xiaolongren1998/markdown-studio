@@ -32,7 +32,7 @@ body:
     id: app-version
     attributes:
       label: Markdown Studio 版本与安装方式
-      placeholder: 例如 0.1.1，NSIS 安装包 / 开发模式 pnpm tauri dev
+      placeholder: 例如 0.1.2，NSIS 安装包 / 开发模式 pnpm tauri dev
     validations:
       required: true
   - type: input

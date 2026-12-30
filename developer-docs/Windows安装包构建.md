@@ -115,7 +115,7 @@ pnpm release:checksums --out .\release\SHA256SUMS.txt `
 
 ```powershell
 # 单个文件
-Get-FileHash -Algorithm SHA256 .\Markdown.Studio_0.1.1_x64-setup.exe
+Get-FileHash -Algorithm SHA256 .\Markdown.Studio_0.1.2_x64-setup.exe
 
 # 批量核对（SHA256SUMS.txt 与安装包放在同一目录）
 Get-Content .\SHA256SUMS.txt | ForEach-Object {

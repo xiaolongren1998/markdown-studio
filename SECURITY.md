@@ -4,8 +4,8 @@
 
 | 版本 | 状态 |
 |---|---|
-| `0.1.1`（预览版，当前公开版本） | ✅ 接收安全问题报告 |
-| `0.1.0`（预览版） | 建议升级至 0.1.1 |
+| `0.1.2`（预览版，当前公开版本） | ✅ 接收安全问题报告 |
+| `0.1.1` / `0.1.0`（预览版） | 建议升级至 0.1.2 |
 | `0.1.x` 后续预览版 | 修复随下一次 Release 分发 |
 | 稳定版 | 尚未发布 |
 
@@ -13,7 +13,7 @@
 
 ## 报告漏洞
 
-请通过 GitHub 仓库的 **Security Advisories（私有漏洞报告）** 提交；若仓库页面未显示该入口（例如私有漏洞报告尚未对该仓库开启或当前账号无权限），可以先开一个 [Issue](https://github.com/xiaolongren1998/markdown-studio/issues) 仅说明存在安全问题并请求维护者提供私下渠道，不要在公开 Issue 中披露细节。
+仓库已开启 **Private vulnerability reporting（私有漏洞报告）**。请直接通过 [报告漏洞](https://github.com/xiaolongren1998/markdown-studio/security/advisories/new) 提交，报告仅对维护者可见；也可从仓库 **Security → Advisories → Report a vulnerability** 进入。若该入口暂不可用，可以先开一个 [Issue](https://github.com/xiaolongren1998/markdown-studio/issues) 仅说明存在安全问题并请求维护者提供私下渠道，不要在公开 Issue 中披露细节。
 
 为了便于定位，报告中建议包含：
 
