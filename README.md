@@ -148,12 +148,19 @@ Markdown 兼容性由 `tests/fixtures/` 与测试套件覆盖；Front Matter、�
 - 被编辑的块会由序列化器重新生成，已知差异包括：表格会重新对齐列宽；引用式链接在编辑所在段落后会内联为行内链接并移除独立的链接定义；重复复制 setext 标题时副本会序列化为 ATX 标题（`#`）。顶层块内部的嵌套块（如列表项、引用内段落）随该顶层块整体重新序列化。
 - 模式切换前的差异预览继续对原始 HTML、复杂/非法 Front Matter、公式、Mermaid 与脚注等高风险语法提示核对保留情况；列表符号非默认时仅作低风险提示（当前与编辑后都会保留原符号）。
 
+## 隐私与本地数据
+
+- 无账号、无遥测、无广告，默认离线可用；不内置自动更新检查，关于页的仓库/隐私/反馈/Releases 按钮仅在你点击时由系统浏览器打开。
+- 当前联网场景仅限：用户点击外部链接；可视化/分栏预览加载文档中引用的远程图片（源码模式不加载）；可视化模式粘贴网页图片时由 Rust 下载公开 `http(s)` 图片到本地 `assets/`（拒绝本机/内网/私有地址，20 秒超时、最多 5 次重定向、单张 20 MB 上限）；完整清单与触发条件见 [PRIVACY.md](PRIVACY.md)。
+- 本地数据位于 `%APPDATA%\com.markdownstudio.app\`（`settings.json`、`recovery/`、`history/`、`logs/`）及工作空间 `.markdown-studio-transactions/`；卸载不会删除你的 Markdown 文档、图片、工作区或上述配置目录，清理方式见隐私声明。
+- 当前预览版未配置代码签名，也不内置自动更新；发布产物校验和生成/验证方法见 [发布检查清单](developer-docs/发布检查清单.md) 与 [下载与运行](https://xiaolongren1998.github.io/markdown-studio/download.html)。
+
 ## 文档
 
 - [安装与使用指南](https://xiaolongren1998.github.io/markdown-studio/guide.html)：环境准备、日常操作与常见问题
-- [功能展示](https://xiaolongren1998.github.io/markdown-studio/features.html)、[下载与运行](https://xiaolongren1998.github.io/markdown-studio/download.html)、[更新记录](https://xiaolongren1998.github.io/markdown-studio/changelog.html)
-- [平台支持与平台抽象](developer-docs/平台支持与平台抽象.md)、[架构与模块地图](developer-docs/架构与模块地图.md)、[性能基准与回归](developer-docs/性能基准与回归.md)、[Windows 安装包构建](developer-docs/Windows安装包构建.md)
-- [贡献指南](CONTRIBUTING.md)、[安全政策](SECURITY.md)、[变更日志](CHANGELOG.md)
+- [功能展示](https://xiaolongren1998.github.io/markdown-studio/features.html)、[下载与运行](https://xiaolongren1998.github.io/markdown-studio/download.html)、[更新记录](https://xiaolongren1998.github.io/markdown-studio/changelog.html)、[隐私声明](https://xiaolongren1998.github.io/markdown-studio/privacy.html)
+- [平台支持与平台抽象](developer-docs/平台支持与平台抽象.md)、[架构与模块地图](developer-docs/架构与模块地图.md)、[性能基准与回归](developer-docs/性能基准与回归.md)、[Windows 安装包构建](developer-docs/Windows安装包构建.md)、[发布检查清单](developer-docs/发布检查清单.md)
+- [隐私声明](PRIVACY.md)、[贡献指南](CONTRIBUTING.md)、[安全政策](SECURITY.md)、[变更日志](CHANGELOG.md)
 
 ## 许可证
 

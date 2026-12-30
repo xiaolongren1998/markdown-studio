@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Markdown Studio 隐私声明：无账号、无遥测、无广告，说明联网场景、本地数据存储位置与清理方式。">
+<title>隐私声明 · Markdown Studio</title>
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var m=localStorage.getItem('md-studio-theme')||'system';document.documentElement.setAttribute('data-theme',m==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):m)}catch(e){}</script>
+</head>
+<body data-page="privacy">
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">M↓</span><span class="brand-text">Markdown Studio</span></a>
+    <nav class="nav" aria-label="主导航">
+      <a href="index.html" data-page="home">介绍</a>
+      <a href="features.html" data-page="features">功能</a>
+      <a href="guide.html" data-page="guide">使用指南</a>
+      <a href="download.html" data-page="download">下载</a>
+      <a href="changelog.html" data-page="changelog">更新记录</a>
+      <a href="privacy.html" data-page="privacy">隐私</a>
+    </nav>
+    <div class="header-actions">
+      <button id="theme-toggle" class="icon-btn" type="button" title="切换主题">◐</button>
+      <a class="ext-link" href="https://github.com/xiaolongren1998/markdown-studio" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="narrow">
+    <section class="hero">
+      <span class="eyebrow">Privacy</span>
+      <h1>隐私声明</h1>
+      <p class="lead">Markdown Studio 是本地优先的桌面 Markdown 编辑器：无账号、无遥测、无广告，不内置自动更新检查。本文说明所有联网场景、本地数据位置与清理方式。</p>
+      <div class="hero-meta">
+        <span class="pill">v0.1.x 预览版</span>
+        <span class="pill">最后更新：2026-12-30</span>
+        <span class="pill">Apache-2.0</span>
+      </div>
+    </section>
+
+    <section class="tight">
+      <div class="notice">
+        <p><strong>核心承诺：</strong>不要求注册或登录，不含统计/埋点/崩溃上报/广告 SDK，不提供云同步，不后台检查或静默安装更新。除下方列出的场景外，应用不会主动联网。</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>联网场景清单</h2>
+      <p class="section-desc">只有下面几种情况会产生网络请求，且均由你的操作触发或由文档中的远程图片直接引起。</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>场景</th><th>触发方式</th><th>请求去向与内容</th><th>如何避免或关闭</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>打开外部链接</td>
+              <td>点击文档中的外部链接（<code>Ctrl</code> + 点击），或点击设置/导出/关于界面的仓库、隐私声明、问题反馈、Releases、Pandoc 官网等按钮</td>
+              <td>调用系统默认浏览器打开；应用本身不上传文档或本地数据。目标网站会收到常规浏览器访问信息（如 IP、浏览器标识）</td>
+              <td>不点击链接即可；应用不会自动打开外部链接</td>
+            </tr>
+            <tr>
+              <td>显示文档中的远程图片</td>
+              <td>文档包含 <code>![...](https://…)</code> 或 <code>&lt;img src="http(s)://…"&gt;</code>，且在可视化模式或分栏预览中渲染时</td>
+              <td>系统 WebView 像浏览器一样请求该图片地址，图片服务器可看到访问 IP、时间、图片 URL 与常规请求头。打开文档不会由应用下载或改写这些图片</td>
+              <td>改用本地 <code>assets/</code> 相对路径图片，或仅在源码模式下编辑（源码模式不加载远程图片）</td>
+            </tr>
+            <tr>
+              <td>粘贴网页图片并下载到本地</td>
+              <td>在可视化模式下粘贴来自网页、包含远程图片的富文本（剪贴板没有本地图片文件时）</td>
+              <td>由 Rust 后端请求该公开图片地址并保存到 <code>assets/</code>，再把文档中的地址替换为相对路径。仅粘贴时触发；拒绝本机/内网/私有 IP 与带凭据 URL，重定向最多 5 次且逐跳校验，20 秒超时，单张最大 20 MB，失败时保留原链接并提示</td>
+              <td>改用“插入图片”或复制图片文件后粘贴/拖入；或只粘贴纯文本</td>
+            </tr>
+            <tr>
+              <td>使用外部 Pandoc 导出</td>
+              <td>选择 DOCX / EPUB / LaTeX 导出或在设置中检测 Pandoc</td>
+              <td>只调用本机已安装的 Pandoc 可执行文件；只有点击“打开 Pandoc 官网/安装说明”才会打开浏览器。Pandoc 自身行为取决于你安装的版本</td>
+              <td>不使用对应格式或不安装 Pandoc 即可</td>
+            </tr>
+            <tr>
+              <td>查看发布/反馈/隐私页面</td>
+              <td>点击关于页或站点的“检查更新（Releases）”“问题反馈”“隐私声明”等按钮</td>
+              <td>仅点击时由系统浏览器打开对应页面；“检查更新”只是打开 Releases 页面，不是应用内自动更新</td>
+              <td>不点击按钮；应用不后台检查更新</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="notice" style="margin-top: 16px">
+        <p>Mermaid、KaTeX 与界面资源随应用本地打包，不使用 CDN 或在线字体。导出 HTML/PDF 在本机生成，本地图片内嵌、远程图片保留原地址；用浏览器打开导出的 HTML 或系统渲染 PDF 时可能加载这些远程地址。站点自身为 GitHub Pages 静态页，不含统计脚本或第三方字体/CDN，主题偏好仅存于浏览器 <code>localStorage</code>。</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>本地数据存储位置</h2>
+      <p class="section-desc">Windows 上桌面应用数据保存在 <code>%APPDATA%\com.markdownstudio.app\</code>（通常为 <code>C:\Users\&lt;用户名&gt;\AppData\Roaming\com.markdownstudio.app\</code>）。</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>路径</th><th>内容</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>settings.json</code></td><td>界面/编辑/导出偏好、快捷键、自定义主题包、语言、自动保存与本地历史设置、Pandoc 路径、上次工作区与侧边栏路径、最近打开文件、上次会话打开文件、当前激活文件、窗口位置与大小/最大化状态</td><td>包含打开过的文件路径等本机信息；不会上传</td></tr>
+            <tr><td><code>recovery/</code></td><td>崩溃恢复快照（未保存脏标签内容，约每 2 秒更新）</td><td>用于崩溃后恢复；完成恢复、丢弃或正常保存后自动删除，残留可手动清理</td></tr>
+            <tr><td><code>history/index.json</code>、<code>history/snapshots/</code></td><td>本地历史索引与快照正文（默认开启，默认每份最多 30 份、保留 30 天；单文件超过 2 MB 自动跳过）</td><td>保存/重载前文档的完整副本，仅存本机</td></tr>
+            <tr><td><code>logs/app.log</code></td><td>崩溃恢复与退出保护诊断日志</td><td>记录时间戳、快照 ID、文件名/字符数或错误信息，不记录文档正文</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="notice" style="margin-top: 16px">
+        <p><strong>工作空间事务目录：</strong><code>&lt;工作区&gt;/.markdown-studio-transactions/</code> 保存文件/图片移动、重命名等操作的中断恢复日志与临时备份，完成或恢复后由应用清理；确认没有未恢复事务后可在关闭应用时手动删除。你的 Markdown 文档、<code>assets/</code> 图片与工作区文件始终保存在本地目录，不属于应用配置数据。</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>清理与管理本地数据</h2>
+      <ul>
+        <li><strong>本地历史：</strong>「设置 → 文件与保存 → 本地历史」取消“启用本地历史快照”可停止新增；调整保留份数/天数后应用自动清理旧快照；已有历史可关闭应用后手动删除 <code>history/</code> 目录。</li>
+        <li><strong>崩溃恢复快照：</strong>选择恢复/丢弃或正常保存后自动删除；残留可删除 <code>recovery/</code> 目录。</li>
+        <li><strong>诊断日志：</strong>可直接删除 <code>logs/app.log</code>。</li>
+        <li><strong>完整重置：</strong>退出应用后删除整个 <code>%APPDATA%\com.markdownstudio.app\</code> 目录即可清除设置、窗口状态、恢复快照、本地历史与日志；不会删除你的 Markdown 文档、图片、工作区或事务目录（事务目录需确认后单独清理）。</li>
+        <li><strong>备份偏好：</strong>设置中心「文件与保存」可导出可迁移设置（外观、编辑、自动保存、快捷键、自定义主题包等），不包含窗口位置、最近文件、当前工作区与已打开文档列表。</li>
+      </ul>
+      <p>目前没有“一键清空全部应用数据”的按钮，请按上述目录手动处理。</p>
+    </section>
+
+    <section>
+      <h2>安装、升级与卸载</h2>
+      <ul>
+        <li>安装包为 Windows x64 的 NSIS / MSI 格式；应用设置、恢复快照、本地历史与日志保存在 <code>%APPDATA%\com.markdownstudio.app\</code>，不在安装目录中。</li>
+        <li>覆盖安装或升级不会清空上述用户数据，也不会删除工作空间中未恢复的事务材料。</li>
+        <li>卸载<strong>不会删除</strong>你的 Markdown 文档、图片资源或工作区目录，也不会清理配置目录中的设置、历史、恢复快照与日志（当前未启用清理用户数据的卸载钩子）；如需彻底移除请在卸载后手动删除该配置目录。</li>
+        <li>卸载或升级前建议确认没有未保存的文档或待恢复的崩溃快照。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>版本、校验和与更新策略</h2>
+      <ul>
+        <li>当前预览版未配置代码签名证书，也不提供 GPG 签名；请仅从官方仓库的 Releases 页面或官方下载页获取安装包，未签名安装包在 Windows 上可能提示“未知发布者”。</li>
+        <li>发布流程会生成 <code>SHA256SUMS.txt</code> 校验和文件并随 Release 提供；下载后可用 PowerShell <code>Get-FileHash -Algorithm SHA256 &lt;文件&gt;</code> 比对。历史版本若未附带校验和文件，以对应 Release 说明为准。生成与验证方法见仓库 <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/developer-docs/Windows安装包构建.md" target="_blank" rel="noopener">Windows 安装包构建</a> 与 <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/developer-docs/发布检查清单.md" target="_blank" rel="noopener">发布检查清单</a>。</li>
+        <li>应用当前<strong>不集成自动更新</strong>，不后台检查、不静默下载或安装更新；新版本需由你从 Releases 手动下载并覆盖安装。关于页的“检查更新（Releases）”按钮只会在你点击时打开浏览器。</li>
+        <li>如未来启用自动更新，必须同时提供更新签名校验、用户确认与可跳过机制，并同步更新本隐私声明。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>第三方依赖与许可证</h2>
+      <ul>
+        <li>项目自身代码采用 Apache-2.0（见 <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE</a>）。</li>
+        <li>应用依赖 Tauri 2、Rust crates、React、CodeMirror、Milkdown/Crepe、unified/remark/rehype、KaTeX、Mermaid 等开源组件，这些组件保持各自许可证条款，项目自身的 Apache-2.0 许可不覆盖它们；清单以锁文件与各组件 LICENSE 为准。</li>
+        <li>未引入遥测、广告或强制云端依赖的第三方 SDK。</li>
+      </ul>
+    </section>
+
+    <section class="tight">
+      <div class="notice">
+        <p><strong>安全报告与反馈：</strong>安全问题请按仓库 <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a> 通过 GitHub Security Advisories 私密提交，不要在公开 Issue 中披露利用细节、个人文档内容或凭据。完整声明见仓库 <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/PRIVACY.md" target="_blank" rel="noopener">PRIVACY.md</a>；本声明随版本更新，重大变化记录在 <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG</a>。</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <span>Markdown Studio · v0.1.1（预览版）</span>
+    <a href="https://github.com/xiaolongren1998/markdown-studio" target="_blank" rel="noopener">GitHub 仓库</a>
+    <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
+    <a href="privacy.html">隐私声明</a>
+    <span class="footer-spacer">本地优先的 Markdown 桌面编辑器</span>
+  </div>
+</footer>
+
+<script src="assets/app.js"></script>
+</body>
+</html>

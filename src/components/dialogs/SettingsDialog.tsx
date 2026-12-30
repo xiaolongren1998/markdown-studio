@@ -3,8 +3,11 @@ import { ExternalLink, X } from 'lucide-react';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import {
   APP_DESCRIPTION,
+  APP_ISSUES_URL,
   APP_LICENSE,
   APP_NAME,
+  APP_PRIVACY_URL,
+  APP_RELEASES_URL,
   APP_REPOSITORY_URL,
   APP_VERSION,
 } from '../../configs/appInfo';
@@ -1390,14 +1393,41 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
                   <p className="settings-note">
                     {t('settings.about.license', { license: APP_LICENSE })}
                   </p>
-                  <button
-                    type="button"
-                    className="secondary-btn settings-repo-btn"
-                    onClick={() => openExternalUrl(APP_REPOSITORY_URL)}
-                  >
-                    <ExternalLink size={13} />
-                    <span>{t('settings.about.openRepo')}</span>
-                  </button>
+                  <p className="settings-note">{t('settings.about.linkNote')}</p>
+                  <div className="settings-about-actions">
+                    <button
+                      type="button"
+                      className="secondary-btn settings-repo-btn"
+                      onClick={() => openExternalUrl(APP_REPOSITORY_URL)}
+                    >
+                      <ExternalLink size={13} />
+                      <span>{t('settings.about.openRepo')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-btn settings-repo-btn"
+                      onClick={() => openExternalUrl(APP_PRIVACY_URL)}
+                    >
+                      <ExternalLink size={13} />
+                      <span>{t('settings.about.privacy')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-btn settings-repo-btn"
+                      onClick={() => openExternalUrl(APP_RELEASES_URL)}
+                    >
+                      <ExternalLink size={13} />
+                      <span>{t('settings.about.releases')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-btn settings-repo-btn"
+                      onClick={() => openExternalUrl(APP_ISSUES_URL)}
+                    >
+                      <ExternalLink size={13} />
+                      <span>{t('settings.about.feedback')}</span>
+                    </button>
+                  </div>
                 </div>
               </>
             )}

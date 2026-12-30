@@ -797,6 +797,11 @@ export const zhCN = {
 
   'settings.about.license': '许可证：{license}',
   'settings.about.openRepo': '打开项目仓库',
+  'settings.about.privacy': '隐私声明',
+  'settings.about.releases': '检查更新（Releases）',
+  'settings.about.feedback': '问题反馈',
+  'settings.about.linkNote':
+    '应用不会在后台检查更新或上传数据；以下链接仅在你点击时由系统浏览器打开：',
   'settings.footer.note': '设置会自动保存并立即生效',
   'settings.footer.close': '关闭',
 

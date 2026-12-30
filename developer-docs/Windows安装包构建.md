@@ -100,6 +100,34 @@ Get-ChildItem .\src-tauri\target\release\bundle\nsis\*.exe, .\src-tauri\target\r
 
 某种格式未构建时，对应目录不存在属于正常情况。
 
+### 5.1 发布校验和文件
+
+发布时把安装包与校验和文件一起上传到 GitHub Release。可在仓库根目录生成 `SHA256SUMS.txt`（每行格式 `<sha256>  <文件名>`，小写十六进制）：
+
+```powershell
+New-Item -ItemType Directory -Force -Path .\release | Out-Null
+pnpm release:checksums --out .\release\SHA256SUMS.txt `
+  .\src-tauri\target\release\bundle\nsis `
+  .\src-tauri\target\release\bundle\msi
+```
+
+脚本位于 `scripts/release/generate-checksums.mjs`，也支持传入单个文件或 bundle 目录（目录只收集顶层的 `.exe` / `.msi`；某种格式未构建时请去掉对应目录参数）。用户下载后可用 PowerShell 校验：
+
+```powershell
+# 单个文件
+Get-FileHash -Algorithm SHA256 .\Markdown.Studio_0.1.1_x64-setup.exe
+
+# 批量核对（SHA256SUMS.txt 与安装包放在同一目录）
+Get-Content .\SHA256SUMS.txt | ForEach-Object {
+  $expected, $name = $_ -split '\s+', 2
+  $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $name.Trim()).Hash.ToLowerInvariant()
+  if ($actual -ne $expected.ToLowerInvariant()) { throw "校验失败：$name" }
+  "OK  $name"
+}
+```
+
+当前预览版未配置代码签名证书，也不提供 GPG 签名；Release Notes 与下载页需如实注明“未签名”，不要伪造签名文件。完整发布前检查见 [发布检查清单](发布检查清单.md)。
+
 ## 6. 安装包验收清单
 
 首次构建成功不等于安装包验收完成。请在真实 Windows 环境按以下项目逐项验证：

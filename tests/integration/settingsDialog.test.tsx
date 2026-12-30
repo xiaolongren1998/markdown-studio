@@ -4,6 +4,13 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsDialog } from '../../src/components/dialogs/SettingsDialog';
+import {
+  APP_ISSUES_URL,
+  APP_PRIVACY_URL,
+  APP_RELEASES_URL,
+  APP_REPOSITORY_URL,
+  APP_VERSION,
+} from '../../src/configs/appInfo';
 import { pandocExportService } from '../../src/services/export-service/pandocExportService';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { DEFAULT_SETTINGS } from '../../src/types/settings';
@@ -545,5 +552,40 @@ describe('SettingsDialog', () => {
       clearButton.click();
     });
     expect(useSettingsStore.getState().pandocPath).toBe('');
+  });
+
+  it('shows real version, license and manual external links on the about page', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const container = await mountDialog(() => undefined);
+    const navButtons = Array.from(
+      container.querySelectorAll('.settings-nav button'),
+    ) as HTMLButtonElement[];
+    await act(async () => {
+      navButtons[5].click();
+    });
+
+    expect(container.textContent).toContain(`Markdown Studio v${APP_VERSION}`);
+    expect(container.textContent).toContain('许可证：Apache License 2.0');
+    expect(container.textContent).toContain('应用不会在后台检查更新或上传数据');
+
+    const buttonByText = (text: string) =>
+      Array.from(container.querySelectorAll('button')).find(
+        (button) => button.textContent === text,
+      ) as HTMLButtonElement | undefined;
+
+    const expectations: Array<[string, string]> = [
+      ['打开项目仓库', APP_REPOSITORY_URL],
+      ['隐私声明', APP_PRIVACY_URL],
+      ['检查更新（Releases）', APP_RELEASES_URL],
+      ['问题反馈', APP_ISSUES_URL],
+    ];
+    for (const [label, url] of expectations) {
+      const button = buttonByText(label);
+      expect(button).toBeTruthy();
+      await act(async () => {
+        button?.click();
+      });
+      expect(openSpy).toHaveBeenCalledWith(url, '_blank', 'noopener,noreferrer');
+    }
   });
 });

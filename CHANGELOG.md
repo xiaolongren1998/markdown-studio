@@ -11,6 +11,9 @@
 - 新增 `.github/workflows/ci.yml`（前端类型检查/测试/构建与 Rust check/test/clippy 门禁）、`developer-docs/架构与模块地图.md`，`package.json` 增加 `typecheck` / `verify` 脚本，完善贡献指南与模板。
 - 性能回归基线：新增 `benchmarks/features.bench.ts`（排版体检、工作区健康检查、历史 diff 与索引序列化）、`benchmarks/baselines.json`、`scripts/perf/` 汇总与预算校验脚本、`pnpm run benchmark:report` 与独立的手动/定时工作流 `.github/workflows/perf.yml`，并公开 [性能基准与回归](developer-docs/性能基准与回归.md)。
 - 修复设置中心「快捷键」搜索框在列表溢出时被压缩高度的问题。
+- 新增公开隐私声明 [PRIVACY.md](PRIVACY.md) 与站点隐私页面 `site/privacy.html`（站点导航与页脚增加入口），明确无账号/无遥测/无广告/默认离线，并列出全部联网场景（用户点击外链、可视化/分栏预览加载文档远程图片、可视化粘贴网页图片下载、本机 Pandoc 程序）、本地数据目录（`settings.json`、`recovery/`、`history/`、`logs/`、工作空间 `.markdown-studio-transactions/`）与清理/卸载说明。
+- 新增 [发布检查清单](developer-docs/发布检查清单.md) 与 `scripts/release/generate-checksums.mjs`（`pnpm release:checksums` 生成 `SHA256SUMS.txt`），补充下载页与 Windows 安装包构建文档的校验和验证方法；明确当前预览版未配置代码签名、不内置自动更新。
+- 关于页使用真实版本与许可证并新增隐私声明、问题反馈与 Releases 入口（仅用户点击时打开系统浏览器）；同步更新 `SECURITY.md`（支持版本、报告响应预期、网络与本地数据说明）、`README.md`，新增版本一致性与关于页链接测试。
 
 ## [0.1.1] - 2026-12-23（预览版）
 

@@ -2125,6 +2125,12 @@ body,
   align-self: flex-start;
 }
 
+.settings-about-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .settings-footer {
   display: flex;
   align-items: center;

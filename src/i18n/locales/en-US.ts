@@ -837,6 +837,11 @@ export const enUS: Record<TranslationKey, string> = {
 
   'settings.about.license': 'License: {license}',
   'settings.about.openRepo': 'Open Repository',
+  'settings.about.privacy': 'Privacy Policy',
+  'settings.about.releases': 'Check for Updates (Releases)',
+  'settings.about.feedback': 'Report an Issue',
+  'settings.about.linkNote':
+    'The app never checks for updates or uploads data in the background; these links open in your system browser only when clicked:',
   'settings.footer.note': 'Settings are saved automatically and take effect immediately',
   'settings.footer.close': 'Close',
 
