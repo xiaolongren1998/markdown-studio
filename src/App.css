@@ -645,6 +645,7 @@ body,
 
 .outline-filter-box:focus-within {
   border-color: var(--accent-color);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-color) 24%, transparent);
 }
 
 .outline-filter-box input {
@@ -1299,7 +1300,6 @@ body,
 .wysiwyg-editor-host .milkdown .milkdown-code-block .language-list-item:focus-visible {
   background: color-mix(in srgb, var(--accent-color) 12%, transparent);
   color: var(--text-primary);
-  outline: none;
 }
 
 .wysiwyg-editor-host .milkdown .milkdown-code-block .language-list-item[aria-selected='true']:hover,
@@ -2642,6 +2642,11 @@ body,
   border-radius: 5px;
   background: var(--bg-primary);
   color: var(--text-secondary);
+}
+
+.sidebar-search-box:focus-within {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-color) 24%, transparent);
 }
 
 .sidebar-search-clear {
@@ -5255,4 +5260,42 @@ button.health-issue:hover {
 .source-editor-host .cm-markdown-deflist-description-line {
   color: var(--text-secondary);
   background: color-mix(in srgb, var(--accent-color) 7%, transparent);
+}
+
+/* Accessibility: unified keyboard focus indicator */
+:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+}
+
+/* Inputs that opt out of the default outline keep a visible focus indicator */
+.find-row input:focus-visible,
+.quick-pick-input:focus-visible,
+.inline-edit-input:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+}
+
+.outline-filter-box input:focus-visible,
+.sidebar-search-box input:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Focus-managed containers show focus through their active descendant or controls */
+.modal-card:focus-visible,
+.app-dialog-card:focus-visible,
+.quick-pick-panel:focus-visible,
+.context-menu:focus-visible {
+  outline: none;
 }

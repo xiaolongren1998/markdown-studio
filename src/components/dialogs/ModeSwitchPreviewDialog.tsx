@@ -6,6 +6,7 @@ import {
   type ModeSwitchPreview,
 } from '../../features/editor/modeSwitchPreview';
 import { useI18n } from '../../i18n/useI18n';
+import { useDialogFocusTrap } from '../../utils/focusTrap';
 
 type ModeSwitchPreviewDialogProps = {
   open: boolean;
@@ -42,6 +43,7 @@ export const ModeSwitchPreviewDialog = memo(function ModeSwitchPreviewDialog({
   onContinue,
 }: ModeSwitchPreviewDialogProps) {
   const { t } = useI18n();
+  const dialogRef = useDialogFocusTrap(open, onCancel, { closeOnEscape: false });
   const [showFullDiff, setShowFullDiff] = useState(false);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
 
@@ -86,10 +88,12 @@ export const ModeSwitchPreviewDialog = memo(function ModeSwitchPreviewDialog({
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div
+        ref={dialogRef}
         className="modal-card mode-switch-preview-card"
         role="dialog"
         aria-modal="true"
         aria-label={t('modeSwitchDialog.aria')}
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">

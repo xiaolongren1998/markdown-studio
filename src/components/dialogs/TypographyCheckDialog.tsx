@@ -17,6 +17,7 @@ import {
 import { computeLineDiff } from '../../features/history/lineDiff';
 import type { TranslateFn } from '../../i18n';
 import { useI18n } from '../../i18n/useI18n';
+import { useDialogFocusTrap } from '../../utils/focusTrap';
 
 type RuleFilter = 'all' | TypographyRuleId;
 
@@ -55,6 +56,7 @@ export function TypographyCheckDialog({
   onApply,
 }: TypographyCheckDialogProps) {
   const { language, t } = useI18n();
+  const dialogRef = useDialogFocusTrap(open, onClose);
   const [ruleFilter, setRuleFilter] = useState<RuleFilter>('all');
   const [result, setResult] = useState<TypographyScanResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -186,10 +188,12 @@ export function TypographyCheckDialog({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="modal-card history-dialog-card health-dialog-card typography-dialog-card"
         role="dialog"
         aria-modal="true"
         aria-label={t('typographyDialog.title')}
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">

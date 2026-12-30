@@ -103,6 +103,8 @@ export function Toolbar({
           className={`icon-btn ${showSidebar ? 'active' : ''}`}
           onClick={onToggleSidebar}
           title={t('toolbar.toggleSidebar', { shortcut: shortcut('view.toggleSidebar') })}
+          aria-label={t('toolbar.toggleSidebar', { shortcut: '' }).trim()}
+          aria-pressed={showSidebar}
         >
           <PanelLeft size={15} />
         </button>
@@ -156,7 +158,13 @@ export function Toolbar({
           <span>{t('toolbar.saveLabel')}</span>
         </button>
         <div className="toolbar-sep" />
-        <button type="button" className="icon-btn" onClick={onInsertImage} title={t('toolbar.insertImage')}>
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onInsertImage}
+          title={t('toolbar.insertImage')}
+          aria-label={t('toolbar.insertImage')}
+        >
           <ImagePlus size={15} />
         </button>
         <button
@@ -164,21 +172,53 @@ export function Toolbar({
           className="icon-btn"
           onClick={onOpenFind}
           title={t('toolbar.find', { shortcut: shortcut('edit.find') })}
+          aria-label={t('toolbar.find', { shortcut: '' }).trim()}
         >
           <Search size={15} />
         </button>
-        <button type="button" className="icon-btn" onClick={onOpenMermaidPreview} title={t('toolbar.mermaid')}>
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onOpenMermaidPreview}
+          title={t('toolbar.mermaid')}
+          aria-label={t('toolbar.mermaid')}
+        >
           <Workflow size={15} />
         </button>
-        <button type="button" className="icon-btn" onClick={onOpenExport} title={t('toolbar.export')}>
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onOpenExport}
+          title={t('toolbar.export')}
+          aria-label={t('toolbar.export')}
+        >
           <Download size={15} />
         </button>
       </div>
 
       <div className="toolbar-group">
-        <div className="mode-switch" role="tablist" aria-label={t('toolbar.modeTablist')}>
+        <div
+          className="mode-switch"
+          role="tablist"
+          aria-label={t('toolbar.modeTablist')}
+          onKeyDown={(event) => {
+            const order: EditorMode[] = ['wysiwyg', 'source', 'split'];
+            let nextIndex = -1;
+            if (event.key === 'ArrowRight') nextIndex = (order.indexOf(mode) + 1) % order.length;
+            else if (event.key === 'ArrowLeft') nextIndex = (order.indexOf(mode) - 1 + order.length) % order.length;
+            else if (event.key === 'Home') nextIndex = 0;
+            else if (event.key === 'End') nextIndex = order.length - 1;
+            if (nextIndex < 0) return;
+            event.preventDefault();
+            onSwitchMode(order[nextIndex]);
+            const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+            buttons[nextIndex]?.focus({ preventScroll: true });
+          }}
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'wysiwyg'}
             className={mode === 'wysiwyg' ? 'active' : ''}
             onClick={() => onSwitchMode('wysiwyg')}
             title={t('toolbar.modeWysiwyg')}
@@ -188,6 +228,8 @@ export function Toolbar({
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'source'}
             className={mode === 'source' ? 'active' : ''}
             onClick={() => onSwitchMode('source')}
             title={t('toolbar.modeSource', { shortcut: shortcut('edit.toggleMode') })}
@@ -197,6 +239,8 @@ export function Toolbar({
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'split'}
             className={mode === 'split' ? 'active' : ''}
             onClick={() => onSwitchMode('split')}
             title={t('toolbar.modeSplit')}
@@ -213,6 +257,8 @@ export function Toolbar({
           className={`icon-btn ${typewriterMode ? 'active' : ''}`}
           onClick={onToggleTypewriterMode}
           title={t('toolbar.typewriter')}
+          aria-label={t('toolbar.typewriter')}
+          aria-pressed={typewriterMode}
         >
           <AlignCenter size={15} />
         </button>
@@ -221,6 +267,8 @@ export function Toolbar({
           className={`icon-btn ${focusMode ? 'active' : ''}`}
           onClick={onToggleFocusMode}
           title={t('toolbar.focus', { shortcut: shortcut('view.toggleFocus') })}
+          aria-label={t('toolbar.focus', { shortcut: '' }).trim()}
+          aria-pressed={focusMode}
         >
           <Focus size={15} />
         </button>
@@ -239,6 +287,8 @@ export function Toolbar({
           className={`icon-btn ${showOutline ? 'active' : ''}`}
           onClick={onToggleOutline}
           title={t('toolbar.toggleOutline', { shortcut: shortcut('view.toggleOutline') })}
+          aria-label={t('toolbar.toggleOutline', { shortcut: '' }).trim()}
+          aria-pressed={showOutline}
         >
           <PanelRight size={15} />
         </button>
@@ -247,6 +297,7 @@ export function Toolbar({
           className="icon-btn"
           onClick={onOpenSettings}
           title={t('toolbar.settings', { shortcut: shortcut('app.settings') })}
+          aria-label={t('toolbar.settings', { shortcut: '' }).trim()}
         >
           <Settings size={15} />
         </button>

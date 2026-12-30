@@ -100,13 +100,13 @@ export function FindReplaceBar({
         <span className="find-count" aria-live="polite" aria-atomic="true">
           {query ? (matchCount > 0 ? `${activeMatchIndex + 1}/${matchCount}` : '0/0') : ''}
         </span>
-        <button type="button" className="panel-close-btn" onClick={onPrev} disabled={matchCount === 0} title={t('find.prevTitle')}>
+        <button type="button" className="panel-close-btn" onClick={onPrev} disabled={matchCount === 0} title={t('find.prevTitle')} aria-label={t('find.prevTitle')}>
           <ChevronUp size={14} />
         </button>
-        <button type="button" className="panel-close-btn" onClick={onNext} disabled={matchCount === 0} title={t('find.nextTitle')}>
+        <button type="button" className="panel-close-btn" onClick={onNext} disabled={matchCount === 0} title={t('find.nextTitle')} aria-label={t('find.nextTitle')}>
           <ChevronDown size={14} />
         </button>
-        <button type="button" className="panel-close-btn" onClick={onClose} title={t('find.closeTitle')}>
+        <button type="button" className="panel-close-btn" onClick={onClose} title={t('find.closeTitle')} aria-label={t('find.closeTitle')}>
           <X size={14} />
         </button>
       </div>

@@ -6,6 +6,7 @@ import {
   getEffectiveShortcuts,
 } from '../../core/commands/commandRegistry';
 import { useI18n } from '../../i18n/useI18n';
+import { useDialogFocusTrap } from '../../utils/focusTrap';
 import { formatShortcutDisplay } from '../../utils/keyboard';
 import { useSettingsStore } from '../../stores/settingsStore';
 
@@ -17,6 +18,7 @@ interface ShortcutsDialogProps {
 export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
   const { language, t } = useI18n();
   const keybindings = useSettingsStore((state) => state.keybindings);
+  const dialogRef = useDialogFocusTrap(open, onClose);
 
   if (!open) return null;
 
@@ -35,10 +37,12 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="modal-card"
         role="dialog"
         aria-modal="true"
         aria-label={t('shortcuts.dialogLabel')}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">

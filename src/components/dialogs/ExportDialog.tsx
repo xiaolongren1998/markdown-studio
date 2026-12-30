@@ -27,6 +27,7 @@ import {
   type PandocExportFormat,
 } from '../../core/markdown/pandocExport';
 import { useI18n } from '../../i18n/useI18n';
+import { useDialogFocusTrap } from '../../utils/focusTrap';
 import { pandocExportService } from '../../services/export-service/pandocExportService';
 import { exportService } from '../../services/export-service/exportService';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -92,6 +93,7 @@ export function ExportDialog({
   const deleteExportPreset = useSettingsStore((state) => state.deleteExportPreset);
   const pandocPath = useSettingsStore((state) => state.pandocPath);
   const { language, t } = useI18n();
+  const dialogRef = useDialogFocusTrap(open, onClose);
   const pandocFormats = getPandocFormats(language);
 
   const [format, setFormat] = useState<ExportFormat>('html');
@@ -434,10 +436,12 @@ export function ExportDialog({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="modal-card"
         role="dialog"
         aria-modal="true"
         aria-label={t('export.title')}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">

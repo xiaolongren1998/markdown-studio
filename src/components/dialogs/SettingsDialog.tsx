@@ -18,6 +18,7 @@ import {
   getReservedShortcutReason,
 } from '../../core/commands/commandRegistry';
 import { useI18n } from '../../i18n/useI18n';
+import { useDialogFocusTrap } from '../../utils/focusTrap';
 import type { TranslationKey } from '../../i18n';
 import { useSettingsStore } from '../../stores/settingsStore';
 import {
@@ -92,9 +93,6 @@ const SECTIONS: Array<{ id: SettingsSection; labelKey: TranslationKey }> = [
   { id: 'about', labelKey: 'settings.section.about' },
 ];
 
-const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), select:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
-
 const THEME_PACK_BASE_LABEL_KEYS: Record<ThemePack['base'], TranslationKey> = {
   light: 'settings.themePack.baseLight',
   dark: 'settings.themePack.baseDark',
@@ -133,7 +131,7 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
   const [pandocNotice, setPandocNotice] = useState('');
   const [pandocError, setPandocError] = useState('');
   const pandocDetectionRequestRef = useRef(0);
-  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const dialogRef = useDialogFocusTrap(open, onClose, { closeOnEscape: false });
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const recordingCommandIdRef = useRef<string | null>(recordingCommandId);
@@ -212,52 +210,26 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
     setTransferMessage('');
     setThemeMessage('');
     setShowThemeTemplate(false);
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const dialog = dialogRef.current;
-    dialog?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        if (pendingBindingRef.current) {
-          setPendingBinding(null);
-          return;
-        }
-        if (recordingCommandIdRef.current) {
-          setRecordingCommandId(null);
-          setRecordingMessage('');
-          return;
-        }
-        onCloseRef.current();
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (pendingBindingRef.current) {
+        setPendingBinding(null);
         return;
       }
-      if (recordingCommandIdRef.current) return;
-      if (event.key !== 'Tab' || !dialog) return;
-      const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-      if (focusables.length === 0) {
-        event.preventDefault();
-        dialog.focus();
+      if (recordingCommandIdRef.current) {
+        setRecordingCommandId(null);
+        setRecordingMessage('');
         return;
       }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement;
-      if (event.shiftKey) {
-        if (active === first || active === dialog) {
-          event.preventDefault();
-          last.focus();
-        }
-      } else if (active === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      onCloseRef.current();
     };
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
-      if (previousFocus?.isConnected) previousFocus.focus();
     };
   }, [open]);
 

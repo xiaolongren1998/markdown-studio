@@ -17,6 +17,8 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const restoreFocusRef = useRef(false);
   const enabledIndices = useMemo(
     () => getEnabledActionIndices(menu?.items ?? []),
     [menu],
@@ -26,8 +28,16 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
     if (!menu) {
       setPosition(null);
       setActiveIndex(-1);
+      if (restoreFocusRef.current) {
+        restoreFocusRef.current = false;
+        const previous = previousFocusRef.current;
+        if (previous?.isConnected) previous.focus({ preventScroll: true });
+      }
+      previousFocusRef.current = null;
       return;
     }
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const element = menuRef.current;
     if (!element) return;
     const rect = element.getBoundingClientRect();
@@ -40,6 +50,7 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
       }),
     );
     setActiveIndex(-1);
+    element.focus({ preventScroll: true });
   }, [menu]);
 
   useEffect(() => {
@@ -52,6 +63,11 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        restoreFocusRef.current = true;
+        onClose();
+        return;
+      }
+      if (event.key === 'Tab') {
         onClose();
         return;
       }
@@ -66,10 +82,22 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
         setActiveIndex(enabledIndices[next]);
         return;
       }
+      if (event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        setActiveIndex(
+          event.key === 'Home'
+            ? enabledIndices[0]
+            : enabledIndices[enabledIndices.length - 1],
+        );
+        return;
+      }
       if ((event.key === 'Enter' || event.key === ' ') && activeIndex >= 0) {
         event.preventDefault();
         const item = menu.items[activeIndex];
         if (item?.kind === 'action' && !item.disabled) {
+          const previous = previousFocusRef.current;
+          restoreFocusRef.current = false;
+          if (previous?.isConnected) previous.focus({ preventScroll: true });
           onClose();
           item.onSelect();
         }
@@ -98,6 +126,10 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
       className="context-menu"
       role="menu"
       aria-label={t('contextMenu.aria')}
+      aria-activedescendant={
+        activeIndex >= 0 ? `context-menu-item-${activeIndex}` : undefined
+      }
+      tabIndex={-1}
       style={{ left: position?.left ?? menu.x, top: position?.top ?? menu.y }}
     >
       {menu.items.map((item, index) => {
@@ -105,19 +137,28 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
           return <div key={item.id} className="context-menu-separator" role="separator" />;
         }
         if (item.kind === 'heading') {
-          return <div key={item.id} className="context-menu-heading">{item.label}</div>;
+          return (
+            <div key={item.id} className="context-menu-heading" role="presentation">
+              {item.label}
+            </div>
+          );
         }
         const Icon = item.checked ? Check : item.icon;
         return (
           <button
             key={item.id}
+            id={`context-menu-item-${index}`}
             type="button"
             role="menuitem"
+            aria-disabled={item.disabled ? 'true' : undefined}
             className={`context-menu-item ${index === activeIndex ? 'active' : ''} ${item.danger ? 'danger' : ''}`}
             disabled={item.disabled}
             onMouseDown={(event) => event.preventDefault()}
             onMouseEnter={() => setActiveIndex(item.disabled ? -1 : index)}
             onClick={() => {
+              const previous = previousFocusRef.current;
+              restoreFocusRef.current = false;
+              if (previous?.isConnected) previous.focus({ preventScroll: true });
               onClose();
               item.onSelect();
             }}

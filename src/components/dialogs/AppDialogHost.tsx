@@ -1,20 +1,13 @@
-import { useEffect } from 'react';
 import { useAppDialogStore } from './appDialogStore';
+import { useDialogFocusTrap } from '../../utils/focusTrap';
 
 export function AppDialogHost() {
   const request = useAppDialogStore((state) => state.queue[0] ?? null);
   const close = useAppDialogStore((state) => state.close);
-
-  useEffect(() => {
+  const dialogRef = useDialogFocusTrap(Boolean(request), () => {
     if (!request) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      close(request.cancelLabel !== null ? false : true);
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [request, close]);
+    close(request.cancelLabel !== null ? false : true);
+  });
 
   if (!request) return null;
 
@@ -28,10 +21,12 @@ export function AppDialogHost() {
       }}
     >
       <div
+        ref={dialogRef}
         className="modal-card app-dialog-card"
         role="alertdialog"
         aria-modal="true"
         aria-label={request.title}
+        tabIndex={-1}
       >
         <div className="modal-header">
           <h3>{request.title}</h3>
@@ -46,7 +41,7 @@ export function AppDialogHost() {
             <button
               type="button"
               className="secondary-btn"
-              autoFocus={request.danger}
+              data-autofocus={request.danger ? 'true' : undefined}
               onClick={() => close(false)}
             >
               {request.cancelLabel}
@@ -55,7 +50,7 @@ export function AppDialogHost() {
           <button
             type="button"
             className={request.danger ? 'danger-btn' : 'primary-btn'}
-            autoFocus={!request.danger}
+            data-autofocus={!request.danger ? 'true' : undefined}
             onClick={() => close(true)}
           >
             {request.confirmLabel}

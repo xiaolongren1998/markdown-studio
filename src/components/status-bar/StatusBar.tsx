@@ -83,7 +83,12 @@ export function StatusBar({
         <span className="status-path" title={filePath ?? fileName}>
           {filePath ?? fileName}
         </span>
-        <span className={`save-badge ${dirty ? 'dirty' : 'saved'}`}>
+        <span
+          className={`save-badge ${dirty ? 'dirty' : 'saved'}`}
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
           {dirty ? t('status.unsaved') : t('status.saved')}
         </span>
       </div>
@@ -115,13 +120,19 @@ export function StatusBar({
           className="status-details-toggle"
           aria-expanded={detailsOpen}
           aria-haspopup="true"
+          aria-controls="status-details-popover"
           title={t('status.detailsTitle')}
           onClick={() => setDetailsOpen((open) => !open)}
         >
           {t('status.detailsButton')}
         </button>
         {detailsOpen && (
-          <div className="status-details-popover" role="region" aria-label={t('status.detailsAria')}>
+          <div
+            id="status-details-popover"
+            className="status-details-popover"
+            role="region"
+            aria-label={t('status.detailsAria')}
+          >
             <h4>{t('status.detailsButton')}</h4>
             <dl>
               <div className="status-details-row">

@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { createCompositionTracker, isImeComposition } from '../../utils/keyboard';
 import { useI18n } from '../../i18n/useI18n';
+import { useDialogFocusTrap } from '../../utils/focusTrap';
 
 export interface QuickPickSegment {
   text: string;
@@ -100,6 +101,7 @@ export function QuickPick({
   const listRef = useRef<HTMLDivElement | null>(null);
   const compositionTrackerRef = useRef(createCompositionTracker());
   const listboxId = useId();
+  const dialogRef = useDialogFocusTrap(true, onClose, { closeOnEscape: false });
 
   useEffect(() => {
     compositionTrackerRef.current.reset();
@@ -191,7 +193,14 @@ export function QuickPick({
 
   return (
     <div className="quick-pick-overlay" onMouseDown={handleBackdropMouseDown}>
-      <div className="quick-pick-panel" role="dialog" aria-modal="true" aria-label={ariaLabel}>
+      <div
+        ref={dialogRef}
+        className="quick-pick-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label={ariaLabel}
+        tabIndex={-1}
+      >
         <div className="quick-pick-input-row">
           <Search size={15} aria-hidden="true" />
           <input

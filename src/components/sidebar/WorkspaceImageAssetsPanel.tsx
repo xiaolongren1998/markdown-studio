@@ -325,7 +325,14 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
             <Upload size={13} />
             {importing ? t('images.importing') : t('images.import')}
           </button>
-          <button type="button" className="panel-close-btn" onClick={() => void refresh()} disabled={loading || importing || renamingPath !== null || deletingPath !== null} title={t('images.rescanTitle')}>
+          <button
+            type="button"
+            className="panel-close-btn"
+            onClick={() => void refresh()}
+            disabled={loading || importing || renamingPath !== null || deletingPath !== null}
+            title={t('images.rescanTitle')}
+            aria-label={t('images.rescanTitle')}
+          >
             <RefreshCw size={13} />
           </button>
         </div>
@@ -390,9 +397,9 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
           )}
 
           <div className="image-assets-filters" role="group" aria-label={t('images.filterAria')}>
-            <button type="button" className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>{t('images.filterAll')}</button>
-            <button type="button" className={filter === 'referenced' ? 'active' : ''} onClick={() => setFilter('referenced')}>{t('images.filterReferenced')}</button>
-            <button type="button" className={filter === 'unused' ? 'active' : ''} onClick={() => setFilter('unused')}>{t('images.filterUnused')}</button>
+            <button type="button" className={filter === 'all' ? 'active' : ''} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>{t('images.filterAll')}</button>
+            <button type="button" className={filter === 'referenced' ? 'active' : ''} aria-pressed={filter === 'referenced'} onClick={() => setFilter('referenced')}>{t('images.filterReferenced')}</button>
+            <button type="button" className={filter === 'unused' ? 'active' : ''} aria-pressed={filter === 'unused'} onClick={() => setFilter('unused')}>{t('images.filterUnused')}</button>
           </div>
 
           {visibleAssets.length === 0 ? (
@@ -436,6 +443,11 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
                         ? t('images.renameReferencedButtonTitle')
                         : t('images.renameUnusedTitle')
                     }
+                    aria-label={
+                      asset.referenced
+                        ? t('images.renameReferencedButtonTitle')
+                        : t('images.renameUnusedTitle')
+                    }
                     disabled={scan.skippedLargeDocuments > 0 || importing || renamingPath !== null || deletingPath !== null || pendingTransactions.length > 0}
                     onClick={() => startRename(asset.path)}
                   >
@@ -446,6 +458,7 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
                       type="button"
                       className="image-asset-delete"
                       title={t('images.deleteTitle')}
+                      aria-label={t('images.deleteTitle')}
                       disabled={scan.skippedLargeDocuments > 0 || importing || deletingPath !== null || renamingPath !== null || pendingTransactions.length > 0}
                       onClick={() => void handleDelete(asset.path, asset.fileName)}
                     >

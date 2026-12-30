@@ -11,6 +11,7 @@ import {
 } from '../../features/health/documentHealth';
 import { documentHealthService } from '../../services/health-service/documentHealthService';
 import { useI18n } from '../../i18n/useI18n';
+import { useDialogFocusTrap } from '../../utils/focusTrap';
 
 type HealthScope = 'document' | 'workspace';
 type HealthKindFilter = 'all' | DocumentHealthIssueKind;
@@ -35,6 +36,7 @@ export function HealthCheckDialog({
   onJump,
 }: HealthCheckDialogProps) {
   const { language, t } = useI18n();
+  const dialogRef = useDialogFocusTrap(open, onClose);
   const [scope, setScope] = useState<HealthScope>(() =>
     workspacePath && !filePath ? 'workspace' : 'document',
   );
@@ -129,10 +131,12 @@ export function HealthCheckDialog({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="modal-card history-dialog-card health-dialog-card"
         role="dialog"
         aria-modal="true"
         aria-label={t('healthDialog.title')}
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">

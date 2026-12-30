@@ -8,6 +8,7 @@ import {
 } from '../../services/history-service/documentHistoryService';
 import type { Language } from '../../types/settings';
 import { useI18n } from '../../i18n/useI18n';
+import { useDialogFocusTrap } from '../../utils/focusTrap';
 
 type DocumentHistoryDialogProps = {
   open: boolean;
@@ -37,6 +38,7 @@ export const DocumentHistoryDialog = memo(function DocumentHistoryDialog({
   onSaveAs,
 }: DocumentHistoryDialogProps) {
   const { language, t } = useI18n();
+  const dialogRef = useDialogFocusTrap(open, onClose);
   const [entries, setEntries] = useState<DocumentHistoryEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [previewContent, setPreviewContent] = useState<string>('');
@@ -172,10 +174,12 @@ export const DocumentHistoryDialog = memo(function DocumentHistoryDialog({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="modal-card history-dialog-card"
         role="dialog"
         aria-modal="true"
         aria-label={t('historyDialog.title')}
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">

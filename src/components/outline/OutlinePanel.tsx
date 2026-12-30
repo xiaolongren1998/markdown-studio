@@ -384,7 +384,13 @@ export function OutlinePanel({
           >
             <ChevronsUpDown size={14} />
           </button>
-          <button type="button" className="panel-close-btn" onClick={onClose} title={t('outline.hideTitle')}>
+          <button
+            type="button"
+            className="panel-close-btn"
+            onClick={onClose}
+            title={t('outline.hideTitle')}
+            aria-label={t('outline.hideTitle')}
+          >
             <X size={15} />
           </button>
         </div>

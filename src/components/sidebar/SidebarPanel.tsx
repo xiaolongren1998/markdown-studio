@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
@@ -52,6 +53,15 @@ import { InlineEditInput } from '../common/InlineEditInput';
 import { useI18n } from '../../i18n/useI18n';
 
 const INLINE_EDIT_PATH = '__markdown_studio_inline_edit__';
+
+function treeContainsPath(nodes: FileTreeNode[], path: string | null): boolean {
+  if (!path) return false;
+  return nodes.some(
+    (node) =>
+      node.path === path ||
+      (node.children ? treeContainsPath(node.children, path) : false),
+  );
+}
 
 type InlineEditState =
   | { kind: 'rename'; node: FileTreeNode; parentDir: string }
@@ -596,7 +606,55 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
     };
   };
 
-  const renderNode = (node: FileTreeNode, depth: number) => {
+  const hasActiveFileInTree = treeContainsPath(displayedTree, activeFilePath);
+
+  const handleTreeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (!target || !target.classList.contains('tree-row')) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      target.click();
+      return;
+    }
+    const rows = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>('.tree-row[data-node-path]'),
+    );
+    const index = rows.indexOf(target);
+    if (index < 0) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      rows[Math.min(rows.length - 1, index + 1)]?.focus({ preventScroll: true });
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      rows[Math.max(0, index - 1)]?.focus({ preventScroll: true });
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      rows[0]?.focus({ preventScroll: true });
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      rows[rows.length - 1]?.focus({ preventScroll: true });
+    } else if (event.key === 'ArrowRight') {
+      if (target.dataset.nodeIsDir === 'true' && target.getAttribute('aria-expanded') === 'false') {
+        event.preventDefault();
+        target.click();
+      }
+    } else if (event.key === 'ArrowLeft') {
+      if (target.dataset.nodeIsDir === 'true' && target.getAttribute('aria-expanded') === 'true') {
+        event.preventDefault();
+        target.click();
+      } else {
+        event.preventDefault();
+        let parent = target.parentElement?.closest<HTMLElement>('.tree-row[data-node-path]');
+        const currentDepth = Number(target.getAttribute('aria-level') ?? '1');
+        while (parent && Number(parent.getAttribute('aria-level') ?? '1') >= currentDepth) {
+          parent = parent.parentElement?.closest<HTMLElement>('.tree-row[data-node-path]') ?? null;
+        }
+        parent?.focus({ preventScroll: true });
+      }
+    }
+  };
+
+  const renderNode = (node: FileTreeNode, depth: number, isFirst = false) => {
     const nameMatch = searchMode === 'name'
       ? getFileTreeNameMatch(node.name, searchQuery)
       : null;
@@ -613,6 +671,11 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
     return (
       <div key={node.path}>
         <div
+          role="treeitem"
+          aria-level={depth + 1}
+          aria-selected={isActive}
+          aria-expanded={node.isDir ? isExpanded : undefined}
+          tabIndex={isActive || (isFirst && !hasActiveFileInTree) ? 0 : -1}
           className={`tree-row ${isActive ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDropTarget ? 'drop-target' : ''}`}
           style={{ paddingLeft: `${depth * 14 + 8}px` }}
           title={isInlineEditing ? undefined : node.path}
@@ -662,6 +725,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                   <button
                     type="button"
                     title={t('sidebar.rowNewFileTitle')}
+                    aria-label={t('sidebar.rowNewFileTitle')}
                     onClick={() => startCreateFile(node.path)}
                   >
                     <FilePlus size={15} />
@@ -669,6 +733,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                   <button
                     type="button"
                     title={t('sidebar.rowNewFolderTitle')}
+                    aria-label={t('sidebar.rowNewFolderTitle')}
                     onClick={() => startCreateFolder(node.path)}
                   >
                     <FolderPlus size={15} />
@@ -678,6 +743,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
               <button
                 type="button"
                 title={t('sidebar.rowRenameTitle')}
+                aria-label={t('sidebar.rowRenameTitle')}
                 onClick={() => startRename(node)}
               >
                 <Pencil size={15} />
@@ -685,6 +751,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
               <button
                 type="button"
                 title={t('sidebar.rowTrashTitle')}
+                aria-label={t('sidebar.rowTrashTitle')}
                 onClick={() => onDeleteEntry(node)}
               >
                 <Trash2 size={15} />
@@ -873,6 +940,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                 className="panel-close-btn"
                 onClick={() => startCreateFile(workspacePath)}
                 title={t('sidebar.newFileTitle')}
+                aria-label={t('sidebar.newFileTitle')}
               >
                 <FilePlus size={15} />
               </button>
@@ -881,6 +949,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                 className="panel-close-btn"
                 onClick={() => startCreateFolder(workspacePath)}
                 title={t('sidebar.newFolderTitle')}
+                aria-label={t('sidebar.newFolderTitle')}
               >
                 <FolderPlus size={15} />
               </button>
@@ -891,12 +960,19 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                 data-refreshing={refreshing ? 'true' : undefined}
                 aria-busy={refreshing}
                 title={refreshing ? t('sidebar.refreshingTitle') : t('sidebar.refreshTitle')}
+                aria-label={refreshing ? t('sidebar.refreshingTitle') : t('sidebar.refreshTitle')}
               >
                 <RefreshCw size={15} />
               </button>
             </>
           )}
-          <button type="button" className="panel-close-btn" onClick={onClose} title={t('sidebar.hideTitle')}>
+          <button
+            type="button"
+            className="panel-close-btn"
+            onClick={onClose}
+            title={t('sidebar.hideTitle')}
+            aria-label={t('sidebar.hideTitle')}
+          >
             <X size={15} />
           </button>
         </div>
@@ -1139,7 +1215,12 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                   : ''}
               </div>
             )}
-            <div className="file-tree">
+            <div
+              className="file-tree"
+              role="tree"
+              aria-label={t('sidebar.title')}
+              onKeyDown={handleTreeKeyDown}
+            >
               {draggingNode && canDropIntoDirectory(draggingNode, workspacePath) && (
                 <div
                   className={`file-tree-root-drop ${dropTargetPath === workspacePath ? 'drop-target' : ''}`}
@@ -1148,7 +1229,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                   {t('sidebar.dropToRoot')}
                 </div>
               )}
-              {displayedTree.map((node) => renderNode(node, 0))}
+              {displayedTree.map((node, index) => renderNode(node, 0, index === 0))}
             </div>
           </>
         )}

@@ -6,6 +6,7 @@ import {
   type MermaidRenderResult,
 } from '../../core/markdown/mermaidRenderer';
 import { useI18n } from '../../i18n/useI18n';
+import { useDialogFocusTrap } from '../../utils/focusTrap';
 
 interface MermaidPreviewModalProps {
   open: boolean;
@@ -27,6 +28,7 @@ export function MermaidPreviewModal({
   onClose,
 }: MermaidPreviewModalProps) {
   const { t } = useI18n();
+  const dialogRef = useDialogFocusTrap(open, onClose);
   const [entries, setEntries] = useState<RenderedEntry[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -58,10 +60,12 @@ export function MermaidPreviewModal({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="modal-card modal-wide"
         role="dialog"
         aria-modal="true"
         aria-label={t('mermaid.aria')}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
@@ -72,10 +76,11 @@ export function MermaidPreviewModal({
               className="panel-close-btn"
               onClick={() => void renderAll()}
               title={t('mermaid.rerender')}
+              aria-label={t('mermaid.rerender')}
             >
               <RefreshCw size={14} />
             </button>
-            <button type="button" className="panel-close-btn" onClick={onClose} title={t('common.close')}>
+            <button type="button" className="panel-close-btn" onClick={onClose} title={t('common.close')} aria-label={t('common.close')}>
               <X size={16} />
             </button>
           </div>

@@ -5,6 +5,7 @@ import { computeLineDiff } from '../../features/history/lineDiff';
 import { fileService } from '../../services/file-service/fileService';
 import type { Language } from '../../types/settings';
 import { useI18n } from '../../i18n/useI18n';
+import { useDialogFocusTrap } from '../../utils/focusTrap';
 
 type ConflictDiffDialogProps = {
   open: boolean;
@@ -42,6 +43,7 @@ export const ConflictDiffDialog = memo(function ConflictDiffDialog({
   onSaveAsCopy,
 }: ConflictDiffDialogProps) {
   const { language, t } = useI18n();
+  const dialogRef = useDialogFocusTrap(open, onClose);
   const [diskContent, setDiskContent] = useState<string | null>(null);
   const [diskMtime, setDiskMtime] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
@@ -85,10 +87,12 @@ export const ConflictDiffDialog = memo(function ConflictDiffDialog({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="modal-card conflict-diff-card"
         role="dialog"
         aria-modal="true"
         aria-label={t('conflictDiff.aria')}
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">
