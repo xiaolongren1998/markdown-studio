@@ -4,7 +4,9 @@
 
 ## [Unreleased]
 
-_暂无待发布变更。_
+### 修复
+
+- 新增 `.gitattributes` 固定 `tests/fixtures/**` 为 LF，避免 Windows 检出（`core.autocrlf=true`）把 fixtures 写成 CRLF 造成保真测试误判、CI 的 `pnpm test` 失败。
 
 ## [0.1.2] - 2026-12-30（预览版）
 
