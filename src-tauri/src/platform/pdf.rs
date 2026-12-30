@@ -182,7 +182,7 @@ fn complete_pdf_export(app: &AppHandle, job_id: &str, print_result: Result<(), S
         return;
     };
     let result = match print_result {
-        Ok(()) => crate::replace_file(&job.temp_pdf, &job.target_path)
+        Ok(()) => crate::platform::fs::replace_file(&job.temp_pdf, &job.target_path)
             .map_err(|error| format!("替换目标 PDF 文件失败: {}", error)),
         Err(error) => Err(error),
     };

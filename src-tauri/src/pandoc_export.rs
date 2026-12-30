@@ -13,9 +13,6 @@ const DETECT_TIMEOUT: Duration = Duration::from_secs(8);
 const EXPORT_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_ERROR_OUTPUT_CHARS: usize = 2000;
 const MAX_STDIO_BYTES: u64 = 64 * 1024;
-#[cfg(target_os = "windows")]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
 static PANDOC_TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 fn active_jobs() -> &'static Mutex<HashSet<String>> {
@@ -263,18 +260,6 @@ fn summarize_process_output(output: &str) -> String {
     summary
 }
 
-fn hide_console_window(command: &mut Command) {
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = command;
-    }
-}
-
 struct CapturedProcess {
     status: Option<i32>,
     success: bool,
@@ -360,17 +345,9 @@ fn spawn_captured(
     })
 }
 
-fn pandoc_candidate_names() -> Vec<&'static str> {
-    if cfg!(windows) {
-        vec!["pandoc.exe"]
-    } else {
-        vec!["pandoc"]
-    }
-}
-
 fn find_pandoc_candidates() -> Vec<(PathBuf, &'static str)> {
     let mut candidates: Vec<(PathBuf, &'static str)> = Vec::new();
-    let exe_names = pandoc_candidate_names();
+    let exe_names = crate::platform::process::pandoc_candidate_names();
     if let Some(path_var) = std::env::var_os("PATH") {
         'search: for dir in std::env::split_paths(&path_var) {
             if dir.as_os_str().is_empty() {
@@ -386,45 +363,18 @@ fn find_pandoc_candidates() -> Vec<(PathBuf, &'static str)> {
         }
     }
 
-    #[cfg(target_os = "windows")]
-    {
-        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            candidates.push((PathBuf::from(local).join("Pandoc").join("pandoc.exe"), "common"));
-        }
-        if let Some(program_files) = std::env::var_os("ProgramFiles") {
-            candidates.push((
-                PathBuf::from(program_files).join("Pandoc").join("pandoc.exe"),
-                "common",
-            ));
-        }
-        if let Some(program_files_x86) = std::env::var_os("ProgramFiles(x86)") {
-            candidates.push((
-                PathBuf::from(program_files_x86)
-                    .join("Pandoc")
-                    .join("pandoc.exe"),
-                "common",
-            ));
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        candidates.push((PathBuf::from("/usr/local/bin/pandoc"), "common"));
-        candidates.push((PathBuf::from("/opt/homebrew/bin/pandoc"), "common"));
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        candidates.push((PathBuf::from("/usr/bin/pandoc"), "common"));
-        candidates.push((PathBuf::from("/usr/local/bin/pandoc"), "common"));
-    }
+    candidates.extend(
+        crate::platform::process::system_pandoc_candidates()
+            .into_iter()
+            .map(|path| (path, "common")),
+    );
 
     let mut seen = HashSet::new();
     candidates
         .into_iter()
         .filter(|(path, _)| path.is_file())
         .filter(|(path, _)| {
-            let key = path.to_string_lossy().replace('/', "\\").to_lowercase();
+            let key = crate::platform::path_key(path);
             seen.insert(key)
         })
         .collect()
@@ -437,11 +387,7 @@ fn resolve_custom_pandoc_path(raw: &str) -> PathBuf {
     }
     let has_separator = raw.contains('/') || raw.contains('\\');
     if !has_separator {
-        let names: Vec<String> = if cfg!(windows) && !raw.to_ascii_lowercase().ends_with(".exe") {
-            vec![raw.to_string(), format!("{raw}.exe")]
-        } else {
-            vec![raw.to_string()]
-        };
+        let names: Vec<String> = crate::platform::process::executable_names(raw);
         if let Some(path_var) = std::env::var_os("PATH") {
             for dir in std::env::split_paths(&path_var) {
                 for name in &names {
@@ -481,7 +427,7 @@ fn detect_pandoc_at(path: &Path, source: &str) -> PandocDetection {
     }
     let mut command = Command::new(path);
     command.arg("--version");
-    hide_console_window(&mut command);
+    crate::platform::process::hide_console_window(&mut command);
     let scratch_dir = temp_work_dir("detect");
     let outcome = spawn_captured(command, DETECT_TIMEOUT, &|| false, &scratch_dir);
     let _ = fs::remove_dir_all(&scratch_dir);
@@ -691,7 +637,7 @@ fn publish_output(output_path: &Path, target_path: &Path) -> Result<(), String> 
             .sync_all()
             .map_err(|error| format!("刷新临时导出文件失败：{error}"))?;
         drop(staged);
-        crate::replace_file(&staged_path, target_path)
+        crate::platform::replace_file(&staged_path, target_path)
             .map_err(|error| format!("替换目标文件失败：{error}"))?;
         Ok(())
     })();
@@ -746,7 +692,7 @@ fn export_with_pandoc_blocking(request: PandocExportRequest) -> Result<PandocExp
     let args = build_pandoc_export_args(&request, &input_path, &output_path, &spec)?;
     let mut command = Command::new(&executable);
     command.args(&args).current_dir(&workdir.path);
-    hide_console_window(&mut command);
+    crate::platform::process::hide_console_window(&mut command);
 
     let job_id = request.job_id.clone();
     let captured = spawn_captured(command, EXPORT_TIMEOUT, &|| is_job_cancelled(job_id.as_deref()), &workdir.path)?;

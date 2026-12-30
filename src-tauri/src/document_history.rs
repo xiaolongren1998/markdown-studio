@@ -72,11 +72,7 @@ fn normalize_document_path(file_path: &str) -> String {
         .strip_prefix("//?/")
         .unwrap_or(&replaced)
         .trim_end_matches('/');
-    #[cfg(windows)]
-    let normalized = trimmed.to_lowercase();
-    #[cfg(not(windows))]
-    let normalized = trimmed.to_string();
-    normalized
+    crate::platform::fold_path_case(trimmed.to_string())
 }
 
 fn document_key(file_path: &str) -> String {
@@ -138,7 +134,7 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     temp.set_file_name(candidate);
     let write_result = (|| -> Result<(), String> {
         write_synced_new_file(&temp, bytes)?;
-        crate::replace_file(&temp, path).map_err(|error| format!("写入历史文件失败: {}", error))
+        crate::platform::replace_file(&temp, path).map_err(|error| format!("写入历史文件失败: {}", error))
     })();
     if write_result.is_err() {
         let _ = fs::remove_file(&temp);

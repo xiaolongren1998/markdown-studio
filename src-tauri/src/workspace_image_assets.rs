@@ -1,5 +1,5 @@
 use crate::fs_commands::{EntryDeleteOutcome, move_entry_to_trash};
-use crate::portable_path;
+use crate::platform::{path_key, portable_path, same_file_identity};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -67,16 +67,6 @@ pub struct WorkspaceImageRenamePreflightResult {
     pub total_original_bytes: u64,
     pub source_image_path: String,
     pub destination_image_path: String,
-}
-
-#[cfg(windows)]
-fn path_key(path: &Path) -> String {
-    path.to_string_lossy().to_lowercase()
-}
-
-#[cfg(not(windows))]
-fn path_key(path: &Path) -> String {
-    path.to_string_lossy().to_string()
 }
 
 fn preflight_rename_sync(
@@ -475,7 +465,7 @@ fn persist_image_rename_journal(path: &Path, journal: &ImageRenameJournal) -> Re
         .map_err(|error| format!("序列化事务日志失败: {}", error))?;
     let temp = unique_sibling_path(path, &journal.transaction_id, "journal-tmp")?;
     write_synced_new_file(&temp, &bytes)?;
-    crate::replace_file(&temp, path).map_err(|error| {
+    crate::platform::replace_file(&temp, path).map_err(|error| {
         let _ = fs::remove_file(&temp);
         format!("持久化事务日志失败: {}", error)
     })?;
@@ -496,7 +486,7 @@ pub(crate) fn replace_from_staged_preserving_stage(
         .map_err(|error| format!("读取 staging 文件失败 ({}): {}", staged.display(), error))?;
     let commit_temp = unique_sibling_path(original, transaction_id, "commit")?;
     write_synced_new_file(&commit_temp, &bytes)?;
-    crate::replace_file(&commit_temp, original).map_err(|error| {
+    crate::platform::replace_file(&commit_temp, original).map_err(|error| {
         let _ = fs::remove_file(&commit_temp);
         format!("提交文档替换失败 ({}): {}", original.display(), error)
     })
@@ -510,7 +500,7 @@ pub(crate) fn restore_backup_file(original: &Path, backup: &Path, transaction_id
     }
     let temp = unique_sibling_path(original, transaction_id, "rollback")?;
     copy_synced_new_file(backup, &temp)?;
-    crate::replace_file(&temp, original).map_err(|error| {
+    crate::platform::replace_file(&temp, original).map_err(|error| {
         let _ = fs::remove_file(&temp);
         format!("恢复原文件失败 ({}): {}", original.display(), error)
     })
@@ -761,68 +751,6 @@ pub(crate) fn is_regular_file(path: &Path) -> Result<bool, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(format!("检查事务文件失败 ({}): {}", path.display(), error)),
     }
-}
-
-#[cfg(unix)]
-fn same_file_identity(left: &Path, right: &Path) -> Result<bool, String> {
-    use std::os::unix::fs::MetadataExt;
-    let left_meta = fs::metadata(left).map_err(|error| error.to_string())?;
-    let right_meta = fs::metadata(right).map_err(|error| error.to_string())?;
-    Ok(left_meta.dev() == right_meta.dev() && left_meta.ino() == right_meta.ino())
-}
-
-#[cfg(windows)]
-fn same_file_identity(left: &Path, right: &Path) -> Result<bool, String> {
-    fn file_identity(path: &Path) -> Result<(u32, u32, u32), String> {
-        use std::os::windows::ffi::OsStrExt;
-        use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-        use windows_sys::Win32::Storage::FileSystem::{
-            BY_HANDLE_FILE_INFORMATION, CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE,
-            FILE_SHARE_READ, FILE_SHARE_WRITE, GetFileInformationByHandle, OPEN_EXISTING,
-        };
-
-        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
-        let handle = unsafe {
-            CreateFileW(
-                wide.as_ptr(),
-                0,
-                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                std::ptr::null(),
-                OPEN_EXISTING,
-                FILE_FLAG_BACKUP_SEMANTICS,
-                0,
-            )
-        };
-        if handle == INVALID_HANDLE_VALUE {
-            return Err(format!(
-                "打开文件身份句柄失败 ({}): {}",
-                path.display(),
-                std::io::Error::last_os_error()
-            ));
-        }
-        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
-        let ok = unsafe { GetFileInformationByHandle(handle, &mut info) };
-        unsafe { CloseHandle(handle) };
-        if ok == 0 {
-            return Err(format!(
-                "读取文件身份失败 ({}): {}",
-                path.display(),
-                std::io::Error::last_os_error()
-            ));
-        }
-        Ok((
-            info.dwVolumeSerialNumber,
-            info.nFileIndexHigh,
-            info.nFileIndexLow,
-        ))
-    }
-
-    Ok(file_identity(left)? == file_identity(right)?)
-}
-
-#[cfg(not(any(unix, windows)))]
-fn same_file_identity(_left: &Path, _right: &Path) -> Result<bool, String> {
-    Ok(false)
 }
 
 fn validate_optional_regular_file(path: &Path) -> Result<(), String> {
@@ -2070,21 +1998,21 @@ mod tests {
             b"image-bytes"
         );
         assert!(
-            !super::same_file_identity(
+            !crate::platform::same_file_identity(
                 Path::new(&journal.image_backup_path),
                 Path::new(&journal.image_identity_path),
             )
             .unwrap()
         );
         assert!(
-            super::same_file_identity(
+            crate::platform::same_file_identity(
                 Path::new(&journal.source_image_path),
                 Path::new(&journal.image_identity_path),
             )
             .unwrap()
         );
         assert!(
-            !super::same_file_identity(
+            !crate::platform::same_file_identity(
                 Path::new(&journal.documents[0].backup_path),
                 Path::new(&journal.documents[0].path),
             )

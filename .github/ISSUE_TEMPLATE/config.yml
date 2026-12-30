@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 平台支持说明
+    url: https://github.com/xiaolongren1998/markdown-studio/blob/main/docs/%E5%B9%B3%E5%8F%B0%E6%94%AF%E6%8C%81%E4%B8%8E%E5%B9%B3%E5%8F%B0%E6%8A%BD%E8%B1%A1.md
+    about: 查看官方支持平台、非官方平台边界与平台抽象约定
+  - name: 贡献指南
+    url: https://github.com/xiaolongren1998/markdown-studio/blob/main/CONTRIBUTING.md
+    about: 查看开发流程、平台提交要求与代码约定

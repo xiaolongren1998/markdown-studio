@@ -11,6 +11,18 @@ Markdown Studio 把「直接写源码」和「像写文档一样所见即所得�
 - 当前支持**简体中文（默认）**与 **English** 两种界面语言，可在「设置 → 外观 → 界面语言」即时切换并自动保存；首批迁移范围包括菜单栏、工具栏、查找栏、标签页、状态栏、快捷键与命令面板、编辑器（Crepe）菜单与占位文案等，其余界面仍在逐步迁移。
 - 当前打包脚本面向 Windows（`x86_64-pc-windows-msvc`，NSIS / MSI），桌面层使用 Tauri 2。
 
+## 平台支持
+
+本项目采用 **Windows 优先 / 仅 Windows 官方支持**策略，平台差异集中在 `src-tauri/src/platform/`：
+
+| 平台 | 支持级别 | 说明 |
+|---|---|---|
+| Windows 10/11 x64 | 官方支持 | 本地构建、测试与 NSIS/MSI 安装包验证；全部功能可用 |
+| Windows 其他架构 | 非官方支持 | 未验证，不提供安装包 |
+| macOS / Linux | 非官方支持，欢迎社区贡献 | Rust 侧已按平台模块隔离并保留可编译实现，PDF 直接保存/系统回收站等 Windows 专属能力返回明确不支持错误；未提供安装包、未做真机验证，不承诺功能完整或编译产物可用 |
+
+平台差异审计、模块归属与新增平台能力约定见 [平台支持与平台抽象](docs/平台支持与平台抽象.md)；Windows 安装包构建步骤见 [Windows 安装包构建](docs/Phase-10.2-Windows安装包构建.md)。
+
 ## 功能
 
 ### 编辑与模式
@@ -88,7 +100,7 @@ Markdown Studio 把「直接写源码」和「像写文档一样所见即所得�
 
 ## 本地开发
 
-环境要求：Node.js（建议 18+）、pnpm、Rust 工具链，以及 Tauri 2 所需的系统依赖（Windows 上为 WebView2 与 MSVC 构建工具）。
+环境要求：Node.js（建议 18+）、pnpm、Rust 工具链，以及 Tauri 2 所需的系统依赖（Windows 上为 WebView2 与 MSVC 构建工具）。官方仅验证 Windows 10/11 x64 环境：Rust 需安装 `x86_64-pc-windows-msvc` 目标，安装包构建另需 NSIS（MSI 需 WiX）；macOS/Linux 为社区非官方平台，需自行准备对应 Tauri 系统依赖。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -120,7 +132,7 @@ public/                  静态资源
 
 ## 已知限制
 
-Markdown 兼容性由 `tests/fixtures/` 与测试套件覆盖；Front Matter、原生 HTML 等语法目前以源码保留为主，可视化模式下暂无专用可编辑节点。高亮 `==`、上标/下标、定义列表等扩展语法在设置中按需开启、默认全部关闭，启用后导出的 HTML/PDF 不再是纯 GFM（分享/发布前请留意）；Emoji 短代码暂未实现，保持原始文本。项目仍在迭代，功能与 API 可能调整。
+Markdown 兼容性由 `tests/fixtures/` 与测试套件覆盖；Front Matter、原生 HTML 等语法目前以源码保留为主，可视化模式下暂无专用可编辑节点。高亮 `==`、上标/下标、定义列表等扩展语法在设置中按需开启、默认全部关闭，启用后导出的 HTML/PDF 不再是纯 GFM（分享/发布前请留意）；Emoji 短代码暂未实现，保持原始文本。非 Windows 平台直接保存 PDF 会返回明确的不支持提示，移入回收站返回 `unsupported`（不会删除文件）。项目仍在迭代，功能与 API 可能调整。
 
 ### 源码保真边界
 
@@ -133,6 +145,7 @@ Markdown 兼容性由 `tests/fixtures/` 与测试套件覆盖；Front Matter、�
 
 - [安装与使用指南](https://xiaolongren1998.github.io/markdown-studio/guide.html)：环境准备、日常操作与常见问题
 - [功能展示](https://xiaolongren1998.github.io/markdown-studio/features.html)、[下载与运行](https://xiaolongren1998.github.io/markdown-studio/download.html)、[更新记录](https://xiaolongren1998.github.io/markdown-studio/changelog.html)
+- [平台支持与平台抽象](docs/平台支持与平台抽象.md)、[Windows 安装包构建](docs/Phase-10.2-Windows安装包构建.md)
 - [贡献指南](CONTRIBUTING.md)、[安全政策](SECURITY.md)、[变更日志](CHANGELOG.md)
 
 ## 许可证

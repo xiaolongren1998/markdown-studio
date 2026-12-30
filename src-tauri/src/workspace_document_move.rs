@@ -1,4 +1,4 @@
-use crate::portable_path;
+use crate::platform::{fold_path_case, portable_path};
 use crate::workspace_image_assets::{
     DOCUMENT_EXTENSIONS, IGNORED_DIRS, MAX_DEPTH, MAX_DOCUMENT_BYTES, copy_synced_new_file,
     ensure_no_pending_image_rename_transactions, has_extension, is_regular_file,
@@ -146,11 +146,7 @@ fn normalize_key(path: &str) -> String {
         result.push('/');
     }
     result.push_str(&segments.join("/"));
-    #[cfg(windows)]
-    {
-        result = result.to_lowercase();
-    }
-    result
+    fold_path_case(result)
 }
 
 fn key_of(path: &Path) -> String {
@@ -666,7 +662,7 @@ fn persist_journal(journal_path: &Path, journal: &DocumentMoveJournal) -> Result
         fs::remove_file(&temp).map_err(|error| format!("清理旧事务临时日志失败: {}", error))?;
     }
     write_synced_new_file(&temp, &bytes)?;
-    crate::replace_file(&temp, journal_path).map_err(|error| {
+    crate::platform::replace_file(&temp, journal_path).map_err(|error| {
         let _ = fs::remove_file(&temp);
         format!("写入事务日志失败: {}", error)
     })

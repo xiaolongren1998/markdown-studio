@@ -17,6 +17,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+# Windows-only dependencies; target-gated so non-Windows platforms do not pull Win32/WebView2 crates.
+# See docs/平台支持与平台抽象.md for the platform policy and abstraction module.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_WindowsProgramming", "Win32_UI_Shell"] }
 windows-core = "0.62.2"

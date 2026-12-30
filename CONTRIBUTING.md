@@ -29,6 +29,16 @@ pnpm tauri dev
 4. 提交信息沿用仓库现有的 Conventional Commits 风格，例如 `docs: ...`、`chore: ...`、`fix: ...`、`feat: ...`，一句话说明改了什么。
 5. 发起 Pull Request，写清改动动机、验证方式与影响范围；涉及界面或功能变化时，附上可复现的步骤或必要的说明。
 
+## 平台支持与提交要求
+
+本项目采用 **Windows 优先 / 仅 Windows 官方支持**策略：Windows 10/11 x64（`x86_64-pc-windows-msvc`）是当前唯一官方支持与验证的平台，提供 NSIS/MSI 安装包；macOS/Linux 为**非官方支持，欢迎社区贡献**，未提供安装包、未做真机验证，Rust 侧已做平台隔离并保留可编译实现，Windows 专属能力返回明确不支持错误。完整平台矩阵、审计清单与构建前置条件见 [平台支持与平台抽象](docs/平台支持与平台抽象.md)。
+
+- 平台相关实现统一放在 `src-tauri/src/platform/`（原子替换、路径归一化、文件身份、回收站、PDF 导出、启动参数、后台进程等），业务模块不得新增 `cfg(windows)` / `cfg(unix)` 或直接调用 Windows API；仅测试代码可保留平台测试夹具的 `cfg`。
+- 新增平台能力时，需同时提供 Windows 实现与非 Windows 可编译实现（或明确的 unsupported 错误），并补充 Rust 单元测试；Windows 现有构建、测试与安装包行为不得回归。
+- Windows 专属依赖必须放在 `Cargo.toml` 的 `[target.'cfg(windows)'.dependencies]` 下；不新增依赖为默认原则，确需新增须先讨论并同步更新 `Cargo.lock`。
+- 安装包脚本固定 `x86_64-pc-windows-msvc`；不要声称未验证平台已受支持，也不要在未完成 Windows 验证时修改发布脚本。
+- 提交 Issue/PR 时请按仓库模板填写操作系统、版本、平台支持级别、验证方式与已运行的检查；平台相关改动需在 PR 中说明各平台行为差异。
+
 ## 代码约定
 
 - 前端为 TypeScript + React，遵循仓库现有的模块划分：`src/core/` 放解析、导出、搜索等核心逻辑，`src/components/` 放界面，`src-tauri/src/` 放 Rust 侧文件与资源命令。
@@ -51,7 +61,7 @@ pnpm tauri dev
 
 提交 Issue 时建议包含：
 
-- 操作系统与版本、Node.js / pnpm / Rust 版本；
+- 平台支持级别与操作系统版本（Windows 10/11 x64 为官方支持；macOS/Linux 为非官方支持）、Node.js / pnpm / Rust 版本；
 - 复现步骤、预期结果与实际结果；
 - 相关的错误提示或日志（**不要粘贴个人文档内容、密钥或凭据**）；
 - 如涉及特定 Markdown 文件，尽量提供可复现的最小样例。

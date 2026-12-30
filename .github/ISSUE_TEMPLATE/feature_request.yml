@@ -1,0 +1,61 @@
+name: 功能建议
+description: 提出新功能、改进建议或非官方平台支持相关讨论
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        项目当前采用 **Windows 优先 / 仅 Windows 官方支持**策略，macOS/Linux 为非官方支持、欢迎社区贡献。
+        涉及跨平台的需求请说明目标平台与预期支持级别。
+  - type: dropdown
+    id: platform-scope
+    attributes:
+      label: 适用平台
+      description: 请选择该建议主要面向哪些平台。
+      options:
+        - Windows x64（官方支持）
+        - Windows 其他架构/版本
+        - macOS
+        - Linux
+        - 所有平台
+        - 不确定
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与问题
+      description: 当前遇到什么不便，为什么需要这个功能？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案
+      description: 描述你期望的行为或交互；如涉及平台差异，请说明各平台预期行为。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案或已尝试的方法
+    validations:
+      required: false
+  - type: dropdown
+    id: contribution
+    attributes:
+      label: 是否愿意提交 PR
+      options:
+        - 愿意并可以按仓库平台约定提交（平台相关实现放入 src-tauri/src/platform 并补充测试）
+        - 愿意，但需要维护者指导
+        - 暂不打算提交代码
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已阅读 README 与 docs/平台支持与平台抽象.md 中的平台说明。
+          required: true

@@ -2,7 +2,7 @@ mod document_history;
 mod fs_commands;
 mod image_commands;
 mod pandoc_export;
-mod pdf_export;
+mod platform;
 mod recovery_commands;
 mod settings;
 mod workspace_document_move;
@@ -20,18 +20,17 @@ use image_commands::{
     read_image_as_data_url, save_image_bytes,
 };
 use pandoc_export::{cancel_pandoc_export, detect_pandoc, export_with_pandoc};
-use pdf_export::{cancel_pdf_export, export_html_to_pdf};
+use platform::launch::filter_launch_paths;
+use platform::pdf::{cancel_pdf_export, export_html_to_pdf};
 use recovery_commands::{
     append_app_log, delete_recovery_snapshot, list_recovery_snapshots, save_recovery_snapshot,
 };
 use settings::{
     load_settings, load_settings_from_disk, read_settings_file, save_settings, write_settings_file,
 };
-use std::collections::HashSet;
-use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 use tauri::{Manager, PhysicalPosition, PhysicalSize, Position, Size};
@@ -56,90 +55,6 @@ fn file_modified_millis(path: &Path) -> Result<u64, String> {
         .duration_since(UNIX_EPOCH)
         .map_err(|error| error.to_string())?;
     Ok(duration.as_millis() as u64)
-}
-
-#[cfg(target_os = "windows")]
-pub(crate) fn replace_file(temp_path: &Path, target_path: &Path) -> Result<(), String> {
-    use std::os::windows::ffi::OsStrExt;
-
-    #[link(name = "Kernel32")]
-    unsafe extern "system" {
-        fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
-    }
-
-    let existing: Vec<u16> = temp_path.as_os_str().encode_wide().chain(Some(0)).collect();
-    let target: Vec<u16> = target_path
-        .as_os_str()
-        .encode_wide()
-        .chain(Some(0))
-        .collect();
-    // MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
-    let result = unsafe { MoveFileExW(existing.as_ptr(), target.as_ptr(), 0x1 | 0x8) };
-    if result == 0 {
-        return Err(std::io::Error::last_os_error().to_string());
-    }
-    Ok(())
-}
-
-#[cfg(not(target_os = "windows"))]
-pub(crate) fn replace_file(temp_path: &Path, target_path: &Path) -> Result<(), String> {
-    fs::rename(temp_path, target_path).map_err(|error| error.to_string())
-}
-/// Strip Windows extended-length (`\\?\`) prefixes for user-facing path text.
-/// Only display/copy/return values go through this; internal filesystem checks
-/// keep using canonical paths so prefix-sensitive comparisons stay valid.
-fn strip_verbatim_prefix(text: &str) -> Option<String> {
-    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
-        return Some(format!(r"\\{}", rest));
-    }
-    if let Some(rest) = text.strip_prefix(r"\\?\") {
-        return Some(rest.to_string());
-    }
-    None
-}
-
-pub(crate) fn portable_path(path: &Path) -> String {
-    let text = path.to_string_lossy().into_owned();
-    #[cfg(windows)]
-    {
-        if let Some(portable) = strip_verbatim_prefix(&text) {
-            return portable;
-        }
-    }
-    text
-}
-
-const LAUNCH_FILE_EXTENSIONS: [&str; 4] = ["md", "markdown", "mdown", "txt"];
-
-/// Pick the Markdown documents out of a process argument list. Windows file
-/// associations ("Open with...") launch the app as `app.exe "<path>"`, so the
-/// requested document arrives as a plain positional argument.
-fn filter_launch_paths<I, S>(args: I) -> Vec<String>
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<OsStr>,
-{
-    let mut seen = HashSet::new();
-    args.into_iter()
-        .filter_map(|arg| {
-            let path = PathBuf::from(arg.as_ref());
-            let raw = path.to_string_lossy();
-            // Ignore Tauri / WebView runtime flags and other switches.
-            if raw.starts_with('-') {
-                return None;
-            }
-            let extension = path.extension()?.to_string_lossy().to_lowercase();
-            if !LAUNCH_FILE_EXTENSIONS.contains(&extension.as_str()) || !path.is_file() {
-                return None;
-            }
-            // Windows paths are case-insensitive and accept both separators.
-            let normalized = raw.replace('/', "\\").to_lowercase();
-            if !seen.insert(normalized) {
-                return None;
-            }
-            Some(raw.into_owned())
-        })
-        .collect()
 }
 
 #[tauri::command]
@@ -216,7 +131,7 @@ fn write_markdown_file(
             }
         }
 
-        replace_file(&temp_path, file_path).map_err(|e| format!("安全替换目标文件失败: {}", e))?;
+        platform::fs::replace_file(&temp_path, file_path).map_err(|e| format!("安全替换目标文件失败: {}", e))?;
         Ok(())
     })();
 
@@ -432,66 +347,9 @@ mod file_write_tests {
 }
 
 #[cfg(test)]
-mod launch_path_tests {
-    use super::filter_launch_paths;
-    use std::ffi::OsString;
-    use std::fs;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static TEST_SEQUENCE: AtomicU64 = AtomicU64::new(0);
-
-    fn test_dir() -> std::path::PathBuf {
-        let sequence = TEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "markdown-studio-launch-test-{}-{}",
-            std::process::id(),
-            sequence
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    #[test]
-    fn picks_requested_documents_and_ignores_flags_and_missing_files() {
-        let dir = test_dir();
-        let target = dir.join("notes.md");
-        let other = dir.join("readme.MARKDOWN");
-        let image = dir.join("picture.png");
-        fs::write(&target, "# notes").unwrap();
-        fs::write(&other, "readme").unwrap();
-        fs::write(&image, "not markdown").unwrap();
-        let missing = dir.join("missing.md");
-
-        let args: Vec<OsString> = vec![
-            OsString::from("--some-runtime-flag"),
-            target.as_os_str().to_os_string(),
-            missing.as_os_str().to_os_string(),
-            image.as_os_str().to_os_string(),
-            other.as_os_str().to_os_string(),
-            target.as_os_str().to_os_string(),
-        ];
-        let result = filter_launch_paths(args.iter());
-
-        assert_eq!(
-            result,
-            vec![
-                target.to_string_lossy().into_owned(),
-                other.to_string_lossy().into_owned(),
-            ]
-        );
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn returns_empty_without_a_requested_document() {
-        assert!(filter_launch_paths(Vec::<&str>::new()).is_empty());
-        assert!(filter_launch_paths(["--flag", "--other"]).is_empty());
-    }
-}
-
-#[cfg(test)]
 mod portable_path_tests {
-    use super::{portable_path, strip_verbatim_prefix};
+    use crate::platform::fs::strip_verbatim_prefix;
+    use crate::platform::portable_path;
     use std::path::Path;
 
     #[test]
