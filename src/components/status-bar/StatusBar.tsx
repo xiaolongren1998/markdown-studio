@@ -6,6 +6,7 @@ import {
   type DocumentStats,
   type SelectionStats,
 } from '../../core/markdown/outline';
+import { useI18n } from '../../i18n/useI18n';
 import type { ThemeMode } from '../../types/settings';
 
 export function formatStatNumber(value: number): string {
@@ -36,27 +37,44 @@ export function StatusBar({
   selectionStats = null,
   showRevision = false,
 }: StatusBarProps) {
+  const { t } = useI18n();
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const themeText = theme === 'system' ? 'System' : theme === 'dark' ? 'Dark' : 'Light';
+  const themeText =
+    theme === 'system'
+      ? t('status.themeSystem')
+      : theme === 'dark'
+        ? t('status.themeDark')
+        : t('status.themeLight');
   const hasContent = stats.words > 0;
   const readingSummary = hasContent
-    ? `约 ${formatStatNumber(stats.readingMinutes)} 分钟`
+    ? t('status.readingAbout', { minutes: formatStatNumber(stats.readingMinutes) })
     : null;
   const compactStats = [
-    `字数 ${formatStatNumber(stats.words)}`,
-    `字符 ${formatStatNumber(stats.characters)}`,
-    `行 ${formatStatNumber(stats.lines)}`,
+    t('status.words', { count: formatStatNumber(stats.words) }),
+    t('status.characters', { count: formatStatNumber(stats.characters) }),
+    t('status.lines', { count: formatStatNumber(stats.lines) }),
     ...(readingSummary ? [readingSummary] : []),
   ].join(' · ');
-  const detailedTitle = [
-    `字数：${formatStatNumber(stats.words)}（中文字符 ${formatStatNumber(stats.cjkCharacters)} · 英文/拉丁单词 ${formatStatNumber(stats.latinWords)}）`,
-    `字符：${formatStatNumber(stats.characters)}（不含空白 ${formatStatNumber(stats.charactersNoSpaces)}）`,
-    `行数：${formatStatNumber(stats.lines)}`,
-    `段落数：${formatStatNumber(stats.paragraphs)}`,
-    `预计阅读：${readingSummary ?? '—'}（中文 ${CJK_READING_CHARS_PER_MINUTE} 字/分钟 · 英文 ${LATIN_READING_WORDS_PER_MINUTE} 词/分钟）`,
-  ].join('\n');
+  const readingText = readingSummary ?? '—';
+  const detailedTitle = t('status.detailsTitleText', {
+    words: formatStatNumber(stats.words),
+    cjk: formatStatNumber(stats.cjkCharacters),
+    latin: formatStatNumber(stats.latinWords),
+    characters: formatStatNumber(stats.characters),
+    noSpaces: formatStatNumber(stats.charactersNoSpaces),
+    lines: formatStatNumber(stats.lines),
+    paragraphs: formatStatNumber(stats.paragraphs),
+    reading: readingText,
+    cjkRate: CJK_READING_CHARS_PER_MINUTE,
+    latinRate: LATIN_READING_WORDS_PER_MINUTE,
+  });
   const selectionTitle = selectionStats
-    ? `选中：字数 ${formatStatNumber(selectionStats.words)}（中文字符 ${formatStatNumber(selectionStats.cjkCharacters)} · 英文/拉丁单词 ${formatStatNumber(selectionStats.latinWords)}）· 字符 ${formatStatNumber(selectionStats.characters)}`
+    ? t('status.selectionTitle', {
+        words: formatStatNumber(selectionStats.words),
+        cjk: formatStatNumber(selectionStats.cjkCharacters),
+        latin: formatStatNumber(selectionStats.latinWords),
+        characters: formatStatNumber(selectionStats.characters),
+      })
     : undefined;
 
   return (
@@ -66,7 +84,7 @@ export function StatusBar({
           {filePath ?? fileName}
         </span>
         <span className={`save-badge ${dirty ? 'dirty' : 'saved'}`}>
-          {dirty ? '未保存' : '已保存'}
+          {dirty ? t('status.unsaved') : t('status.saved')}
         </span>
       </div>
 
@@ -86,7 +104,7 @@ export function StatusBar({
       >
         {selectionStats && (
           <span className="status-selection" title={selectionTitle}>
-            已选 {formatStatNumber(selectionStats.words)} 字
+            {t('status.selectionLabel', { count: formatStatNumber(selectionStats.words) })}
           </span>
         )}
         <span className="status-metrics" title={detailedTitle}>
@@ -97,56 +115,60 @@ export function StatusBar({
           className="status-details-toggle"
           aria-expanded={detailsOpen}
           aria-haspopup="true"
-          title="查看详细统计"
+          title={t('status.detailsTitle')}
           onClick={() => setDetailsOpen((open) => !open)}
         >
-          详细统计
+          {t('status.detailsButton')}
         </button>
         {detailsOpen && (
-          <div className="status-details-popover" role="region" aria-label="详细统计">
-            <h4>详细统计</h4>
+          <div className="status-details-popover" role="region" aria-label={t('status.detailsAria')}>
+            <h4>{t('status.detailsButton')}</h4>
             <dl>
               <div className="status-details-row">
-                <dt>总字数</dt>
+                <dt>{t('status.totalWords')}</dt>
                 <dd>{formatStatNumber(stats.words)}</dd>
               </div>
               <div className="status-details-row">
-                <dt>中文字符</dt>
+                <dt>{t('status.cjkChars')}</dt>
                 <dd>{formatStatNumber(stats.cjkCharacters)}</dd>
               </div>
               <div className="status-details-row">
-                <dt>英文/拉丁单词</dt>
+                <dt>{t('status.latinWords')}</dt>
                 <dd>{formatStatNumber(stats.latinWords)}</dd>
               </div>
               <div className="status-details-row">
-                <dt>字符数（不含换行）</dt>
+                <dt>{t('status.charsNoNewline')}</dt>
                 <dd>{formatStatNumber(stats.characters)}</dd>
               </div>
               <div className="status-details-row">
-                <dt>字符数（不含空白）</dt>
+                <dt>{t('status.charsNoSpaces')}</dt>
                 <dd>{formatStatNumber(stats.charactersNoSpaces)}</dd>
               </div>
               <div className="status-details-row">
-                <dt>行数</dt>
+                <dt>{t('status.linesLabel')}</dt>
                 <dd>{formatStatNumber(stats.lines)}</dd>
               </div>
               <div className="status-details-row">
-                <dt>段落数</dt>
+                <dt>{t('status.paragraphs')}</dt>
                 <dd>{formatStatNumber(stats.paragraphs)}</dd>
               </div>
               <div className="status-details-row">
-                <dt>预计阅读</dt>
-                <dd>{readingSummary ?? '—'}</dd>
+                <dt>{t('status.reading')}</dt>
+                <dd>{readingText}</dd>
               </div>
             </dl>
             <p className="status-details-note">
-              规则：中文按 {CJK_READING_CHARS_PER_MINUTE} 字/分钟、英文按{' '}
-              {LATIN_READING_WORDS_PER_MINUTE} 词/分钟估算阅读时长；代码块与行内代码计入统计。
+              {t('status.readingRule', {
+                cjkRate: CJK_READING_CHARS_PER_MINUTE,
+                latinRate: LATIN_READING_WORDS_PER_MINUTE,
+              })}
             </p>
           </div>
         )}
-        <span className="status-meta">{mode === 'wysiwyg' ? '可视化编辑' : 'Markdown 源码'}</span>
-        <span className="status-meta">主题：{themeText}</span>
+        <span className="status-meta">
+          {mode === 'wysiwyg' ? t('status.modeWysiwyg') : t('status.modeSource')}
+        </span>
+        <span className="status-meta">{t('status.theme', { theme: themeText })}</span>
         {showRevision && <span className="status-revision">Rev #{revision}</span>}
       </div>
     </footer>

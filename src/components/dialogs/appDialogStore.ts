@@ -1,3 +1,5 @@
+import { translate } from '../../i18n';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { create } from 'zustand';
 
 export interface ConfirmDialogOptions {
@@ -41,8 +43,12 @@ export const useAppDialogStore = create<AppDialogState>((set, get) => ({
         {
           title: options.title,
           message: options.message,
-          confirmLabel: options.confirmLabel ?? '确定',
-          cancelLabel: options.cancelLabel === undefined ? '取消' : options.cancelLabel,
+          confirmLabel: options.confirmLabel
+            ? options.confirmLabel
+            : translate(useSettingsStore.getState().language, 'appDialog.confirm'),
+          cancelLabel: options.cancelLabel === undefined
+              ? translate(useSettingsStore.getState().language, 'appDialog.cancel')
+              : options.cancelLabel,
           danger: options.danger ?? false,
           resolve,
         },
@@ -52,7 +58,8 @@ export const useAppDialogStore = create<AppDialogState>((set, get) => ({
   alert: (options) => get().confirm({
     title: options.title,
     message: options.message,
-    confirmLabel: options.confirmLabel ?? '知道了',
+    confirmLabel:
+      options.confirmLabel ?? translate(useSettingsStore.getState().language, 'appDialog.ok'),
     cancelLabel: null,
   }).then(() => undefined),
   close: (result) => {

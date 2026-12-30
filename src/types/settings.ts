@@ -37,6 +37,17 @@ export const DEFAULT_BODY_FONT_FAMILY =
 export const DEFAULT_CODE_FONT_FAMILY =
   "'Cascadia Code', 'JetBrains Mono', Consolas, monospace";
 
+export type Language = 'zh-CN' | 'en-US';
+
+export const SUPPORTED_LANGUAGES: ReadonlyArray<{ id: Language; label: string }> = [
+  { id: 'zh-CN', label: '简体中文' },
+  { id: 'en-US', label: 'English' },
+];
+
+export function normalizeLanguage(value: unknown): Language {
+  return value === 'en-US' ? 'en-US' : 'zh-CN';
+}
+
 export interface WindowState {
   width: number;
   height: number;
@@ -46,6 +57,7 @@ export interface WindowState {
 }
 
 export interface AppSettings {
+  language: Language;
   theme: ThemeMode;
   defaultMode: 'wysiwyg' | 'source';
   showSidebar: boolean;
@@ -88,7 +100,9 @@ export interface AppSettings {
   window: WindowState;
 }
 
-export const DEFAULT_SETTINGS: AppSettings = {  theme: 'system',
+export const DEFAULT_SETTINGS: AppSettings = {
+  language: 'zh-CN',
+  theme: 'system',
   defaultMode: 'wysiwyg',
   showSidebar: true,
   showOutline: true,

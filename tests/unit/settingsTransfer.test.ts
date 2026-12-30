@@ -59,6 +59,7 @@ describe('settings export', () => {
     expect(exported.appVersion).toBe('9.9.9');
     expect(exported.exportedAt).toBe('2026-12-24T08:00:00.000Z');
     expect(exported.settings.theme).toBe('dark');
+    expect(exported.settings.language).toBe('zh-CN');
     expect(exported.settings.defaultFontSize).toBe(18);
     expect(exported.settings.editorLineHeight).toBe(2);
     expect(exported.settings.typographyPreset).toBe('comfortable');
@@ -92,6 +93,7 @@ describe('settings export', () => {
 
     expect(parsed.warnings).toEqual([]);
     expect(parsed.settings).toEqual({
+      language: 'zh-CN',
       theme: 'dark',
       defaultMode: 'source',
       showSidebar: true,
@@ -174,6 +176,10 @@ describe('settings import validation', () => {
     expect(() => parseSettingsImport(wrap({ historyMaxSnapshots: 0 }))).toThrow('historyMaxSnapshots');
     expect(() => parseSettingsImport(wrap({ historyMaxDays: 9999 }))).toThrow('historyMaxDays');
     expect(() => parseSettingsImport(wrap({ theme: 'blue' }))).toThrow('theme');
+    expect(() => parseSettingsImport(wrap({ language: 'fr-FR' }))).toThrow(
+      '字段 language 必须是 zh-CN 或 en-US',
+    );
+    expect(parseSettingsImport(wrap({ language: 'en-US' })).settings.language).toBe('en-US');
     expect(() => parseSettingsImport(wrap({ defaultMode: 'split' }))).toThrow('defaultMode');
     expect(() => parseSettingsImport(wrap({ autoSave: 'yes' }))).toThrow('autoSave 必须是布尔值');
     expect(() => parseSettingsImport(wrap({ defaultFontSize: 99 }))).toThrow('defaultFontSize 超出允许范围');

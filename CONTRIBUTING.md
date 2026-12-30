@@ -36,6 +36,17 @@ pnpm tauri dev
 - 依赖变更需同时更新 `pnpm-lock.yaml` 或 `src-tauri/Cargo.lock`，保证 `pnpm install --frozen-lockfile` 与 `cargo check --locked` 可用。
 - 新增或调整功能时，同步更新 [README](README.md)、`site/` 下相应页面与 [CHANGELOG.md](CHANGELOG.md)。
 
+## 国际化（i18n）与文案规范
+
+界面文案统一放在 `src/i18n/locales/`，默认语言为 `zh-CN`，已提供 `en-US` 英文语言包；组件通过 `useI18n()` 获取 `t(key, vars?, fallback?)`，纯逻辑模块使用 `getTranslator(language)` 或 `translate(language, key, ...)`。语言选择持久化在 `AppSettings.language`（`zh-CN` / `en-US`），切换后即时生效。
+
+- key 命名：使用 `分类.子项` 点分结构，分类覆盖 `menu.*`、`toolbar.*`、`find.*`、`status.*`、`settings.*`、`crepe.*`、`command.*`、`commandCategory.*`、`commandPalette.*`、`contextMenu.*`、`tabs.*`、`quickOpen.*`、`errors.*`、`common.*` 等；同一分类内按界面区域与语义命名，避免复用过宽的 key。
+- 插值：在文案中使用 `{name}` 占位，通过 `t(key, { name: value })` 传入；不要把动态文本拼进 key 或在组件里拼接中文句式。
+- 唯一来源：`src/i18n/locales/zh-CN.ts` 是 key 的唯一来源，`TranslationKey` 由它推导；`en-US.ts` 使用 `Record<TranslationKey, string>` 约束，漏写或写错 key 会在类型检查阶段报错，`tests/unit/i18n.test.ts` 也会校验中英文 key 完整性且不允许空值。
+- 回退策略：某语言缺少 key 时先回退到 `zh-CN`，再回退到调用方传入的 `fallback`，最后返回 key 本身，保证界面不会出现空白。
+- 新增语言：在 `src/i18n/locales/` 新建 `<locale>.ts` 并以 `Record<TranslationKey, string>` 补齐全部 key；在 `src/i18n/index.ts` 的 `DICTIONARIES`、`src/types/settings.ts` 的 `Language` 与 `SUPPORTED_LANGUAGES`（以及 `normalizeLanguage`）中注册；按需在 `src-tauri/src/settings.rs` 更新语言默认值/校验；补充 `tests/unit/i18n.test.ts` 与语言切换测试。
+- 新增界面时：直接使用资源 key，不再硬编码中文；Rust 侧面向用户的错误优先返回结构化信息或错误码，由前端映射文案（历史中文错误可逐步迁移）。
+
 ## 报告问题
 
 提交 Issue 时建议包含：

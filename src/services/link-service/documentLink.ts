@@ -8,6 +8,9 @@
  * index/README documents rely on.
  */
 
+import { translate } from '../../i18n';
+import type { Language } from '../../types/settings';
+
 export const LINKABLE_DOCUMENT_EXTENSIONS = ['md', 'markdown', 'mdown', 'txt'] as const;
 
 export type ResolvedDocumentLink =
@@ -69,10 +72,14 @@ function hasDocumentExtension(path: string): boolean {
   return (LINKABLE_DOCUMENT_EXTENSIONS as readonly string[]).includes(extension);
 }
 
-export function resolveDocumentLink(href: string, sourceFilePath: string | null): ResolvedDocumentLink {
+export function resolveDocumentLink(
+  href: string,
+  sourceFilePath: string | null,
+  language: Language = 'zh-CN',
+): ResolvedDocumentLink {
   const trimmed = href.trim();
   if (!trimmed) {
-    return { kind: 'invalid', reason: '链接地址为空' };
+    return { kind: 'invalid', reason: translate(language, 'health.linkReason.empty') };
   }
 
   // Markdown allows wrapping a destination that contains spaces in <...>.
@@ -92,7 +99,7 @@ export function resolveDocumentLink(href: string, sourceFilePath: string | null)
   if (!decoded) {
     return anchor
       ? { kind: 'local', path: sourceFilePath ?? '', anchor }
-      : { kind: 'invalid', reason: '链接地址为空' };
+      : { kind: 'invalid', reason: translate(language, 'health.linkReason.empty') };
   }
 
   if (EXTERNAL_PROTOCOL.test(decoded)) {
@@ -102,7 +109,12 @@ export function resolveDocumentLink(href: string, sourceFilePath: string | null)
   // A Windows drive letter is not a URL scheme. Everything else that looks
   // like a scheme is not safe to guess as a local path.
   if (!WINDOWS_DRIVE.test(decoded) && /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(decoded)) {
-    return { kind: 'invalid', reason: `不支持的链接协议：${decoded.slice(0, decoded.indexOf(':') + 1)}` };
+    return {
+      kind: 'invalid',
+      reason: translate(language, 'health.linkReason.unsupportedProtocol', {
+        protocol: decoded.slice(0, decoded.indexOf(':') + 1),
+      }),
+    };
   }
 
   let localPath: string;
@@ -114,7 +126,7 @@ export function resolveDocumentLink(href: string, sourceFilePath: string | null)
   } else {
     const baseDir = sourceFilePath ? parentDirOf(sourceFilePath) : '';
     if (!baseDir) {
-      return { kind: 'invalid', reason: '相对链接需要当前文档已保存到磁盘' };
+      return { kind: 'invalid', reason: translate(language, 'health.linkReason.unsavedDocument') };
     }
     localPath = normalizeRelativePath(baseDir, decoded);
   }
@@ -123,7 +135,10 @@ export function resolveDocumentLink(href: string, sourceFilePath: string | null)
   // retry with `.md`; an explicit non-document extension is rejected.
   const fileName = fileNameOf(localPath);
   if (fileName.includes('.') && !hasDocumentExtension(localPath)) {
-    return { kind: 'invalid', reason: `不支持的链接类型：${localPath}` };
+    return {
+      kind: 'invalid',
+      reason: translate(language, 'health.linkReason.unsupportedType', { path: localPath }),
+    };
   }
 
   return { kind: 'local', path: localPath, anchor };

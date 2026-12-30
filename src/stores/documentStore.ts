@@ -3,6 +3,8 @@ import { markdownAdapter } from '../core/markdown/adapter';
 import type { MarkdownExtensionsConfig } from '../core/markdown/extensions';
 import type { DocumentState, EditorMode } from '../core/document/types';
 import { useSettingsStore } from './settingsStore';
+import { translate } from '../i18n';
+import type { Language } from '../types/settings';
 
 export interface TabDocument extends DocumentState {
   content: string;
@@ -33,21 +35,42 @@ interface DocumentStore {
   reloadTabContent: (tabId: string, content: string, mtime: number | null) => void;
   updatePathAfterRename: (oldPath: string, newPath: string, isDirectory?: boolean) => void;
   rebasePathsAfterWorkspaceMove: (mappings: Array<{ tabId: string; filePath: string; mtime: number | null }>) => void;
+  syncLocalizedDefaults: (language: Language) => void;
 
   setLastError: (error: string | null) => void;
 }
 
-export const INITIAL_WELCOME_MARKDOWN = `# 欢迎使用 Markdown Studio
+const SUPPORTED_LOCALES: Language[] = ['zh-CN', 'en-US'];
 
-请在此输入内容，或打开工作目录管理本地 Markdown 文档；支持 **WYSIWYG / 源码 / 双栏** 模式切换与多标签页编辑。
-`;
+export function getWelcomeMarkdown(language: Language = 'zh-CN'): string {
+  return translate(language, 'welcome.markdown');
+}
+
+export function getUntitledFileName(language: Language = 'zh-CN'): string {
+  return translate(language, 'document.untitledFileName');
+}
+
+function isWelcomeMarkdown(content: string): boolean {
+  return SUPPORTED_LOCALES.some((locale) => content === getWelcomeMarkdown(locale));
+}
+
+function isUntitledFileName(fileName: string): boolean {
+  return SUPPORTED_LOCALES.some((locale) => fileName === getUntitledFileName(locale));
+}
+
+function hasRecoveredPrefix(fileName: string): boolean {
+  return SUPPORTED_LOCALES.some((locale) => fileName.startsWith(translate(locale, 'document.recoveredPrefix')));
+}
+
+export const INITIAL_WELCOME_MARKDOWN = getWelcomeMarkdown('zh-CN');
+export const INITIAL_UNTITLED_FILE_NAME = getUntitledFileName('zh-CN');
 
 let nextTabSeq = 2;
 
-export function extractFileName(filePath: string | null): string {
-  if (!filePath) return '未命名.md';
+export function extractFileName(filePath: string | null, language: Language = 'zh-CN'): string {
+  if (!filePath) return getUntitledFileName(language);
   const parts = filePath.split(/[/\\]/);
-  return parts[parts.length - 1] || '未命名.md';
+  return parts[parts.length - 1] || getUntitledFileName(language);
 }
 
 export function getActiveTabWarnings(
@@ -57,7 +80,11 @@ export function getActiveTabWarnings(
 ): string[] {
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   if (!activeTab) return [];
-  return markdownAdapter.validate(activeTab.content, extensions).warnings;
+  return markdownAdapter.validate(
+    activeTab.content,
+    extensions,
+    useSettingsStore.getState().language,
+  ).warnings;
 }
 
 function resolveNewTabMode(): EditorMode {
@@ -74,7 +101,7 @@ function createTab(
   return {
     id,
     filePath,
-    fileName: extractFileName(filePath),
+    fileName: extractFileName(filePath, useSettingsStore.getState().language),
     content,
     mode,
     dirty: false,
@@ -97,7 +124,7 @@ function isSameOrDescendantPath(candidatePath: string, rootPath: string): boolea
 const initialTab: TabDocument = {
   id: 'doc-1',
   filePath: null,
-  fileName: '未命名.md',
+  fileName: INITIAL_UNTITLED_FILE_NAME,
   content: INITIAL_WELCOME_MARKDOWN,
   mode: 'wysiwyg',
   dirty: false,
@@ -129,10 +156,11 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
     // snapshot must use a globally unique ID so migrating it cannot overwrite and
     // then delete the original snapshot when both IDs happen to be identical.
     const recoveredId = `recovered-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+    const recoveredPrefix = translate(useSettingsStore.getState().language, 'document.recoveredPrefix');
     const recovered = {
       ...createTab(content),
       id: recoveredId,
-      fileName: fileName.startsWith('恢复 - ') ? fileName : `恢复 - ${fileName}`,
+      fileName: hasRecoveredPrefix(fileName) ? fileName : `${recoveredPrefix}${fileName}`,
       dirty: true,
     };
     set((state) => ({
@@ -157,7 +185,7 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
       active &&
       active.filePath === null &&
       !active.dirty &&
-      (active.content === '' || active.content === INITIAL_WELCOME_MARKDOWN);
+      (active.content === '' || isWelcomeMarkdown(active.content));
 
     if (isInitialUntouched && active) {
       set({
@@ -249,7 +277,7 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
       tab.filePath !== null ||
       tab.dirty ||
       tab.mode === mode ||
-      (tab.content !== INITIAL_WELCOME_MARKDOWN && tab.content !== '')
+      (tab.content !== '' && !isWelcomeMarkdown(tab.content))
     ) {
       return;
     }
@@ -371,6 +399,34 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
         };
       }),
     }));
+  },
+
+  syncLocalizedDefaults: (language) => {
+    const nextUntitled = getUntitledFileName(language);
+    const nextWelcome = getWelcomeMarkdown(language);
+    const nextWelcomeBytes = new TextEncoder().encode(nextWelcome).byteLength;
+    set((state) => {
+      let changed = false;
+      const tabs = state.tabs.map((tab) => {
+        let next = tab;
+        if (tab.filePath === null && isUntitledFileName(tab.fileName) && tab.fileName !== nextUntitled) {
+          next = { ...next, fileName: nextUntitled };
+          changed = true;
+        }
+        if (isWelcomeMarkdown(next.content) && next.content !== nextWelcome) {
+          next = {
+            ...next,
+            content: nextWelcome,
+            revision: next.revision + 1,
+            editorVersion: next.editorVersion + 1,
+            lastKnownSize: nextWelcomeBytes,
+          };
+          changed = true;
+        }
+        return next;
+      });
+      return changed ? { tabs } : state;
+    });
   },
 
   setLastError: (lastError) => set({ lastError }),

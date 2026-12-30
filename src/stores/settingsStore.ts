@@ -10,8 +10,10 @@ import {
   EDITOR_LINE_HEIGHT_RANGE,
   HISTORY_MAX_DAYS_RANGE,
   HISTORY_MAX_SNAPSHOTS_RANGE,
+  normalizeLanguage,
   PARAGRAPH_SPACING_RANGE,
   type AppSettings,
+  type Language,
   type ThemeMode,
   type ThemePack,
   type TypographyPresetId,
@@ -41,6 +43,7 @@ interface SettingsStore extends AppSettings {
   hydrated: boolean;
   resolvedTheme: 'light' | 'dark';
   hydrate: () => Promise<void>;
+  setLanguage: (language: Language) => void;
   setTheme: (theme: ThemeMode) => void;
   setResolvedTheme: (resolved: 'light' | 'dark') => void;
   setDefaultMode: (mode: 'wysiwyg' | 'source') => void;
@@ -95,6 +98,7 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 function buildPayload(s: SettingsStore): AppSettings {
   return {
+    language: s.language,
     theme: s.theme,
     defaultMode: s.defaultMode,
     showSidebar: s.showSidebar,
@@ -209,6 +213,11 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
       hydrated: true,
       resolvedTheme: resolveSystemTheme(loaded.theme),
     });
+  },
+
+  setLanguage: (language) => {
+    set({ language: normalizeLanguage(language) });
+    scheduleSave(get);
   },
 
   setTheme: (theme) => {

@@ -1,4 +1,5 @@
 import { Plus, X } from 'lucide-react';
+import { useI18n } from '../../i18n/useI18n';
 import type { TabDocument } from '../../stores/documentStore';
 
 interface TabBarProps {
@@ -16,8 +17,9 @@ export function TabBar({
   onCloseTab,
   onNewTab,
 }: TabBarProps) {
+  const { t } = useI18n();
   return (
-    <div className="tab-bar" role="tablist" aria-label="文档标签页" data-context-menu="tab-blank">
+    <div className="tab-bar" role="tablist" aria-label={t('tabs.aria')} data-context-menu="tab-blank">
       <div className="tab-list">
         {tabs.map((tab) => {
           const isActive = tab.id === activeTabId;
@@ -27,7 +29,7 @@ export function TabBar({
               role="tab"
               aria-selected={isActive}
               className={`tab-item ${isActive ? 'active' : ''}`}
-              title={`${tab.filePath ?? tab.fileName}${tab.externalModified ? '（磁盘文件已在外部修改）' : ''}`}
+              title={`${tab.filePath ?? tab.fileName}${tab.externalModified ? t('tabs.externalModified') : ''}`}
               data-context-menu="tab"
               data-tab-id={tab.id}
               onClick={() => onSelectTab(tab.id)}
@@ -46,7 +48,7 @@ export function TabBar({
               <button
                 type="button"
                 className="tab-close-btn"
-                title="关闭标签页 (Ctrl+W)"
+                title={t('tabs.closeTitle')}
                 onClick={(e) => {
                   e.stopPropagation();
                   onCloseTab(tab.id);
@@ -61,7 +63,7 @@ export function TabBar({
       <button
         type="button"
         className="tab-new-btn"
-        title="新建标签页 (Ctrl+N)"
+        title={t('tabs.newTitle')}
         onClick={onNewTab}
       >
         <Plus size={14} />

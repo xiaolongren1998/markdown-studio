@@ -1,5 +1,7 @@
 import type { ConfirmDialogOptions } from '../../components/dialogs/appDialogStore';
 import type { EntryDeleteOutcome } from './fileService';
+import { translate } from '../../i18n';
+import type { Language } from '../../types/settings';
 
 export interface DeleteEntryFlowInput {
   name: string;
@@ -9,6 +11,7 @@ export interface DeleteEntryFlowInput {
   kindLabel?: string;
   affectedTabCount: number;
   dirtyTabCount: number;
+  language?: Language;
 }
 
 export interface DeleteEntryFlowDeps {
@@ -42,16 +45,26 @@ export async function runDeleteEntryFlow(
   input: DeleteEntryFlowInput,
   deps: DeleteEntryFlowDeps,
 ): Promise<DeleteEntryFlowResult> {
-  const kindLabel = input.kindLabel ?? (input.isDir ? '文件夹' : '文件');
+  const language = input.language ?? 'zh-CN';
+  const kindLabel =
+    input.kindLabel ??
+    translate(language, input.isDir ? 'fileDelete.kindFolder' : 'fileDelete.kindFile');
   const tabNotice =
     input.affectedTabCount > 0
-      ? `\n\n将同时关闭 ${input.affectedTabCount} 个已打开的文档，其中 ${input.dirtyTabCount} 个存在未保存修改。`
+      ? translate(language, 'fileDelete.tabNotice', {
+          count: input.affectedTabCount,
+          dirty: input.dirtyTabCount,
+        })
       : '';
 
   const confirmed = await deps.confirm({
-    title: '移到回收站',
-    message: `确定要将${kindLabel}「${input.name}」移到系统回收站吗？稍后可在系统回收站中还原。${tabNotice}`,
-    confirmLabel: '移到回收站',
+    title: translate(language, 'fileDelete.titleTrash'),
+    message: translate(language, 'fileDelete.messageTrash', {
+      kind: kindLabel,
+      name: input.name,
+      notice: tabNotice,
+    }),
+    confirmLabel: translate(language, 'fileDelete.titleTrash'),
     danger: true,
   });
   if (!confirmed) return { status: 'cancelled' };
@@ -61,25 +74,33 @@ export async function runDeleteEntryFlow(
     outcome = await deps.moveToTrash(input.path);
   } catch (error) {
     if (deps.isBlockingError?.(error)) {
-      return { status: 'failed', message: describeError(error, '无法删除该项目') };
+      return {
+        status: 'failed',
+        message: describeError(error, translate(language, 'fileDelete.failedDelete')),
+      };
     }
     outcome = {
       status: 'failed',
       path: input.path,
       errorKind: 'failed',
-      message: describeError(error, '移入回收站时发生未知错误'),
+      message: describeError(error, translate(language, 'fileDelete.failedUnknownTrash')),
     };
   }
 
   if (outcome.status === 'trashed') return { status: 'trashed' };
   if (outcome.status === 'permanent') return { status: 'permanent' };
 
-  const reason = outcome.message?.trim() || '系统回收站不可用或移入失败';
+  const reason = outcome.message?.trim() || translate(language, 'fileDelete.trashUnavailable');
   const confirmPermanent = await deps.confirm({
-    title: '无法移到回收站',
-    message: `无法将${kindLabel}「${input.name}」移到回收站：${reason}\n\n文件目前仍保留在原位置。是否改为永久删除？永久删除后无法从回收站还原。${tabNotice}`,
-    confirmLabel: '永久删除',
-    cancelLabel: '取消',
+    title: translate(language, 'fileDelete.titlePermanent'),
+    message: translate(language, 'fileDelete.messagePermanent', {
+      kind: kindLabel,
+      name: input.name,
+      reason,
+      notice: tabNotice,
+    }),
+    confirmLabel: translate(language, 'fileDelete.confirmPermanent'),
+    cancelLabel: translate(language, 'fileDelete.cancel'),
     danger: true,
   });
   if (!confirmPermanent) return { status: 'cancelled' };
@@ -90,7 +111,7 @@ export async function runDeleteEntryFlow(
   } catch (error) {
     return {
       status: 'failed',
-      message: describeError(error, '永久删除失败'),
+      message: describeError(error, translate(language, 'fileDelete.failedPermanent')),
     };
   }
 }

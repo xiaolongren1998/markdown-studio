@@ -16,17 +16,17 @@ import {
   type ExportPresetOptions,
 } from '../../core/markdown/exportPresets';
 import {
-  PANDOC_FORMATS,
-  PANDOC_HIGHLIGHT_LIMITATION_NOTE,
   PANDOC_INSTALL_URL,
   PANDOC_MIN_VERSION,
   buildPandocInstallGuide,
   formatPandocDetectionMessage,
   getPandocFormatInfo,
+  getPandocFormats,
   isPandocExportFormat,
   type PandocDetection,
   type PandocExportFormat,
 } from '../../core/markdown/pandocExport';
+import { useI18n } from '../../i18n/useI18n';
 import { pandocExportService } from '../../services/export-service/pandocExportService';
 import { exportService } from '../../services/export-service/exportService';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -91,6 +91,8 @@ export function ExportDialog({
   const saveExportPreset = useSettingsStore((state) => state.saveExportPreset);
   const deleteExportPreset = useSettingsStore((state) => state.deleteExportPreset);
   const pandocPath = useSettingsStore((state) => state.pandocPath);
+  const { language, t } = useI18n();
+  const pandocFormats = getPandocFormats(language);
 
   const [format, setFormat] = useState<ExportFormat>('html');
   const [theme, setTheme] = useState<ExportTheme>('light');
@@ -158,38 +160,40 @@ export function ExportDialog({
   };
 
   const isPandocFormat = isPandocExportFormat(format);
-  const pandocInfo = isPandocFormat ? getPandocFormatInfo(format) : null;
+  const pandocInfo = isPandocFormat ? getPandocFormatInfo(format, language) : null;
   const pandocAvailable = Boolean(pandocDetection?.available && pandocDetection.supported);
 
   const handlePickPandocFile = async (kind: 'css' | 'template') => {
     if (!pandocInfo) return;
     const filters =
       kind === 'css'
-        ? [{ name: 'CSS 样式文件', extensions: pandocInfo.cssExtensions }]
-        : [{ name: '模板文件', extensions: pandocInfo.templateExtensions }];
+        ? [{ name: t('export.pandoc.cssFileType'), extensions: pandocInfo.cssExtensions }]
+        : [{ name: t('export.pandoc.templateFileType'), extensions: pandocInfo.templateExtensions }];
     try {
       const selected = await pandocExportService.pickAuxiliaryFile(filters);
       if (!selected) return;
       if (kind === 'css') {
         setCssPath(selected);
-        setPandocNotice(`已选择 CSS 文件：${selected}`);
+        setPandocNotice(t('export.pandoc.cssSelected', { path: selected }));
       } else {
         setTemplatePath(selected);
-        setPandocNotice(`已选择模板文件：${selected}`);
+        setPandocNotice(t('export.pandoc.templateSelected', { path: selected }));
       }
     } catch (error) {
       setPandocNotice(
-        `选择文件失败：${error instanceof Error ? error.message : String(error)}`,
+        t('export.pandoc.pickFileFailed', {
+          error: error instanceof Error ? error.message : String(error),
+        }),
       );
     }
   };
 
   const handleCopyPandocGuide = async () => {
     try {
-      await copyTextToClipboard(buildPandocInstallGuide());
-      setPandocNotice('已复制 Pandoc 安装指引');
+      await copyTextToClipboard(buildPandocInstallGuide(language));
+      setPandocNotice(t('settings.tools.guideCopied'));
     } catch {
-      setPandocNotice('复制安装指引失败，请检查剪贴板权限');
+      setPandocNotice(t('settings.tools.guideCopyFailed'));
     }
   };
 
@@ -247,7 +251,7 @@ export function ExportDialog({
   };
 
   const validatePresetNameInput = (): string | null => {
-    const validated = validateExportPresetName(presetName);
+    const validated = validateExportPresetName(presetName, language);
     if (!validated.ok) {
       setPendingConfirm(null);
       setPresetFeedback({ kind: 'error', message: validated.error });
@@ -286,7 +290,7 @@ export function ExportDialog({
         options,
         exportPresets.map((preset) => preset.id),
       );
-      persistPreset(created, `已保存预设「${name}」`);
+      persistPreset(created, t('export.preset.saved', { name }));
       return;
     }
 
@@ -299,7 +303,7 @@ export function ExportDialog({
     const nameChanged = name !== selectedPreset.name;
     const optionsChanged = !areExportPresetOptionsEqual(selectedPreset.options, options);
     if (!nameChanged && !optionsChanged) {
-      setPresetFeedback({ kind: 'info', message: '当前预设没有未保存的修改' });
+      setPresetFeedback({ kind: 'info', message: t('export.preset.noChanges') });
       return;
     }
     const updated: ExportPreset = {
@@ -310,7 +314,9 @@ export function ExportDialog({
     };
     persistPreset(
       updated,
-      nameChanged ? `已重命名并保存预设「${name}」` : `已保存预设「${name}」`,
+      nameChanged
+        ? t('export.preset.renamedAndSaved', { name })
+        : t('export.preset.saved', { name }),
     );
   };
 
@@ -318,7 +324,7 @@ export function ExportDialog({
     const name = validatePresetNameInput();
     if (name === null) return;
     if (selectedPreset && name === selectedPreset.name) {
-      setPresetFeedback({ kind: 'error', message: '另存为需要输入新的预设名称' });
+      setPresetFeedback({ kind: 'error', message: t('export.preset.saveAsNeedsNewName') });
       return;
     }
     setPresetFeedback(null);
@@ -332,13 +338,13 @@ export function ExportDialog({
       options,
       exportPresets.map((preset) => preset.id),
     );
-    persistPreset(created, `已另存为预设「${name}」`);
+    persistPreset(created, t('export.preset.savedAs', { name }));
   };
 
   const handleConfirmOverwrite = () => {
     if (!pendingConfirm || pendingConfirm.kind !== 'overwrite') return;
     const target = exportPresets.find((preset) => preset.id === pendingConfirm.presetId);
-    const validated = validateExportPresetName(presetName);
+    const validated = validateExportPresetName(presetName, language);
     if (!target || !validated.ok) {
       setPendingConfirm(null);
       return;
@@ -349,7 +355,7 @@ export function ExportDialog({
       version: EXPORT_PRESET_VERSION,
       options: cloneExportPresetOptions(options),
     };
-    persistPreset(updated, `已覆盖预设「${validated.name}」`);
+    persistPreset(updated, t('export.preset.overwritten', { name: validated.name }));
   };
 
   const handleRequestDelete = () => {
@@ -368,7 +374,7 @@ export function ExportDialog({
     setSelectedPresetId(null);
     setPresetName('');
     setPendingConfirm(null);
-    setPresetFeedback({ kind: 'info', message: `已删除预设「${target.name}」` });
+    setPresetFeedback({ kind: 'info', message: t('export.preset.deleted', { name: target.name }) });
   };
 
   const handleRestoreDefaults = () => {
@@ -376,7 +382,7 @@ export function ExportDialog({
     setSelectedPresetId(null);
     setPresetName('');
     setPendingConfirm(null);
-    setPresetFeedback({ kind: 'info', message: '已恢复默认导出配置' });
+    setPresetFeedback({ kind: 'info', message: t('export.preset.restoredDefaults') });
   };
 
   const handleConfirm = async () => {
@@ -431,12 +437,12 @@ export function ExportDialog({
         className="modal-card"
         role="dialog"
         aria-modal="true"
-        aria-label="导出文档"
+        aria-label={t('export.title')}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
-          <h3>导出文档</h3>
-          <button type="button" className="panel-close-btn" onClick={onClose} aria-label="关闭">
+          <h3>{t('export.title')}</h3>
+          <button type="button" className="panel-close-btn" onClick={onClose} aria-label={t('export.closeAria')}>
             <X size={16} />
           </button>
         </div>
@@ -444,13 +450,13 @@ export function ExportDialog({
         <div className="modal-body export-form">
           <div className="export-preset-panel">
             <label className="form-row">
-              <span>导出预设</span>
+              <span>{t('export.preset.section')}</span>
               <select
-                aria-label="导出预设"
+                aria-label={t('export.preset.selectAria')}
                 value={selectedPreset ? selectedPreset.id : ''}
                 onChange={(e) => handleSelectPreset(e.target.value)}
               >
-                <option value="">未选择预设（默认配置）</option>
+                <option value="">{t('export.preset.noneOption')}</option>
                 {exportPresets.map((preset) => (
                   <option key={preset.id} value={preset.id}>
                     {preset.name}
@@ -461,8 +467,8 @@ export function ExportDialog({
             <div className="export-preset-actions">
               <input
                 className="export-preset-name"
-                aria-label="预设名称"
-                placeholder="预设名称（最多 40 个字符）"
+                aria-label={t('export.preset.nameAria')}
+                placeholder={t('export.preset.namePlaceholder')}
                 value={presetName}
                 onChange={(e) => {
                   setPresetName(e.target.value);
@@ -472,31 +478,29 @@ export function ExportDialog({
               {selectedPreset ? (
                 <>
                   <button type="button" className="secondary-btn" onClick={handleSavePreset}>
-                    保存修改
+                    {t('export.preset.saveChanges')}
                   </button>
                   <button type="button" className="secondary-btn" onClick={handleSaveAsPreset}>
-                    另存为
+                    {t('export.preset.saveAs')}
                   </button>
                   <button type="button" className="secondary-btn" onClick={handleRequestDelete}>
-                    删除
+                    {t('export.preset.delete')}
                   </button>
                 </>
               ) : (
                 <button type="button" className="secondary-btn" onClick={handleSavePreset}>
-                  保存为预设
+                  {t('export.preset.saveAsPreset')}
                 </button>
               )}
               <button type="button" className="secondary-btn" onClick={handleRestoreDefaults}>
-                恢复默认
+                {t('export.preset.restoreDefaults')}
               </button>
             </div>
             {selectedPreset && presetDirty ? (
-              <p className="export-preset-hint">
-                当前预设已修改（仅本次导出临时生效），点击“保存修改”或“另存为”后才会持久化。
-              </p>
+              <p className="export-preset-hint">{t('export.preset.dirtyHint')}</p>
             ) : null}
             {selectedPreset && !presetDirty ? (
-              <p className="export-preset-hint">修改预设名称后点击“保存修改”可重命名预设。</p>
+              <p className="export-preset-hint">{t('export.preset.renameHint')}</p>
             ) : null}
             {presetFeedback ? (
               <p
@@ -510,10 +514,12 @@ export function ExportDialog({
               <div className="export-preset-confirm">
                 {pendingConfirm.kind === 'overwrite' ? (
                   <span>
-                    已存在同名预设「{confirmTarget?.name ?? ''}」，覆盖后其配置将替换为当前设置。
+                    {t('export.preset.overwriteConfirm', { name: confirmTarget?.name ?? '' })}
                   </span>
                 ) : (
-                  <span>确认删除预设「{selectedPreset?.name ?? ''}」？删除后无法恢复。</span>
+                  <span>
+                    {t('export.preset.deleteConfirm', { name: selectedPreset?.name ?? '' })}
+                  </span>
                 )}
                 <button
                   type="button"
@@ -524,21 +530,23 @@ export function ExportDialog({
                       : handleConfirmDelete
                   }
                 >
-                  {pendingConfirm.kind === 'overwrite' ? '确认覆盖' : '确认删除'}
+                  {pendingConfirm.kind === 'overwrite'
+                    ? t('export.preset.confirmOverwrite')
+                    : t('export.preset.confirmDelete')}
                 </button>
                 <button
                   type="button"
                   className="secondary-btn"
                   onClick={clearTransientPresetState}
                 >
-                  取消
+                  {t('export.cancel')}
                 </button>
               </div>
             ) : null}
           </div>
 
           <label className="form-row">
-            <span>导出格式</span>
+            <span>{t('export.format')}</span>
             <select
               value={format}
               onChange={(e) => {
@@ -546,10 +554,10 @@ export function ExportDialog({
                 clearTransientPresetState();
               }}
             >
-              <option value="html">HTML（独立网页文件）</option>
-              <option value="pdf">PDF（直接保存文件）</option>
-              <optgroup label="Pandoc 扩展格式（需本机安装 Pandoc）">
-                {PANDOC_FORMATS.map((entry) => (
+              <option value="html">{t('export.format.html')}</option>
+              <option value="pdf">{t('export.format.pdf')}</option>
+              <optgroup label={t('export.format.pandocGroup')}>
+                {pandocFormats.map((entry) => (
                   <option key={entry.id} value={entry.id}>
                     {entry.label}
                   </option>
@@ -559,7 +567,7 @@ export function ExportDialog({
           </label>
 
           {format === 'html' || format === 'pdf' ? (
-            <div className="export-enhance-panel" role="group" aria-label="目录与代码块">
+            <div className="export-enhance-panel" role="group" aria-label={t('export.enhance.aria')}>
               <label className="form-check">
                 <input
                   type="checkbox"
@@ -569,11 +577,11 @@ export function ExportDialog({
                     clearTransientPresetState();
                   }}
                 />
-                <span>生成目录（TOC）</span>
+                <span>{t('export.enhance.toc')}</span>
               </label>
               {includeToc ? (
                 <label className="form-row">
-                  <span>目录深度</span>
+                  <span>{t('export.enhance.tocDepth')}</span>
                   <select
                     value={tocMaxDepth}
                     onChange={(e) => {
@@ -581,11 +589,11 @@ export function ExportDialog({
                       clearTransientPresetState();
                     }}
                   >
-                    <option value={2}>最多 2 级</option>
-                    <option value={3}>最多 3 级</option>
-                    <option value={4}>最多 4 级</option>
-                    <option value={5}>最多 5 级</option>
-                    <option value={6}>最多 6 级</option>
+                    {[2, 3, 4, 5, 6].map((depth) => (
+                      <option key={depth} value={depth}>
+                        {t('export.enhance.tocDepthOption', { depth })}
+                      </option>
+                    ))}
                   </select>
                 </label>
               ) : null}
@@ -598,17 +606,15 @@ export function ExportDialog({
                     clearTransientPresetState();
                   }}
                 />
-                <span>代码块显示行号</span>
+                <span>{t('export.enhance.lineNumbers')}</span>
               </label>
-              <p className="export-preset-hint">
-                目录使用标题锚点生成可点击链接；代码块行号由 CSS 计数器渲染，不会混入复制的代码文本。
-              </p>
+              <p className="export-preset-hint">{t('export.enhance.hint')}</p>
             </div>
           ) : null}
 
           {format === 'html' ? (
             <label className="form-row">
-              <span>导出主题</span>
+              <span>{t('export.theme')}</span>
               <select
                 value={theme}
                 onChange={(e) => {
@@ -616,15 +622,15 @@ export function ExportDialog({
                   clearTransientPresetState();
                 }}
               >
-                <option value="light">浅色 (Light)</option>
-                <option value="dark">深色 (Dark)</option>
-                <option value="paper">暖纸 (Paper)</option>
+                <option value="light">{t('export.themeLight')}</option>
+                <option value="dark">{t('export.themeDark')}</option>
+                <option value="paper">{t('export.themePaper')}</option>
               </select>
             </label>
           ) : format === 'pdf' ? (
             <>
               <label className="form-row">
-                <span>纸张大小</span>
+                <span>{t('export.pageSize')}</span>
                 <select
                   value={pageSize}
                   onChange={(e) => {
@@ -637,7 +643,7 @@ export function ExportDialog({
                 </select>
               </label>
               <label className="form-row">
-                <span>页边距</span>
+                <span>{t('export.margin')}</span>
                 <select
                   value={marginMm}
                   onChange={(e) => {
@@ -645,9 +651,9 @@ export function ExportDialog({
                     clearTransientPresetState();
                   }}
                 >
-                  <option value={12}>窄 (12mm)</option>
-                  <option value={18}>标准 (18mm)</option>
-                  <option value={25}>宽 (25mm)</option>
+                  <option value={12}>{t('export.marginNarrow')}</option>
+                  <option value={18}>{t('export.marginStandard')}</option>
+                  <option value={25}>{t('export.marginWide')}</option>
                 </select>
               </label>
               <label className="form-check">
@@ -659,7 +665,7 @@ export function ExportDialog({
                     clearTransientPresetState();
                   }}
                 />
-                <span>显示页眉（文档标题与日期）</span>
+                <span>{t('export.header')}</span>
               </label>
               <label className="form-check">
                 <input
@@ -670,7 +676,7 @@ export function ExportDialog({
                     clearTransientPresetState();
                   }}
                 />
-                <span>显示页码</span>
+                <span>{t('export.pageNumbers')}</span>
               </label>
               <label className="form-check">
                 <input
@@ -681,14 +687,19 @@ export function ExportDialog({
                     clearTransientPresetState();
                   }}
                 />
-                <span>首页不显示页码</span>
+                <span>{t('export.hideFirstPageNumber')}</span>
               </label>
               <label className="form-row">
-                <span>页眉文本（可选）</span>
+                <span>{t('export.headerTemplate')}</span>
                 <input
                   type="text"
-                  aria-label="页眉文本"
-                  placeholder="支持 {title} {date} {page} {total}，留空不显示"
+                  aria-label={t('export.headerTemplateAria')}
+                  placeholder={t('export.headerTemplatePlaceholder', {
+                    title: '{title}',
+                    date: '{date}',
+                    page: '{page}',
+                    total: '{total}',
+                  })}
                   value={headerTemplate}
                   onChange={(e) => {
                     setHeaderTemplate(e.target.value);
@@ -697,11 +708,11 @@ export function ExportDialog({
                 />
               </label>
               <label className="form-row">
-                <span>页脚文本（可选）</span>
+                <span>{t('export.footerTemplate')}</span>
                 <input
                   type="text"
-                  aria-label="页脚文本"
-                  placeholder="留空且勾选“显示页码”时使用默认页码"
+                  aria-label={t('export.footerTemplateAria')}
+                  placeholder={t('export.footerTemplatePlaceholder')}
                   value={footerTemplate}
                   onChange={(e) => {
                     setFooterTemplate(e.target.value);
@@ -710,23 +721,28 @@ export function ExportDialog({
                 />
               </label>
               <p className="export-preset-hint">
-                占位符：{'{title}'} 标题、{'{date}'} 日期、{'{page}'} 当前页、{'{total}'} 总页数；页眉页脚通过打印页边距区域渲染。
+                {t('export.templateHint', {
+                  title: '{title}',
+                  date: '{date}',
+                  page: '{page}',
+                  total: '{total}',
+                })}
               </p>
             </>
           ) : null}
 
           {isPandocFormat && pandocInfo ? (
-            <div className="export-pandoc-panel" role="group" aria-label="Pandoc 导出设置">
+            <div className="export-pandoc-panel" role="group" aria-label={t('export.pandoc.aria')}>
               <p className="export-preset-hint">{pandocInfo.description}</p>
               <p
                 className={`export-pandoc-status${pandocAvailable ? ' is-ready' : ' is-warning'}`}
                 role="status"
               >
                 {pandocChecking
-                  ? '正在检测本机 Pandoc...'
+                  ? t('export.pandoc.checking')
                   : pandocDetection
-                    ? formatPandocDetectionMessage(pandocDetection)
-                    : '尚未检测 Pandoc'}
+                    ? formatPandocDetectionMessage(pandocDetection, language)
+                    : t('export.pandoc.notDetected')}
               </p>
               <div className="export-pandoc-actions">
                 <button
@@ -735,21 +751,21 @@ export function ExportDialog({
                   disabled={pandocChecking}
                   onClick={() => void refreshPandocDetection()}
                 >
-                  重新检测
+                  {t('settings.tools.redetect')}
                 </button>
                 <button
                   type="button"
                   className="secondary-btn"
                   onClick={() => openExternalUrl(PANDOC_INSTALL_URL)}
                 >
-                  打开安装指引
+                  {t('settings.tools.openGuide')}
                 </button>
                 <button
                   type="button"
                   className="secondary-btn"
                   onClick={() => void handleCopyPandocGuide()}
                 >
-                  复制安装指引
+                  {t('settings.tools.copyGuide')}
                 </button>
               </div>
               {pandocNotice ? (
@@ -759,20 +775,20 @@ export function ExportDialog({
               ) : null}
               {!pandocChecking && !pandocAvailable ? (
                 <p className="export-pandoc-warning" role="alert">
-                  {`未检测到可用的 Pandoc（需要 ${PANDOC_MIN_VERSION} 或更高版本），DOCX / EPUB / LaTeX 导出已禁用；HTML 与 PDF 导出不受影响。可在“设置 → 外部工具”中配置 Pandoc 可执行文件路径。`}
+                  {t('export.pandoc.unavailableWarning', { version: PANDOC_MIN_VERSION })}
                 </p>
               ) : null}
-              <p className="export-preset-hint">{PANDOC_HIGHLIGHT_LIMITATION_NOTE}</p>
+              <p className="export-preset-hint">{t('settings.tools.highlightLimitation')}</p>
               {pandocInfo.supportsCss ? (
                 <div className="export-pandoc-file">
                   <span>{pandocInfo.cssLabel}</span>
-                  <span className="export-pandoc-file-path">{cssPath || '未选择'}</span>
+                  <span className="export-pandoc-file-path">{cssPath || t('export.pandoc.notSelected')}</span>
                   <button
                     type="button"
                     className="secondary-btn"
                     onClick={() => void handlePickPandocFile('css')}
                   >
-                    选择...
+                    {t('export.pandoc.choose')}
                   </button>
                   {cssPath ? (
                     <button
@@ -780,7 +796,7 @@ export function ExportDialog({
                       className="secondary-btn"
                       onClick={() => setCssPath('')}
                     >
-                      清除
+                      {t('export.pandoc.clear')}
                     </button>
                   ) : null}
                 </div>
@@ -788,13 +804,13 @@ export function ExportDialog({
               {pandocInfo.supportsTemplate ? (
                 <div className="export-pandoc-file">
                   <span>{pandocInfo.templateLabel}</span>
-                  <span className="export-pandoc-file-path">{templatePath || '未选择'}</span>
+                  <span className="export-pandoc-file-path">{templatePath || t('export.pandoc.notSelected')}</span>
                   <button
                     type="button"
                     className="secondary-btn"
                     onClick={() => void handlePickPandocFile('template')}
                   >
-                    选择...
+                    {t('export.pandoc.choose')}
                   </button>
                   {templatePath ? (
                     <button
@@ -802,14 +818,12 @@ export function ExportDialog({
                       className="secondary-btn"
                       onClick={() => setTemplatePath('')}
                     >
-                      清除
+                      {t('export.pandoc.clear')}
                     </button>
                   ) : null}
                 </div>
               ) : null}
-              <p className="export-preset-hint">
-                导出时会把当前 Markdown 写入临时文件交给本机 Pandoc 处理，失败、超时或取消不会覆盖已有目标文件；相对路径图片从文档目录与工作区目录解析。
-              </p>
+              <p className="export-preset-hint">{t('export.pandoc.tempHint')}</p>
             </div>
           ) : null}
 
@@ -822,12 +836,12 @@ export function ExportDialog({
                 clearTransientPresetState();
               }}
             />
-            <span>展示 Front Matter 元数据摘要</span>
+            <span>{t('export.frontMatterSummary')}</span>
           </label>
 
           <div className="modal-footer">
             <button type="button" className="secondary-btn" onClick={onClose}>
-              取消
+              {t('export.cancel')}
             </button>
             {exporting && isPandocFormat ? (
               <button
@@ -835,7 +849,7 @@ export function ExportDialog({
                 className="secondary-btn"
                 onClick={() => void pandocExportService.cancelActiveExport()}
               >
-                取消导出
+                {t('export.cancelExport')}
               </button>
             ) : null}
             {exporting && format === 'pdf' ? (
@@ -844,7 +858,7 @@ export function ExportDialog({
                 className="secondary-btn"
                 onClick={() => void exportService.cancelPdfExport()}
               >
-                取消导出
+                {t('export.cancelExport')}
               </button>
             ) : null}
             <button
@@ -854,12 +868,12 @@ export function ExportDialog({
               onClick={() => void handleConfirm()}
             >
               {exporting
-                ? '处理中...'
+                ? t('export.processing')
                 : format === 'html'
-                  ? '导出 HTML'
+                  ? t('export.confirmHtml')
                   : format === 'pdf'
-                    ? '导出 PDF'
-                    : `导出 ${format.toUpperCase()}`}
+                    ? t('export.confirmPdf')
+                    : t('export.confirmFormat', { format: format.toUpperCase() })}
             </button>
           </div>
         </div>

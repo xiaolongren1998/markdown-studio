@@ -1,8 +1,10 @@
 import type { Root, RootContent } from 'mdast';
 import {
-  FRONT_MATTER_COMPLEX_REASON_LABELS,
   analyzeFrontMatter,
+  getFrontMatterComplexReasonLabel,
 } from './frontMatter';
+import { translate } from '../../i18n';
+import type { Language } from '../../types/settings';
 import { analyzeFootnotes } from './footnote';
 import {
   applyMarkdownExtensionsToAst,
@@ -171,6 +173,7 @@ export class RemarkMarkdownAdapter implements MarkdownAdapter {
   validate(
     markdown: string,
     extensions?: Partial<MarkdownExtensionsConfig> | null,
+    language: Language = 'zh-CN',
   ): ValidationResult {
     const normalized = normalizeLineEndings(markdown);
     const config = normalizeMarkdownExtensions(extensions);
@@ -180,7 +183,7 @@ export class RemarkMarkdownAdapter implements MarkdownAdapter {
 
     try {
     const ast = getMarkdownProcessor().parse(normalized) as Root;
-    const extensionIssues = applyMarkdownExtensionsToAst(ast, config, normalized);
+    const extensionIssues = applyMarkdownExtensionsToAst(ast, config, normalized, language);
       const nodeTypes = new Set<string>();
       const htmlNodes: HtmlNodeInfo[] = [];
       const yamlNodes: HtmlNodeInfo[] = [];
@@ -205,14 +208,16 @@ export class RemarkMarkdownAdapter implements MarkdownAdapter {
         const analysis = analyzeFrontMatter(firstYaml?.value ?? '');
         const line = firstYaml?.line ?? 1;
         if (!analysis.valid) {
-          const message = `检测到无法解析的 YAML Front Matter：${analysis.error ?? 'YAML 语法错误'}。可视化和导出可能无法识别其字段。`;
+          const message = translate(language, 'adapter.yamlInvalid', {
+            error: analysis.error ?? translate(language, 'modeSwitch.yamlSyntaxError'),
+          });
           warnings.push(message);
           warningDetails.push({ code: 'yaml', message, line });
         } else if (!analysis.editable) {
           const reasons = analysis.complexReasons
-            .map((reason) => FRONT_MATTER_COMPLEX_REASON_LABELS[reason])
-            .join('、');
-          const message = `检测到复杂的 YAML Front Matter（${reasons}）：可视化模式将只读保留原始内容，请使用原始 YAML 编辑。`;
+            .map((reason) => getFrontMatterComplexReasonLabel(reason, language))
+            .join(language === 'zh-CN' ? '、' : ', ');
+          const message = translate(language, 'adapter.yamlComplex', { reasons });
           warnings.push(message);
           warningDetails.push({ code: 'yaml', message, line });
         }
@@ -220,7 +225,7 @@ export class RemarkMarkdownAdapter implements MarkdownAdapter {
       const firstRawHtml = findFirstRawHtmlNode(htmlNodes, normalized);
       if (firstRawHtml) {
         specialNodes.add('html');
-        const message = '检测到原始 HTML 节点：请确认切回 WYSIWYG 后未被静默丢弃。';
+        const message = translate(language, 'adapter.rawHtml');
         warnings.push(message);
         warningDetails.push({ code: 'html', message, line: firstRawHtml.line });
       }
@@ -235,12 +240,16 @@ export class RemarkMarkdownAdapter implements MarkdownAdapter {
       ) {
         specialNodes.add('footnote');
         for (const issue of footnoteAnalysis.undefinedReferences) {
-          const message = `检测到未定义的脚注引用：[^${issue.label}]，将按普通文本显示。`;
+          const message = translate(language, 'adapter.footnoteUndefined', {
+            label: issue.label,
+          });
           warnings.push(message);
           warningDetails.push({ code: 'footnote', message, line: issue.line });
         }
         for (const issue of footnoteAnalysis.unreferencedDefinitions) {
-          const message = `脚注定义未被引用：[^${issue.label}]，不会出现在导出脚注区。`;
+          const message = translate(language, 'adapter.footnoteUnreferenced', {
+            label: issue.label,
+          });
           warnings.push(message);
           warningDetails.push({ code: 'footnote', message, line: issue.line });
         }
@@ -253,7 +262,8 @@ export class RemarkMarkdownAdapter implements MarkdownAdapter {
         warningDetails,
       };
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Markdown 解析失败';
+      const message =
+        error instanceof Error ? error.message : translate(language, 'adapter.parseFailed');
       return {
         valid: false,
         warnings: [message],

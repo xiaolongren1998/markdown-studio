@@ -5,6 +5,7 @@ import {
   renderMermaidDiagram,
   type MermaidRenderResult,
 } from '../../core/markdown/mermaidRenderer';
+import { useI18n } from '../../i18n/useI18n';
 
 interface MermaidPreviewModalProps {
   open: boolean;
@@ -25,6 +26,7 @@ export function MermaidPreviewModal({
   theme,
   onClose,
 }: MermaidPreviewModalProps) {
+  const { t } = useI18n();
   const [entries, setEntries] = useState<RenderedEntry[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -59,36 +61,36 @@ export function MermaidPreviewModal({
         className="modal-card modal-wide"
         role="dialog"
         aria-modal="true"
-        aria-label="Mermaid 图表预览"
+        aria-label={t('mermaid.aria')}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
-          <h3>Mermaid 图表预览（按需渲染）</h3>
+          <h3>{t('mermaid.title')}</h3>
           <div className="panel-header-actions">
             <button
               type="button"
               className="panel-close-btn"
               onClick={() => void renderAll()}
-              title="重新渲染"
+              title={t('mermaid.rerender')}
             >
               <RefreshCw size={14} />
             </button>
-            <button type="button" className="panel-close-btn" onClick={onClose} title="关闭">
+            <button type="button" className="panel-close-btn" onClick={onClose} title={t('common.close')}>
               <X size={16} />
             </button>
           </div>
         </div>
         <div className="modal-body modal-scroll">
           {loading ? (
-            <p className="about-note">正在渲染 Mermaid 图表...</p>
+            <p className="about-note">{t('mermaid.rendering')}</p>
           ) : entries.length === 0 ? (
-            <p className="about-note">当前文档未包含 ```mermaid 代码块。</p>
+            <p className="about-note">{t('mermaid.empty')}</p>
           ) : (
             <div className="mermaid-preview-list">
               {entries.map((entry, idx) => (
                 <div key={entry.id} className="mermaid-preview-card">
                   <div className="mermaid-card-title">
-                    图表 #{idx + 1}（第 {entry.line} 行）
+                    {t('mermaid.cardTitle', { index: idx + 1, line: entry.line })}
                   </div>
                   {entry.result.svg ? (
                     <div
@@ -97,7 +99,9 @@ export function MermaidPreviewModal({
                     />
                   ) : (
                     <div className="mermaid-error-box">
-                      语法错误：{entry.result.error ?? '未知错误'}
+                      {t('mermaid.syntaxError', {
+                        error: entry.result.error ?? t('mermaid.unknownError'),
+                      })}
                     </div>
                   )}
                 </div>

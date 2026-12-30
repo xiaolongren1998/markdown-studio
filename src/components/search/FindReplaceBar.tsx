@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, Replace, ReplaceAll, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { useI18n } from '../../i18n/useI18n';
 import { createCompositionTracker, isImeComposition } from '../../utils/keyboard';
 
 interface FindReplaceBarProps {
@@ -39,6 +40,7 @@ export function FindReplaceBar({
   onReplaceAll,
   onClose,
 }: FindReplaceBarProps) {
+  const { t } = useI18n();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const compositionTrackerRef = useRef(createCompositionTracker());
 
@@ -53,7 +55,7 @@ export function FindReplaceBar({
   if (!open) return null;
 
   return (
-    <div className="find-replace-bar" role="dialog" aria-label="查找和替换">
+    <div className="find-replace-bar" role="dialog" aria-label={t('find.dialogLabel')}>
       <div className="find-row">
         <input
           ref={inputRef}
@@ -74,14 +76,14 @@ export function FindReplaceBar({
               onClose();
             }
           }}
-          placeholder="查找..."
-          aria-label="查找文本"
+          placeholder={t('find.placeholder')}
+          aria-label={t('find.ariaLabel')}
         />
         <button
           type="button"
           className={`find-opt-btn ${caseSensitive ? 'active' : ''}`}
           onClick={onToggleCaseSensitive}
-          title="区分大小写"
+          title={t('find.caseSensitive')}
           aria-pressed={caseSensitive}
         >
           Aa
@@ -90,7 +92,7 @@ export function FindReplaceBar({
           type="button"
           className={`find-opt-btn ${wholeWord ? 'active' : ''}`}
           onClick={onToggleWholeWord}
-          title="全字匹配"
+          title={t('find.wholeWord')}
           aria-pressed={wholeWord}
         >
           ab
@@ -98,13 +100,13 @@ export function FindReplaceBar({
         <span className="find-count" aria-live="polite" aria-atomic="true">
           {query ? (matchCount > 0 ? `${activeMatchIndex + 1}/${matchCount}` : '0/0') : ''}
         </span>
-        <button type="button" className="panel-close-btn" onClick={onPrev} disabled={matchCount === 0} title="上一个 (Shift+Enter / Ctrl+Shift+G)">
+        <button type="button" className="panel-close-btn" onClick={onPrev} disabled={matchCount === 0} title={t('find.prevTitle')}>
           <ChevronUp size={14} />
         </button>
-        <button type="button" className="panel-close-btn" onClick={onNext} disabled={matchCount === 0} title="下一个 (Enter / Ctrl+G)">
+        <button type="button" className="panel-close-btn" onClick={onNext} disabled={matchCount === 0} title={t('find.nextTitle')}>
           <ChevronDown size={14} />
         </button>
-        <button type="button" className="panel-close-btn" onClick={onClose} title="关闭 (Esc)">
+        <button type="button" className="panel-close-btn" onClick={onClose} title={t('find.closeTitle')}>
           <X size={14} />
         </button>
       </div>
@@ -127,28 +129,28 @@ export function FindReplaceBar({
               onClose();
             }
           }}
-          placeholder="替换为..."
-          aria-label="替换文本"
+          placeholder={t('find.replacePlaceholder')}
+          aria-label={t('find.replaceAriaLabel')}
         />
         <button
           type="button"
           className="find-action-btn"
           onClick={onReplaceOne}
           disabled={matchCount === 0}
-          title="替换当前"
+          title={t('find.replaceOneTitle')}
         >
           <Replace size={13} />
-          <span>替换</span>
+          <span>{t('find.replaceOne')}</span>
         </button>
         <button
           type="button"
           className="find-action-btn"
           onClick={onReplaceAll}
           disabled={matchCount === 0}
-          title="全部替换"
+          title={t('find.replaceAllTitle')}
         >
           <ReplaceAll size={13} />
-          <span>全部</span>
+          <span>{t('find.replaceAll')}</span>
         </button>
       </div>
     </div>

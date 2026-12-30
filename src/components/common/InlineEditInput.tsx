@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../../i18n/useI18n';
 
 interface InlineEditInputProps {
   value: string;
@@ -12,10 +13,12 @@ interface InlineEditInputProps {
 export function InlineEditInput({
   value,
   selectBaseName = false,
-  ariaLabel = '输入名称',
+  ariaLabel,
   onCommit,
   onCancel,
 }: InlineEditInputProps) {
+  const { t } = useI18n();
+  const resolvedAriaLabel = ariaLabel ?? t('common.inlineEditDefaultAria');
   const [draft, setDraft] = useState(value);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const settledRef = useRef(false);
@@ -46,7 +49,7 @@ export function InlineEditInput({
       className="inline-edit-input"
       type="text"
       value={draft}
-      aria-label={ariaLabel}
+      aria-label={resolvedAriaLabel}
       onChange={(event) => setDraft(event.target.value)}
       onClick={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}

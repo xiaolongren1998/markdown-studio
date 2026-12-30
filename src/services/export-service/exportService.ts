@@ -1,3 +1,5 @@
+import { translate } from '../../i18n';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { save } from '@tauri-apps/plugin-dialog';
@@ -51,11 +53,19 @@ function createImageResolver(context?: ExportAssetContext) {
           context?.workspacePath ?? '',
         )
         .then((resolved) => {
-          if (!resolved) warnUnresolved(src, '图片未能内嵌，已保留原引用');
+          if (!resolved) {
+            warnUnresolved(
+              src,
+              translate(useSettingsStore.getState().language, 'exportService.imageUnresolved'),
+            );
+          }
           return resolved;
         })
         .catch(() => {
-          warnUnresolved(src, '图片读取失败，已保留原引用');
+          warnUnresolved(
+            src,
+            translate(useSettingsStore.getState().language, 'exportService.imageReadFailed'),
+          );
           return null;
         });
       cache.set(src, pending);
@@ -77,7 +87,9 @@ async function printHtmlInIframe(html: string): Promise<void> {
   const doc = iframe.contentWindow?.document;
   if (!doc || !iframe.contentWindow) {
     document.body.removeChild(iframe);
-    throw new Error('无法创建打印预览窗口');
+    throw new Error(
+      translate(useSettingsStore.getState().language, 'exportService.printWindowFailed'),
+    );
   }
 
   const loaded = new Promise<void>((resolve) => {
@@ -181,7 +193,11 @@ async function exportPdfWithWebView2(
     if (payload.success) {
       resolveFinished();
     } else {
-      rejectFinished(new Error(payload.error || '导出 PDF 失败'));
+      rejectFinished(
+        new Error(
+          payload.error || translate(useSettingsStore.getState().language, 'exportService.pdfFailed'),
+        ),
+      );
     }
   });
   if (canceled) {
@@ -195,7 +211,9 @@ async function exportPdfWithWebView2(
     settled = true;
     cleanup();
     void invoke<void>('cancel_pdf_export', { jobId }).catch(() => undefined);
-    rejectFinished(new Error('导出 PDF 超时，请稍后重试'));
+    rejectFinished(
+      new Error(translate(useSettingsStore.getState().language, 'exportService.pdfTimeout')),
+    );
   }, 60000);
 
   void invoke<void>('export_html_to_pdf', {

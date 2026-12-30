@@ -1,3 +1,6 @@
+import { translate } from '../../i18n';
+import { useSettingsStore } from '../../stores/settingsStore';
+
 /**
  * Crepe's code-block Copy button only copies to the clipboard and exposes an
  * `onCopy` hook; it has no built-in success state. This helper pairs a capture
@@ -41,6 +44,7 @@ function showState(
   label: string,
   resetDelay: number,
 ): void {
+  const language = useSettingsStore.getState().language;
   let snapshot = states.get(button);
   if (!snapshot) {
     snapshot = {
@@ -55,7 +59,12 @@ function showState(
   }
 
   button.dataset.copyState = state;
-  button.setAttribute('title', state === 'copied' ? '已复制到剪贴板' : '复制失败，请重试');
+  button.setAttribute(
+    'title',
+    state === 'copied'
+      ? translate(language, 'codeBlockCopy.copiedTitle')
+      : translate(language, 'codeBlockCopy.failedTitle'),
+  );
   button.textContent = '';
   const icon = document.createElement('span');
   icon.className = 'copy-feedback-icon';
@@ -77,11 +86,14 @@ function showState(
 
 export function createCodeBlockCopyFeedback({
   root,
-  copiedLabel = '已复制',
-  failedLabel = '复制失败',
+  copiedLabel,
+  failedLabel,
   resetDelay = DEFAULT_RESET_DELAY,
   failureTimeout = DEFAULT_FAILURE_TIMEOUT,
 }: CodeBlockCopyFeedbackOptions): CodeBlockCopyFeedback {
+  const language = useSettingsStore.getState().language;
+  const resolvedCopiedLabel = copiedLabel ?? translate(language, 'codeBlockCopy.copied');
+  const resolvedFailedLabel = failedLabel ?? translate(language, 'codeBlockCopy.failed');
   const states = new Map<HTMLButtonElement, ButtonState>();
   let pendingButton: HTMLButtonElement | null = null;
   let failureTimer: number | null = null;
@@ -102,7 +114,7 @@ export function createCodeBlockCopyFeedback({
       failureTimer = null;
       if (pendingButton === button) {
         pendingButton = null;
-        showState(button, states, 'failed', failedLabel, resetDelay);
+        showState(button, states, 'failed', resolvedFailedLabel, resetDelay);
       }
     }, failureTimeout);
   };
@@ -115,7 +127,7 @@ export function createCodeBlockCopyFeedback({
       const button = pendingButton;
       pendingButton = null;
       if (!button || !root.contains(button)) return;
-      showState(button, states, 'copied', copiedLabel, resetDelay);
+      showState(button, states, 'copied', resolvedCopiedLabel, resetDelay);
     },
     destroy: () => {
       root.removeEventListener('click', handleClick, true);

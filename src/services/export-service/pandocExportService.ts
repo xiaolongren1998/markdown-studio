@@ -1,3 +1,5 @@
+import { translate } from '../../i18n';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { invoke } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import type { MarkdownExtensionsConfig } from '../../core/markdown/extensions';
@@ -75,7 +77,10 @@ export const pandocExportService = {
   async detectPandoc(customPath?: string | null): Promise<PandocDetection> {
     const normalizedPath = sanitizePandocPath(customPath ?? '');
     if (normalizedPath) {
-      const validated = validatePandocPathInput(normalizedPath);
+      const validated = validatePandocPathInput(
+        normalizedPath,
+        useSettingsStore.getState().language,
+      );
       if (!validated.ok) {
         return unavailableDetection(normalizedPath, validated.error);
       }
@@ -83,7 +88,7 @@ export const pandocExportService = {
     if (!isTauriRuntime()) {
       return unavailableDetection(
         normalizedPath,
-        '仅桌面应用支持检测本地 Pandoc；浏览器预览中不可用。',
+        translate(useSettingsStore.getState().language, 'pandocService.desktopDetectOnly'),
       );
     }
     try {
@@ -92,20 +97,28 @@ export const pandocExportService = {
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      return unavailableDetection(normalizedPath, `检测 Pandoc 失败：${message}`);
+      return unavailableDetection(
+        normalizedPath,
+        translate(useSettingsStore.getState().language, 'pandocService.detectFailed', { message }),
+      );
     }
   },
 
   async exportPandoc(params: PandocExportParams): Promise<string | null> {
     if (!isTauriRuntime()) {
-      throw new Error('仅桌面应用支持 Pandoc 导出');
+      throw new Error(
+        translate(useSettingsStore.getState().language, 'pandocService.desktopExportOnly'),
+      );
     }
     const customPath = sanitizePandocPath(params.customPath ?? '');
-    const validatedPath = validatePandocPathInput(customPath);
+    const validatedPath = validatePandocPathInput(
+      customPath,
+      useSettingsStore.getState().language,
+    );
     if (!validatedPath.ok) {
       throw new Error(validatedPath.error);
     }
-    const info = getPandocFormatInfo(params.format);
+    const info = getPandocFormatInfo(params.format, useSettingsStore.getState().language);
     const suggestedName = buildPandocSuggestedFileName(params.defaultFileName, params.format);
     const targetPath = await save({
       defaultPath: suggestedName,
@@ -137,7 +150,9 @@ export const pandocExportService = {
             void pandocExportService.cancelActiveExport();
             reject(
               new Error(
-                `Pandoc 导出超时（${Math.round(PANDOC_EXPORT_TIMEOUT_MS / 1000)} 秒），已取消导出`,
+                translate(useSettingsStore.getState().language, 'pandocService.exportTimeout', {
+                  seconds: Math.round(PANDOC_EXPORT_TIMEOUT_MS / 1000),
+                }),
               ),
             );
           }, PANDOC_EXPORT_TIMEOUT_MS + 5000);
@@ -168,7 +183,9 @@ export const pandocExportService = {
 
   async pickAuxiliaryFile(filters: Array<{ name: string; extensions: string[] }>): Promise<string | null> {
     if (!isTauriRuntime()) {
-      throw new Error('仅桌面应用支持选择本地文件');
+      throw new Error(
+        translate(useSettingsStore.getState().language, 'pandocService.desktopPickOnly'),
+      );
     }
     const selected = await open({
       multiple: false,

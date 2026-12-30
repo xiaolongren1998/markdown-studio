@@ -8,6 +8,8 @@ import {
   type MarkdownExtensionsConfig,
 } from '../../core/markdown/extensions';
 import { MODE_SWITCH_PREVIEW_MAX_CHARS } from './modeSwitchPreview';
+import { translate } from '../../i18n';
+import { useSettingsStore } from '../../stores/settingsStore';
 
 export type WysiwygRoundTripResult =
   | { status: 'ok'; markdown: string }
@@ -89,7 +91,10 @@ export async function computeWysiwygTargetMarkdown(
     return { status: 'ok', markdown: cachedRoundTrip.markdown };
   }
   if (typeof document === 'undefined' || typeof window === 'undefined') {
-    return { status: 'error', message: '当前环境不支持模式切换预览' };
+    return {
+      status: 'error',
+      message: translate(useSettingsStore.getState().language, 'modeSwitchDialog.unsupported'),
+    };
   }
 
   let root: HTMLElement | null = null;
@@ -185,7 +190,10 @@ export async function computeWysiwygTargetMarkdown(
     }
     return {
       status: 'error',
-      message: error instanceof Error ? error.message : '模式切换预览计算失败',
+      message:
+        error instanceof Error
+          ? error.message
+          : translate(useSettingsStore.getState().language, 'modeSwitchDialog.computeFailed'),
     };
   }
 }

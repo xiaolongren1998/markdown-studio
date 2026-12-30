@@ -49,6 +49,7 @@ import {
 } from '../../features/workspaceSearch/workspaceSearch';
 import { isImeComposition } from '../../utils/keyboard';
 import { InlineEditInput } from '../common/InlineEditInput';
+import { useI18n } from '../../i18n/useI18n';
 
 const INLINE_EDIT_PATH = '__markdown_studio_inline_edit__';
 
@@ -95,8 +96,8 @@ interface SidebarPanelProps {
   onClose: () => void;
 }
 
-function getWorkspaceLabel(workspacePath: string): string {
-  if (!workspacePath) return '未选择工作目录';
+function getWorkspaceLabel(workspacePath: string, fallbackLabel: string): string {
+  if (!workspacePath) return fallbackLabel;
   const parts = workspacePath.split(/[/\\\\]/).filter(Boolean);
   return parts[parts.length - 1] || workspacePath;
 }
@@ -152,6 +153,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
   onDeleteEntry,
   onClose,
 }, ref) {
+  const { t } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchMode, setSearchMode] = useState<'name' | 'content' | 'images'>('name');
   const [expandedDirs, setExpandedDirs] = useState<Record<string, boolean>>({});
@@ -378,7 +380,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
     if (contentSearchScope === 'currentFile' && !contentSearchTarget) {
       setContentSearchResult(null);
       setContentSearchLoading(false);
-      setContentSearchError('当前文档尚未保存到磁盘，无法仅搜索当前文件');
+      setContentSearchError(t('sidebar.unsavedCurrentFile'));
       setContentSearchCancelled(false);
       return;
     }
@@ -399,7 +401,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
         .catch((error: unknown) => {
           if (searchRequestRef.current === requestId) {
             setContentSearchResult(null);
-            setContentSearchError(error instanceof Error ? error.message : '工作空间内容搜索失败');
+            setContentSearchError(error instanceof Error ? error.message : t('sidebar.contentSearchFailed'));
           }
         })
         .finally(() => {
@@ -425,6 +427,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
     onSearchWorkspaceContent,
     searchMode,
     searchQuery,
+    t,
     workspacePath,
   ]);
 
@@ -639,7 +642,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
             <InlineEditInput
               value={inlineValue}
               selectBaseName={inlineEdit.kind === 'new-file' || (inlineEdit.kind === 'rename' && !inlineEdit.node.isDir)}
-              ariaLabel={inlineEdit.kind === 'rename' ? '重命名' : '新建名称'}
+              ariaLabel={inlineEdit.kind === 'rename' ? t('sidebar.inlineRenameAria') : t('sidebar.inlineNewNameAria')}
               onCommit={(next) => void commitInlineEdit(next)}
               onCancel={cancelInlineEdit}
             />
@@ -658,14 +661,14 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                 <>
                   <button
                     type="button"
-                    title="在此新建 Markdown 文件"
+                    title={t('sidebar.rowNewFileTitle')}
                     onClick={() => startCreateFile(node.path)}
                   >
                     <FilePlus size={15} />
                   </button>
                   <button
                     type="button"
-                    title="在此新建文件夹"
+                    title={t('sidebar.rowNewFolderTitle')}
                     onClick={() => startCreateFolder(node.path)}
                   >
                     <FolderPlus size={15} />
@@ -674,14 +677,14 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
               )}
               <button
                 type="button"
-                title="重命名"
+                title={t('sidebar.rowRenameTitle')}
                 onClick={() => startRename(node)}
               >
                 <Pencil size={15} />
               </button>
               <button
                 type="button"
-                title="移到回收站"
+                title={t('sidebar.rowTrashTitle')}
                 onClick={() => onDeleteEntry(node)}
               >
                 <Trash2 size={15} />
@@ -719,16 +722,16 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
     if (!searchQuery.trim()) {
       return (
         <div className="empty-panel-hint">
-          <p>输入关键词搜索工作目录中的 Markdown 正文。</p>
+          <p>{t('sidebar.contentHint')}</p>
         </div>
       );
     }
     if (contentSearchLoading) {
       return (
         <div className="empty-panel-hint" role="status">
-          <p>正在搜索工作空间…</p>
+          <p>{t('sidebar.searching')}</p>
           <button type="button" className="secondary-btn" onClick={handleCancelContentSearch}>
-            取消搜索
+            {t('sidebar.cancelSearch')}
           </button>
         </div>
       );
@@ -736,7 +739,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
     if (contentSearchCancelled) {
       return (
         <div className="empty-panel-hint" role="status">
-          <p>已取消搜索，可修改关键词或选项后重新搜索。</p>
+          <p>{t('sidebar.searchCancelled')}</p>
         </div>
       );
     }
@@ -756,12 +759,12 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
       0,
     );
     return (
-      <div className="workspace-search-results" aria-label="工作空间内容搜索结果">
+      <div className="workspace-search-results" aria-label={t('sidebar.contentResultsAria')}>
         <div className="workspace-search-summary" role="status">
           {lineCount > 0
-            ? `找到 ${matchCount} 处匹配（${lineCount} 行，${fileCount} 个文件）`
-            : '未找到匹配内容'}
-          {truncated ? '（结果已达到上限 200 行，仅显示部分结果）' : ''}
+            ? t('sidebar.contentSummary', { matches: matchCount, lines: lineCount, files: fileCount })
+            : t('sidebar.contentNoMatch')}
+          {truncated ? t('sidebar.contentTruncated') : ''}
         </div>
         {contentSearchPlan.rows.map((row) => (
           <div className="workspace-search-group" key={row.group.filePath}>
@@ -779,7 +782,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                 <span className="workspace-search-group-dir">{row.group.relativeDirectory}</span>
               )}
               <span className="workspace-search-group-count">
-                {row.group.lineCount} 行 · {row.group.matchCount} 处
+                {t('sidebar.groupCount', { lines: row.group.lineCount, matches: row.group.matchCount })}
               </span>
             </button>
             {!row.collapsed && row.visibleMatches.length > 0 && (
@@ -807,8 +810,10 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                       <span className="workspace-search-result-title">
                         <span>{match.fileName}</span>
                         <span className="workspace-search-result-line">
-                          第 {match.lineNumber} 行
-                          {(match.matchCount ?? 1) > 1 ? ` · ${match.matchCount} 处` : ''}
+                          {t('sidebar.lineNumber', { line: match.lineNumber })}
+                          {(match.matchCount ?? 1) > 1
+                            ? t('sidebar.matchCountInline', { count: match.matchCount ?? 1 })
+                            : ''}
                         </span>
                       </span>
                       {match.contextBefore && (
@@ -817,7 +822,9 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                         </span>
                       )}
                       <span className="workspace-search-result-preview">
-                        {match.linePreview ? renderSearchHighlight(match.linePreview) : '（空白行）'}
+                        {match.linePreview
+                          ? renderSearchHighlight(match.linePreview)
+                          : t('sidebar.blankLine')}
                       </span>
                       {match.contextAfter && (
                         <span className="workspace-search-context">
@@ -837,13 +844,17 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
             className="workspace-search-more"
             onClick={() => setContentSearchVisibleLimit((limit) => limit + WORKSPACE_SEARCH_PAGE_SIZE)}
           >
-            显示更多（还有 {hiddenByLimit} 条）
+            {t('sidebar.showMore', { count: hiddenByLimit })}
           </button>
         )}
         {(skippedLargeFiles > 0 || unreadableFiles > 0) && (
           <div className="workspace-search-notice">
-            {skippedLargeFiles > 0 ? `已跳过 ${skippedLargeFiles} 个超过 5 MB 的文件。 ` : ''}
-            {unreadableFiles > 0 ? `有 ${unreadableFiles} 个文件无法读取。` : ''}
+            {skippedLargeFiles > 0
+              ? t('sidebar.skippedLargeFiles', { count: skippedLargeFiles })
+              : ''}
+            {unreadableFiles > 0
+              ? t('sidebar.unreadableFiles', { count: unreadableFiles })
+              : ''}
           </div>
         )}
       </div>
@@ -851,9 +862,9 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
   };
 
   return (
-    <aside className="side-panel left-panel" style={{ width }} aria-label="文件管理器">
+    <aside className="side-panel left-panel" style={{ width }} aria-label={t('sidebar.aria')}>
       <div className="panel-header">
-        <span className="panel-title">文件管理器</span>
+        <span className="panel-title">{t('sidebar.title')}</span>
         <div className="panel-header-actions">
           {workspacePath && (
             <>
@@ -861,7 +872,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                 type="button"
                 className="panel-close-btn"
                 onClick={() => startCreateFile(workspacePath)}
-                title="新建文件"
+                title={t('sidebar.newFileTitle')}
               >
                 <FilePlus size={15} />
               </button>
@@ -869,7 +880,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                 type="button"
                 className="panel-close-btn"
                 onClick={() => startCreateFolder(workspacePath)}
-                title="新建文件夹"
+                title={t('sidebar.newFolderTitle')}
               >
                 <FolderPlus size={15} />
               </button>
@@ -879,13 +890,13 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                 onClick={handleRefresh}
                 data-refreshing={refreshing ? 'true' : undefined}
                 aria-busy={refreshing}
-                title={refreshing ? '正在刷新目录…' : '刷新目录'}
+                title={refreshing ? t('sidebar.refreshingTitle') : t('sidebar.refreshTitle')}
               >
                 <RefreshCw size={15} />
               </button>
             </>
           )}
-          <button type="button" className="panel-close-btn" onClick={onClose} title="隐藏侧边栏">
+          <button type="button" className="panel-close-btn" onClick={onClose} title={t('sidebar.hideTitle')}>
             <X size={15} />
           </button>
         </div>
@@ -897,19 +908,19 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
             type="button"
             className="workspace-name-btn"
             onClick={onOpenWorkspace}
-            title={`当前工作目录：${workspacePath}（点击切换）`}
+            title={t('sidebar.workspaceSwitchTitle', { path: workspacePath })}
           >
             <FolderOpen size={15} />
-            <span>{getWorkspaceLabel(workspacePath)}</span>
+            <span>{getWorkspaceLabel(workspacePath, t('sidebar.workspaceUnselected'))}</span>
           </button>
-          <div className="sidebar-search-modes" role="group" aria-label="文件管理器视图">
+          <div className="sidebar-search-modes" role="group" aria-label={t('sidebar.viewGroupAria')}>
             <button
               type="button"
               className={searchMode === 'name' ? 'active' : ''}
               aria-pressed={searchMode === 'name'}
               onClick={() => setSearchMode('name')}
             >
-              文件名
+              {t('sidebar.modeName')}
             </button>
             <button
               type="button"
@@ -917,7 +928,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
               aria-pressed={searchMode === 'content'}
               onClick={() => setSearchMode('content')}
             >
-              正文
+              {t('sidebar.modeContent')}
             </button>
             <button
               type="button"
@@ -925,7 +936,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
               aria-pressed={searchMode === 'images'}
               onClick={() => setSearchMode('images')}
             >
-              图片
+              {t('sidebar.modeImages')}
             </button>
           </div>
           {searchMode !== 'images' && <div className="sidebar-search-box">
@@ -975,15 +986,21 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                   clearSearch();
                 }
               }}
-              placeholder={searchMode === 'name' ? '搜索文件名...' : '搜索文档内容...'}
-              aria-label={searchMode === 'name' ? '搜索文件名' : '搜索文档内容'}
+              placeholder={
+                searchMode === 'name'
+                  ? t('sidebar.searchNamePlaceholder')
+                  : t('sidebar.searchContentPlaceholder')
+              }
+              aria-label={
+                searchMode === 'name' ? t('sidebar.searchNameAria') : t('sidebar.searchContentAria')
+              }
             />
             {searchQuery && (
               <button
                 type="button"
                 className="sidebar-search-clear"
-                title="清空搜索 (Esc)"
-                aria-label="清空搜索"
+                title={t('sidebar.clearSearchTitle')}
+                aria-label={t('sidebar.clearSearchAria')}
                 onClick={clearSearch}
               >
                 <XCircle size={14} />
@@ -991,12 +1008,12 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
             )}
           </div>}
           {searchMode === 'content' && (
-            <div className="workspace-search-options" role="group" aria-label="工作区搜索选项">
+            <div className="workspace-search-options" role="group" aria-label={t('sidebar.searchOptionsAria')}>
               <button
                 type="button"
                 className={`workspace-search-option ${contentSearchCaseSensitive ? 'active' : ''}`}
                 aria-pressed={contentSearchCaseSensitive}
-                title="区分大小写"
+                title={t('sidebar.caseSensitive')}
                 onClick={() => setContentSearchCaseSensitive((value) => !value)}
               >
                 Aa
@@ -1005,43 +1022,43 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                 type="button"
                 className={`workspace-search-option ${contentSearchWholeWord ? 'active' : ''}`}
                 aria-pressed={contentSearchWholeWord}
-                title="全字匹配（仅 ASCII 字母、数字、下划线视为词字符）"
+                title={t('sidebar.wholeWordTitle')}
                 onClick={() => setContentSearchWholeWord((value) => !value)}
               >
-                全字
+                {t('sidebar.wholeWordLabel')}
               </button>
               <select
                 className="workspace-search-select"
-                aria-label="搜索范围"
-                title="搜索范围"
+                aria-label={t('sidebar.scopeAria')}
+                title={t('sidebar.scopeAria')}
                 value={contentSearchScope}
                 onChange={(event) =>
                   setContentSearchScope(event.target.value as WorkspaceContentSearchScope)
                 }
               >
-                <option value="workspace">整个工作区</option>
-                <option value="folder">当前文件夹</option>
+                <option value="workspace">{t('sidebar.scopeWorkspace')}</option>
+                <option value="folder">{t('sidebar.scopeFolder')}</option>
                 <option value="currentFile" disabled={!activeFilePath}>
-                  当前文件
+                  {t('sidebar.scopeCurrentFile')}
                 </option>
               </select>
               <select
                 className="workspace-search-select"
-                aria-label="结果排序"
-                title="结果排序"
+                aria-label={t('sidebar.sortAria')}
+                title={t('sidebar.sortAria')}
                 value={contentSearchSort}
                 onChange={(event) => setContentSearchSort(event.target.value as WorkspaceSearchSort)}
               >
-                <option value="path">按路径</option>
-                <option value="modified">按最近修改</option>
-                <option value="relevance">按相关度</option>
+                <option value="path">{t('sidebar.sortPath')}</option>
+                <option value="modified">{t('sidebar.sortModified')}</option>
+                <option value="relevance">{t('sidebar.sortRelevance')}</option>
               </select>
               <button
                 type="button"
                 className={`workspace-search-option ${showSearchHistory ? 'active' : ''}`}
                 aria-pressed={showSearchHistory}
-                title="搜索历史"
-                aria-label="搜索历史"
+                title={t('sidebar.historyTitle')}
+                aria-label={t('sidebar.historyAria')}
                 onClick={() => setShowSearchHistory((value) => !value)}
               >
                 <HistoryIcon size={13} />
@@ -1049,17 +1066,17 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
             </div>
           )}
           {searchMode === 'content' && showSearchHistory && (
-            <div className="workspace-search-history" aria-label="搜索历史">
+            <div className="workspace-search-history" aria-label={t('sidebar.historyAria')}>
               <div className="workspace-search-history-header">
-                <span>最近搜索</span>
+                <span>{t('sidebar.recentSearches')}</span>
                 {workspaceSearchHistory.length > 0 && (
                   <button type="button" onClick={handleClearSearchHistory}>
-                    清空
+                    {t('sidebar.clear')}
                   </button>
                 )}
               </div>
               {workspaceSearchHistory.length === 0 ? (
-                <div className="workspace-search-history-empty">暂无搜索历史</div>
+                <div className="workspace-search-history-empty">{t('sidebar.historyEmpty')}</div>
               ) : (
                 <div className="workspace-search-history-list">
                   {workspaceSearchHistory.map((item) => (
@@ -1088,9 +1105,9 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
         {!workspacePath ? (
           <div className="empty-panel-hint">
             <Folder size={20} strokeWidth={1.5} />
-            <p>选择一个本地工作目录以浏览、创建和管理 Markdown 文档。</p>
+            <p>{t('sidebar.emptyNoWorkspace')}</p>
             <button type="button" className="secondary-btn" onClick={onOpenWorkspace}>
-              打开文件夹
+              {t('sidebar.openFolder')}
             </button>
           </div>
         ) : searchMode === 'images' ? (
@@ -1106,15 +1123,19 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
           renderContentSearchResults()
         ) : displayedTree.length === 0 ? (
           <div className="empty-panel-hint">
-            <p>{searchQuery ? '未找到匹配的文件' : '当前目录暂无 Markdown 文档'}</p>
+            <p>
+              {searchQuery ? t('sidebar.noMatchingFiles') : t('sidebar.emptyDirectory')}
+            </p>
           </div>
         ) : (
           <>
             {searchQuery.trim() && (
               <div className="file-tree-search-summary" role="status">
-                找到 {fileTreeSearch.matchingFiles} 个文件
+                {t('sidebar.searchSummaryFiles', { files: fileTreeSearch.matchingFiles })}
                 {fileTreeSearch.matchingDirectories > 0
-                  ? `、${fileTreeSearch.matchingDirectories} 个同名文件夹`
+                  ? t('sidebar.searchSummaryDirectories', {
+                      directories: fileTreeSearch.matchingDirectories,
+                    })
                   : ''}
               </div>
             )}
@@ -1124,7 +1145,7 @@ export const SidebarPanel = forwardRef<SidebarPanelHandle, SidebarPanelProps>(fu
                   className={`file-tree-root-drop ${dropTargetPath === workspacePath ? 'drop-target' : ''}`}
                   data-root-drop="true"
                 >
-                  移到工作目录根目录
+                  {t('sidebar.dropToRoot')}
                 </div>
               )}
               {displayedTree.map((node) => renderNode(node, 0))}

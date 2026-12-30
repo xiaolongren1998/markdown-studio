@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createCompositionTracker, isImeComposition } from '../../utils/keyboard';
+import { useI18n } from '../../i18n/useI18n';
 
 export interface QuickPickSegment {
   text: string;
@@ -89,9 +90,11 @@ export function QuickPick({
   items,
   onSelect,
   onClose,
-  emptyMessage = '无匹配项',
+  emptyMessage,
   footer,
 }: QuickPickProps) {
+  const { t } = useI18n();
+  const resolvedEmptyMessage = emptyMessage ?? t('quickPick.empty');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -216,11 +219,11 @@ export function QuickPick({
           id={listboxId}
           className="quick-pick-list"
           role="listbox"
-          aria-label={`${ariaLabel}结果`}
+          aria-label={t('quickPick.resultsAria', { label: ariaLabel })}
         >
           {items.length === 0 ? (
             <div className="quick-pick-empty" role="status">
-              {emptyMessage}
+              {resolvedEmptyMessage}
             </div>
           ) : (
             items.map((item, index) => {
@@ -278,7 +281,7 @@ export function QuickPick({
                         ))}
                         {item.disabled && (
                           <span className="quick-pick-badge quick-pick-badge-disabled">
-                            {item.disabledHint ?? '不可用'}
+                            {item.disabledHint ?? t('quickPick.disabled')}
                           </span>
                         )}
                         {item.shortcut && <kbd className="quick-pick-shortcut">{item.shortcut}</kbd>}

@@ -1,15 +1,20 @@
+import { translate } from '../../i18n';
+import type { Language } from '../../types/settings';
+
 const INVALID_NAME_CHARS = /[\\/:*?"<>|]/;
 const WINDOWS_RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 /** Returns a user-facing error when a file/folder name cannot be used on Windows. */
-export function validateEntryName(rawName: string): string | null {
+export function validateEntryName(rawName: string, language: Language = 'zh-CN'): string | null {
   const name = rawName.trim();
-  if (!name) return '名称不能为空';
-  if (name === '.' || name === '..') return '名称不能为 . 或 ..';
-  if (INVALID_NAME_CHARS.test(name)) return '名称不能包含 \\ / : * ? " < > | 等字符';
-  if (name.endsWith(' ') || name.endsWith('.')) return '名称不能以空格或句点结尾';
+  if (!name) return translate(language, 'entryName.empty');
+  if (name === '.' || name === '..') return translate(language, 'entryName.dotNames');
+  if (INVALID_NAME_CHARS.test(name)) return translate(language, 'entryName.invalidChars');
+  if (name.endsWith(' ') || name.endsWith('.')) return translate(language, 'entryName.trailing');
   const stem = name.split('.')[0];
-  if (WINDOWS_RESERVED_NAMES.test(stem)) return `「${stem}」是系统保留名称`;
+  if (WINDOWS_RESERVED_NAMES.test(stem)) {
+    return translate(language, 'entryName.reserved', { name: stem });
+  }
   return null;
 }
 

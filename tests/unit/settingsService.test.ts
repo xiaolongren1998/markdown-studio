@@ -29,6 +29,7 @@ describe('settingsService compatibility', () => {
     );
 
     const loaded = await settingsService.load();
+    expect(loaded.language).toBe('zh-CN');
     expect(loaded.theme).toBe('dark');
     expect(loaded.defaultMode).toBe('source');
     expect(loaded.lastWorkspace).toBe('D:/notes');
@@ -65,6 +66,12 @@ describe('settingsService compatibility', () => {
       y: null,
       maximized: false,
     });
+  });
+
+  it('normalizes the interface language setting', () => {
+    expect(mergeSettingsWithDefaults({}).language).toBe('zh-CN');
+    expect(mergeSettingsWithDefaults({ language: 'en-US' }).language).toBe('en-US');
+    expect(mergeSettingsWithDefaults({ language: 'fr-FR' as never }).language).toBe('zh-CN');
   });
 
   it('normalizes extension switches and falls back to disabled defaults', () => {

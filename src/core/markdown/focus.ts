@@ -1,3 +1,6 @@
+import { translate } from '../../i18n';
+import type { Language } from '../../types/settings';
+
 export type ParagraphFocusMode = 'off' | 'highlight' | 'dim';
 export type ParagraphFocusDimLevel = 'low' | 'medium' | 'high';
 
@@ -22,6 +25,24 @@ export const PARAGRAPH_FOCUS_DIM_OPACITY: Record<ParagraphFocusDimLevel, number>
   medium: 0.65,
   high: 0.5,
 };
+
+export function getParagraphFocusModeLabel(
+  mode: ParagraphFocusMode,
+  language: Language = 'zh-CN',
+): string {
+  if (mode === 'highlight') return translate(language, 'settings.focus.mode.highlight');
+  if (mode === 'dim') return translate(language, 'settings.focus.mode.dim');
+  return translate(language, 'settings.focus.mode.off');
+}
+
+export function getParagraphFocusDimLevelLabel(
+  level: ParagraphFocusDimLevel,
+  language: Language = 'zh-CN',
+): string {
+  if (level === 'low') return translate(language, 'settings.focus.dim.low');
+  if (level === 'medium') return translate(language, 'settings.focus.dim.medium');
+  return translate(language, 'settings.focus.dim.high');
+}
 
 export function isParagraphFocusMode(value: unknown): value is ParagraphFocusMode {
   return value === 'off' || value === 'highlight' || value === 'dim';

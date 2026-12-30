@@ -1,4 +1,6 @@
 import type { MarkdownExtensionsConfig } from './extensions';
+import { translate } from '../../i18n';
+import type { Language } from '../../types/settings';
 
 export type PandocExportFormat = 'docx' | 'epub' | 'latex';
 
@@ -86,29 +88,34 @@ export function isPandocExportFormat(value: unknown): value is PandocExportForma
   return value === 'docx' || value === 'epub' || value === 'latex';
 }
 
-export function getPandocFormatInfo(format: PandocExportFormat): PandocFormatInfo {
-  const info = PANDOC_FORMATS.find((entry) => entry.id === format);
-  if (!info) {
-    throw new Error(`不支持的 Pandoc 导出格式：${String(format)}`);
-  }
-  return info;
+export function getPandocFormats(language: Language = 'zh-CN'): readonly PandocFormatInfo[] {
+  return PANDOC_FORMATS.map((info) => localizePandocFormat(info, language));
 }
 
-export function buildPandocInstallGuide(): string {
-  return [
-    'Markdown Studio 使用本机安装的 Pandoc 导出 DOCX / EPUB / LaTeX。',
-    `要求 Pandoc ${PANDOC_MIN_VERSION} 或更高版本。`,
-    '',
-    'Windows：',
-    '  winget install --id JohnMacFarlane.Pandoc',
-    '  或从官网下载安装包：https://pandoc.org/installing.html',
-    'macOS：',
-    '  brew install pandoc',
-    'Linux（Debian/Ubuntu）：',
-    '  sudo apt install pandoc',
-    '',
-    '安装后在“设置 → 外部工具”中确认检测状态，或在导出对话框中点击“重新检测”。',
-  ].join('\n');
+function localizePandocFormat(info: PandocFormatInfo, language: Language): PandocFormatInfo {
+  return {
+    ...info,
+    label: translate(language, `pandoc.format.${info.id}.label`),
+    description: translate(language, `pandoc.format.${info.id}.description`),
+    filterName: translate(language, `pandoc.format.${info.id}.filterName`),
+    cssLabel: translate(language, 'pandoc.cssLabel'),
+    templateLabel: translate(language, `pandoc.format.${info.id}.templateLabel`),
+  };
+}
+
+export function getPandocFormatInfo(
+  format: PandocExportFormat,
+  language: Language = 'zh-CN',
+): PandocFormatInfo {
+  const info = PANDOC_FORMATS.find((entry) => entry.id === format);
+  if (!info) {
+    throw new Error(translate(language, 'pandoc.unsupportedFormat', { format: String(format) }));
+  }
+  return language === 'zh-CN' ? info : localizePandocFormat(info, language);
+}
+
+export function buildPandocInstallGuide(language: Language = 'zh-CN'): string {
+  return translate(language, 'settings.tools.installGuide', { version: PANDOC_MIN_VERSION });
 }
 
 export function sanitizePandocPath(value: unknown): string {
@@ -125,9 +132,10 @@ export function sanitizePandocPath(value: unknown): string {
 
 export function validatePandocPathInput(
   value: string,
+  language: Language = 'zh-CN',
 ): { ok: true; path: string } | { ok: false; error: string } {
   if (typeof value !== 'string') {
-    return { ok: false, error: 'Pandoc 路径必须是字符串' };
+    return { ok: false, error: translate(language, 'settings.tools.pathInvalidType') };
   }
   const raw = value.trim();
   if (!raw) {
@@ -136,11 +144,11 @@ export function validatePandocPathInput(
   if (raw.length > PANDOC_PATH_MAX_LENGTH) {
     return {
       ok: false,
-      error: `Pandoc 路径不能超过 ${PANDOC_PATH_MAX_LENGTH} 个字符`,
+      error: translate(language, 'settings.tools.pathTooLong', { max: PANDOC_PATH_MAX_LENGTH }),
     };
   }
   if (/[\u0000-\u001f\u007f]/.test(raw)) {
-    return { ok: false, error: 'Pandoc 路径不能包含换行或控制字符' };
+    return { ok: false, error: translate(language, 'settings.tools.pathControlChars') };
   }
   const isWindowsAbsolute = /^[a-zA-Z]:[\\/]/.test(raw);
   const isUnc = /^\\\\[^\\]+\\[^\\]+/.test(raw);
@@ -148,7 +156,7 @@ export function validatePandocPathInput(
   if (!isWindowsAbsolute && !isUnc && !isPosixAbsolute) {
     return {
       ok: false,
-      error: '请输入 Pandoc 可执行文件的完整路径（例如 C:\\Program Files\\Pandoc\\pandoc.exe）',
+      error: translate(language, 'settings.tools.pathIncomplete'),
     };
   }
   return { ok: true, path: raw };
@@ -185,27 +193,42 @@ export function isPandocVersionSupported(
   return actual[1] >= floor[1];
 }
 
-const PANDOC_SOURCE_LABELS: Record<string, string> = {
-  custom: '自定义路径',
-  path: '系统 PATH',
-  common: '常见安装目录',
+const PANDOC_SOURCE_KEYS: Record<string, 'settings.tools.source.custom' | 'settings.tools.source.path' | 'settings.tools.source.common'> = {
+  custom: 'settings.tools.source.custom',
+  path: 'settings.tools.source.path',
+  common: 'settings.tools.source.common',
 };
 
-export function formatPandocDetectionMessage(detection: PandocDetection): string {
+export function formatPandocDetectionMessage(
+  detection: PandocDetection,
+  language: Language = 'zh-CN',
+): string {
   if (!detection.available) {
-    return detection.error || '未检测到 Pandoc，请安装 Pandoc 或在设置中配置可执行文件路径。';
+    return detection.error || translate(language, 'settings.tools.detection.noPandoc');
   }
   if (!detection.supported) {
     return (
       detection.error ||
-      `Pandoc 版本过旧（${detection.version ?? '未知'}），需要 ${PANDOC_MIN_VERSION} 或更高版本。`
+      translate(language, 'settings.tools.detection.tooOld', {
+        version: detection.version ?? translate(language, 'settings.tools.detection.unknownVersion'),
+        minVersion: PANDOC_MIN_VERSION,
+      })
     );
   }
   const sourceLabel = detection.source
-    ? PANDOC_SOURCE_LABELS[detection.source] ?? detection.source
-    : '未知来源';
+    ? PANDOC_SOURCE_KEYS[detection.source]
+      ? translate(language, PANDOC_SOURCE_KEYS[detection.source])
+      : detection.source
+    : translate(language, 'settings.tools.source.unknown');
   const version = detection.version ? `Pandoc ${detection.version}` : 'Pandoc';
-  return `${version} 已就绪（${sourceLabel}${detection.path ? `：${detection.path}` : ''}）`;
+  const pathSuffix = detection.path
+    ? translate(language, 'settings.tools.detection.readyPath', { path: detection.path })
+    : '';
+  return translate(language, 'settings.tools.detection.ready', {
+    version,
+    source: sourceLabel,
+    path: pathSuffix,
+  });
 }
 
 export function buildPandocSuggestedFileName(

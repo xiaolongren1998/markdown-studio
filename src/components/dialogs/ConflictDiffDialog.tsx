@@ -3,6 +3,8 @@ import { X } from 'lucide-react';
 import type { ExternalConflictAction } from '../../features/external-conflict/conflictState';
 import { computeLineDiff } from '../../features/history/lineDiff';
 import { fileService } from '../../services/file-service/fileService';
+import type { Language } from '../../types/settings';
+import { useI18n } from '../../i18n/useI18n';
 
 type ConflictDiffDialogProps = {
   open: boolean;
@@ -17,8 +19,8 @@ type ConflictDiffDialogProps = {
   onSaveAsCopy: () => void;
 };
 
-function formatTimestamp(value: number): string {
-  return new Date(value).toLocaleString('zh-CN', { hour12: false });
+function formatTimestamp(value: number, language: Language): string {
+  return new Date(value).toLocaleString(language, { hour12: false });
 }
 
 function formatBytes(bytes: number): string {
@@ -39,6 +41,7 @@ export const ConflictDiffDialog = memo(function ConflictDiffDialog({
   onOverwriteDisk,
   onSaveAsCopy,
 }: ConflictDiffDialogProps) {
+  const { language, t } = useI18n();
   const [diskContent, setDiskContent] = useState<string | null>(null);
   const [diskMtime, setDiskMtime] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
@@ -59,7 +62,7 @@ export const ConflictDiffDialog = memo(function ConflictDiffDialog({
         setDiskMtime(disk.mtime);
       } catch (caught) {
         if (active) {
-          setError(caught instanceof Error ? caught.message : '读取磁盘版本失败');
+          setError(caught instanceof Error ? caught.message : t('conflictDiff.readFailedTitle'));
         }
       } finally {
         if (active) setLoading(false);
@@ -68,7 +71,7 @@ export const ConflictDiffDialog = memo(function ConflictDiffDialog({
     return () => {
       active = false;
     };
-  }, [open, filePath]);
+  }, [open, filePath, t]);
 
   const diff = useMemo(
     () => computeLineDiff(diskContent ?? '', localContent),
@@ -85,39 +88,51 @@ export const ConflictDiffDialog = memo(function ConflictDiffDialog({
         className="modal-card conflict-diff-card"
         role="dialog"
         aria-modal="true"
-        aria-label="外部修改冲突差异"
+        aria-label={t('conflictDiff.aria')}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">
-          <h3>外部修改冲突 · {fileName}</h3>
-          <button type="button" className="panel-close-btn" onClick={onClose} aria-label="关闭">
+          <h3>{t('conflictDiff.title', { fileName })}</h3>
+          <button
+            type="button"
+            className="panel-close-btn"
+            onClick={onClose}
+            aria-label={t('common.close')}
+          >
             <X size={16} />
           </button>
         </div>
         <div className="modal-body conflict-diff-body">
-          {loading ? <p className="empty-panel-hint">正在读取磁盘版本…</p> : null}
+          {loading ? <p className="empty-panel-hint">{t('conflictDiff.reading')}</p> : null}
           {error ? (
             <p className="history-error" role="alert">
-              读取磁盘版本失败：{error}
+              {t('conflictDiff.readFailed', { error })}
             </p>
           ) : null}
           {!loading && !error && diskContent !== null ? (
             <>
               <div className="conflict-diff-meta">
                 <span>
-                  磁盘版本：{diskMtime ? formatTimestamp(diskMtime) : '未知时间'} ·{' '}
-                  {formatBytes(diskBytes)}
+                  {t('conflictDiff.diskVersion', {
+                    time: diskMtime
+                      ? formatTimestamp(diskMtime, language)
+                      : t('conflictDiff.unknownTime'),
+                    size: formatBytes(diskBytes),
+                  })}
                 </span>
                 <span>
-                  编辑器版本：{lastSavedAt ? `上次保存于 ${formatTimestamp(lastSavedAt)}，` : ''}
-                  有未保存修改
+                  {lastSavedAt
+                    ? t('conflictDiff.editorVersionWithSavedAt', {
+                        time: formatTimestamp(lastSavedAt, language),
+                      })
+                    : t('conflictDiff.editorVersion')}
                 </span>
                 <span className="history-diff-summary">
-                  本地新增 +{diff.added} / 删除 -{diff.removed}
-                  {diff.truncated ? '（已截断大范围差异）' : ''}
+                  {t('conflictDiff.diffSummary', { added: diff.added, removed: diff.removed })}
+                  {diff.truncated ? t('conflictDiff.diffTruncated') : ''}
                 </span>
               </div>
-              <div className="history-diff" aria-label="磁盘版本与编辑器版本差异（只读）">
+              <div className="history-diff" aria-label={t('conflictDiff.diffAria')}>
                 {diff.lines.map((line, index) => (
                   <div key={index} className={`history-diff-line ${line.kind}`}>
                     <span className="history-diff-gutter">{line.oldLine ?? ''}</span>
@@ -134,11 +149,11 @@ export const ConflictDiffDialog = memo(function ConflictDiffDialog({
         </div>
         <div className="history-actions">
           <button type="button" className="secondary-btn" onClick={onClose}>
-            关闭
+            {t('conflictDiff.close')}
           </button>
           {actions.includes('save-as-copy') && (
             <button type="button" className="secondary-btn" onClick={onSaveAsCopy}>
-              另存为副本...
+              {t('conflictDiff.saveAsCopy')}
             </button>
           )}
           {actions.includes('reload-disk') && (
@@ -148,12 +163,12 @@ export const ConflictDiffDialog = memo(function ConflictDiffDialog({
               disabled={loading || Boolean(error)}
               onClick={onReloadDisk}
             >
-              重新加载磁盘版本
+              {t('conflictDiff.reloadDisk')}
             </button>
           )}
           {actions.includes('overwrite-disk') && (
             <button type="button" className="primary-btn" onClick={onOverwriteDisk}>
-              覆盖磁盘
+              {t('conflictDiff.overwriteDisk')}
             </button>
           )}
         </div>

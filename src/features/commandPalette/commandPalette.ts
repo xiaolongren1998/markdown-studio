@@ -1,10 +1,13 @@
 import {
-  COMMAND_CATEGORY_LABELS,
   COMMAND_CATEGORY_ORDER,
   COMMANDS,
+  getCommandCategoryLabel,
+  getCommandTitle,
   getEffectiveShortcuts,
   type CommandCategory,
 } from '../../core/commands/commandRegistry';
+import { getTranslator } from '../../i18n';
+import type { Language } from '../../types/settings';
 
 export interface CommandPaletteCommand {
   id: string;
@@ -30,6 +33,7 @@ export interface CommandPaletteContext {
 export interface BuildCommandPaletteCommandsInput {
   keybindings: Record<string, string>;
   context: CommandPaletteContext;
+  language?: Language;
 }
 
 export interface CommandPaletteSearchResult {
@@ -70,24 +74,26 @@ const COPY_AS_COMMAND_IDS = new Set([
 export function getCommandDisabledReason(
   commandId: string,
   context: CommandPaletteContext,
+  language: Language = 'zh-CN',
 ): string | null {
+  const t = getTranslator(language);
   if (DOCUMENT_COMMAND_IDS.has(commandId) && !context.hasActiveDocument) {
-    return '当前没有可用的文档';
+    return t('commandPalette.noDocument');
   }
   if (COPY_AS_COMMAND_IDS.has(commandId) && !context.hasSelection) {
-    return '请先选择要复制的内容';
+    return t('commandPalette.needsSelection');
   }
   if (commandId === 'file.history' && !context.hasFilePath) {
-    return '当前文档尚未保存到磁盘';
+    return t('commandPalette.notSaved');
   }
   if ((commandId === 'edit.findNext' || commandId === 'edit.findPrev') && !context.findOpen) {
-    return '需先打开查找栏';
+    return t('commandPalette.openFindFirst');
   }
   if (commandId === 'nav.back' && context.canNavigateBack === false) {
-    return '没有可后退的历史记录';
+    return t('commandPalette.noBackHistory');
   }
   if (commandId === 'nav.forward' && context.canNavigateForward === false) {
-    return '没有可前进的历史记录';
+    return t('commandPalette.noForwardHistory');
   }
   return null;
 }
@@ -95,14 +101,15 @@ export function getCommandDisabledReason(
 export function buildCommandPaletteCommands(
   input: BuildCommandPaletteCommandsInput,
 ): CommandPaletteCommand[] {
+  const language = input.language ?? 'zh-CN';
   return COMMANDS.map((command) => {
-    const disabledReason = getCommandDisabledReason(command.id, input.context);
+    const disabledReason = getCommandDisabledReason(command.id, input.context, language);
     const shortcuts = getEffectiveShortcuts(command.id, input.keybindings);
     return {
       id: command.id,
-      title: command.title,
+      title: getCommandTitle(command.id, language),
       category: command.category,
-      categoryLabel: COMMAND_CATEGORY_LABELS[command.category],
+      categoryLabel: getCommandCategoryLabel(command.category, language),
       keywords: command.keywords ?? [],
       shortcuts,
       shortcutLabel: shortcuts.join(' / '),

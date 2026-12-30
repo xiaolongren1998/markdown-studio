@@ -4,10 +4,10 @@ import {
   analyzeTypographyAsync,
   buildTypographyFixPlan,
   formatTypographyLocation,
-  TYPOGRAPHY_RULE_DESCRIPTIONS,
-  TYPOGRAPHY_RULE_LABELS,
+  getTypographyRuleDescription,
+  getTypographyRuleLabel,
+  getTypographySeverityLabel,
   TYPOGRAPHY_RULE_ORDER,
-  TYPOGRAPHY_SEVERITY_LABELS,
   type TypographyFixPlan,
   type TypographyIssue,
   type TypographyRuleId,
@@ -15,6 +15,8 @@ import {
   type TypographyScanResult,
 } from '../../core/markdown/typography';
 import { computeLineDiff } from '../../features/history/lineDiff';
+import type { TranslateFn } from '../../i18n';
+import { useI18n } from '../../i18n/useI18n';
 
 type RuleFilter = 'all' | TypographyRuleId;
 
@@ -32,11 +34,11 @@ export interface TypographyCheckDialogProps {
   onApply: (plan: TypographyFixPlan) => boolean;
 }
 
-function describeReplacement(issue: TypographyIssue): string {
+function describeReplacement(issue: TypographyIssue, t: TranslateFn): string {
   if (issue.replacement === null) return '';
-  if (issue.replacement === ' ') return '插入空格';
-  if (issue.replacement === '') return '删除';
-  return `改为「${issue.replacement}」`;
+  if (issue.replacement === ' ') return t('typographyDialog.replSpace');
+  if (issue.replacement === '') return t('typographyDialog.replDelete');
+  return t('typographyDialog.replReplace', { text: issue.replacement });
 }
 
 export function TypographyCheckDialog({
@@ -52,6 +54,7 @@ export function TypographyCheckDialog({
   onJump,
   onApply,
 }: TypographyCheckDialogProps) {
+  const { language, t } = useI18n();
   const [ruleFilter, setRuleFilter] = useState<RuleFilter>('all');
   const [result, setResult] = useState<TypographyScanResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -95,6 +98,7 @@ export function TypographyCheckDialog({
         const scan = await analyzeTypographyAsync(markdown, {
           rules: rulesRef.current,
           checkCodeBlocks,
+          language,
           signal: controller.signal,
           onProgress: (next) => {
             if (active) setProgress(next);
@@ -104,7 +108,7 @@ export function TypographyCheckDialog({
         setResult(scan);
       } catch (caught) {
         if (!active) return;
-        setError(caught instanceof Error ? caught.message : '排版检查失败');
+        setError(caught instanceof Error ? caught.message : t('typographyDialog.scanFailed'));
       } finally {
         if (active) setLoading(false);
       }
@@ -114,7 +118,7 @@ export function TypographyCheckDialog({
       active = false;
       controller.abort();
     };
-  }, [open, markdown, typographyEnabled, rulesKey, checkCodeBlocks, refreshTick]);
+  }, [open, markdown, typographyEnabled, rulesKey, checkCodeBlocks, refreshTick, language, t]);
 
   const issues = useMemo(() => result?.issues ?? [], [result]);
   const ruleCounts = useMemo(() => {
@@ -173,7 +177,7 @@ export function TypographyCheckDialog({
     if (!plan) return;
     const applied = onApply(plan);
     if (!applied) {
-      setApplyError('应用修正失败，请确认编辑器已就绪后重试。');
+      setApplyError(t('typographyDialog.applyFailed'));
       return;
     }
     setPlan(null);
@@ -185,28 +189,37 @@ export function TypographyCheckDialog({
         className="modal-card history-dialog-card health-dialog-card typography-dialog-card"
         role="dialog"
         aria-modal="true"
-        aria-label="中文排版体检"
+        aria-label={t('typographyDialog.title')}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">
-          <h3>中文排版体检</h3>
-          <button type="button" className="panel-close-btn" onClick={onClose} aria-label="关闭">
+          <h3>{t('typographyDialog.title')}</h3>
+          <button
+            type="button"
+            className="panel-close-btn"
+            onClick={onClose}
+            aria-label={t('common.close')}
+          >
             <X size={16} />
           </button>
         </div>
         <div className="modal-body health-dialog-body">
           <div className="health-toolbar">
-            <div className="health-scope-tabs" role="group" aria-label="排版体检操作">
+            <div
+              className="health-scope-tabs"
+              role="group"
+              aria-label={t('typographyDialog.actionsAria')}
+            >
               <button
                 type="button"
                 className={showRuleSettings ? 'active' : ''}
                 aria-expanded={showRuleSettings}
                 onClick={() => setShowRuleSettings((value) => !value)}
               >
-                <SlidersHorizontal size={12} /> 规则设置
+                <SlidersHorizontal size={12} /> {t('typographyDialog.ruleSettings')}
               </button>
               <button type="button" disabled={loading} onClick={() => setRuleFilter('all')}>
-                重置筛选
+                {t('typographyDialog.resetFilter')}
               </button>
             </div>
             <div className="health-toolbar-actions">
@@ -216,7 +229,7 @@ export function TypographyCheckDialog({
                   className="secondary-btn"
                   onClick={() => abortRef.current?.abort()}
                 >
-                  取消扫描
+                  {t('typographyDialog.cancelScan')}
                 </button>
               )}
               <button
@@ -225,17 +238,21 @@ export function TypographyCheckDialog({
                 disabled={loading || !typographyEnabled}
                 onClick={() => setRefreshTick((value) => value + 1)}
               >
-                <RefreshCw size={13} /> 重新扫描
+                <RefreshCw size={13} /> {t('typographyDialog.rescan')}
               </button>
             </div>
           </div>
 
           {showRuleSettings && (
-            <div className="typography-rules-panel" role="group" aria-label="规则设置">
+            <div
+              className="typography-rules-panel"
+              role="group"
+              aria-label={t('typographyDialog.ruleSettings')}
+            >
               <label className="typography-rule-toggle">
                 <span>
-                  <strong>启用排版体检</strong>
-                  <small>总开关：关闭后不再扫描文档</small>
+                  <strong>{t('typographyDialog.enabledLabel')}</strong>
+                  <small>{t('typographyDialog.enabledHint')}</small>
                 </span>
                 <input
                   type="checkbox"
@@ -246,8 +263,8 @@ export function TypographyCheckDialog({
               {TYPOGRAPHY_RULE_ORDER.map((ruleId) => (
                 <label key={ruleId} className="typography-rule-toggle">
                   <span>
-                    <strong>{TYPOGRAPHY_RULE_LABELS[ruleId]}</strong>
-                    <small>{TYPOGRAPHY_RULE_DESCRIPTIONS[ruleId]}</small>
+                    <strong>{getTypographyRuleLabel(ruleId, language)}</strong>
+                    <small>{getTypographyRuleDescription(ruleId, language)}</small>
                   </span>
                   <input
                     type="checkbox"
@@ -258,8 +275,8 @@ export function TypographyCheckDialog({
               ))}
               <label className="typography-rule-toggle">
                 <span>
-                  <strong>检查代码块与行内代码</strong>
-                  <small>默认关闭；开启后代码中的中英文混排也可能提示</small>
+                  <strong>{t('typographyDialog.checkCodeBlocks')}</strong>
+                  <small>{t('typographyDialog.checkCodeBlocksHint')}</small>
                 </span>
                 <input
                   type="checkbox"
@@ -272,8 +289,12 @@ export function TypographyCheckDialog({
 
           {loading && (
             <div className="health-status" role="status">
-              正在扫描排版…
-              {progress ? ` 正在检查：${TYPOGRAPHY_RULE_LABELS[progress.ruleId]}` : ''}
+              {t('typographyDialog.scanning')}
+              {progress
+                ? t('typographyDialog.scanningRule', {
+                    rule: getTypographyRuleLabel(progress.ruleId, language),
+                  })
+                : ''}
             </div>
           )}
           {error && (
@@ -284,19 +305,24 @@ export function TypographyCheckDialog({
 
           {!typographyEnabled && (
             <div className="empty-panel-hint health-empty">
-              <p>排版体检总开关已关闭。可在“规则设置”或设置中心开启后重新检查。</p>
+              <p>{t('typographyDialog.disabledHint')}</p>
             </div>
           )}
 
           {typographyEnabled && !loading && !error && result && plan && previewDiff && (
             <>
               <div className="health-summary typography-preview-summary" role="status">
-                <span>将修正 {plan.affectedIssues} 处问题</span>
+                <span>{t('typographyDialog.previewAffected', { count: plan.affectedIssues })}</span>
                 {plan.skippedIssueIds.length > 0 && (
-                  <span>另有 {plan.skippedIssueIds.length} 处仅提示项不会自动修改</span>
+                  <span>
+                    {t('typographyDialog.previewSkipped', { count: plan.skippedIssueIds.length })}
+                  </span>
                 )}
               </div>
-              <div className="history-diff typography-preview-diff" aria-label="修正预览差异">
+              <div
+                className="history-diff typography-preview-diff"
+                aria-label={t('typographyDialog.previewDiffAria')}
+              >
                 {previewDiff.lines.map((line, index) => (
                   <div
                     key={`${line.kind}-${line.oldLine ?? 'x'}-${line.newLine ?? 'x'}-${index}`}
@@ -314,7 +340,7 @@ export function TypographyCheckDialog({
               </div>
               {previewDiff.truncated && (
                 <div className="health-notice" role="status">
-                  差异内容过多，仅展示部分变更。
+                  {t('typographyDialog.diffTruncated')}
                 </div>
               )}
               {applyError && (
@@ -324,7 +350,7 @@ export function TypographyCheckDialog({
               )}
               <div className="history-actions typography-preview-actions">
                 <button type="button" className="secondary-btn" onClick={() => setPlan(null)}>
-                  取消
+                  {t('typographyDialog.cancel')}
                 </button>
                 <button
                   type="button"
@@ -332,7 +358,7 @@ export function TypographyCheckDialog({
                   disabled={plan.affectedIssues === 0}
                   onClick={handleApply}
                 >
-                  应用修正
+                  {t('typographyDialog.apply')}
                 </button>
               </div>
             </>
@@ -341,28 +367,42 @@ export function TypographyCheckDialog({
           {typographyEnabled && !loading && !error && result && !plan && (
             <>
               <div className="health-summary" role="status">
-                <span>已检查 {result.stats.scannedCharacters.toLocaleString()} 个字符</span>
-                <span>{issues.length > 0 ? `发现 ${issues.length} 个问题` : '未发现排版问题'}</span>
-                {issues.length > 0 && <span>可自动修正 {fixableCount} 处</span>}
+                <span>
+                  {t('typographyDialog.scannedChars', {
+                    count: result.stats.scannedCharacters.toLocaleString(),
+                  })}
+                </span>
+                <span>
+                  {issues.length > 0
+                    ? t('typographyDialog.foundIssues', { count: issues.length })
+                    : t('typographyDialog.noIssues')}
+                </span>
+                {issues.length > 0 && (
+                  <span>{t('typographyDialog.fixableCount', { count: fixableCount })}</span>
+                )}
                 {result.stats.cancelled && (
-                  <span className="health-cancelled">扫描已取消，以下为部分结果</span>
+                  <span className="health-cancelled">{t('typographyDialog.scanCancelled')}</span>
                 )}
               </div>
               {result.stats.truncated && (
                 <div className="health-notice" role="status">
-                  问题数量达到上限，结果已截断。
+                  {t('typographyDialog.truncated')}
                 </div>
               )}
 
               {issues.length > 0 && (
                 <>
-                  <div className="health-filters" role="group" aria-label="问题类型筛选">
+                  <div
+                    className="health-filters"
+                    role="group"
+                    aria-label={t('typographyDialog.filtersAria')}
+                  >
                     <button
                       type="button"
                       className={ruleFilter === 'all' ? 'active' : ''}
                       onClick={() => setRuleFilter('all')}
                     >
-                      全部 ({issues.length})
+                      {t('typographyDialog.filterAll', { count: issues.length })}
                     </button>
                     {TYPOGRAPHY_RULE_ORDER.map((ruleId) => (
                       <button
@@ -371,7 +411,7 @@ export function TypographyCheckDialog({
                         className={ruleFilter === ruleId ? 'active' : ''}
                         onClick={() => setRuleFilter(ruleId)}
                       >
-                        {TYPOGRAPHY_RULE_LABELS[ruleId]} ({ruleCounts[ruleId]})
+                        {getTypographyRuleLabel(ruleId, language)} ({ruleCounts[ruleId]})
                       </button>
                     ))}
                   </div>
@@ -382,7 +422,7 @@ export function TypographyCheckDialog({
                       disabled={fixableCount === 0}
                       onClick={openPreviewAll}
                     >
-                      一键修正全部安全项 ({fixableCount})
+                      {t('typographyDialog.fixAll', { count: fixableCount })}
                     </button>
                     <button
                       type="button"
@@ -390,7 +430,7 @@ export function TypographyCheckDialog({
                       disabled={selectedIssues.length === 0}
                       onClick={openPreviewSelected}
                     >
-                      修正选中项 ({selectedIssues.length})
+                      {t('typographyDialog.fixSelected', { count: selectedIssues.length })}
                     </button>
                   </div>
                 </>
@@ -399,14 +439,17 @@ export function TypographyCheckDialog({
               {issues.length === 0 ? (
                 <div className="empty-panel-hint health-empty">
                   <Check size={22} />
-                  <p>未发现排版问题。</p>
+                  <p>{t('typographyDialog.empty')}</p>
                 </div>
               ) : visibleIssues.length === 0 ? (
                 <div className="empty-panel-hint">
-                  <p>当前筛选条件下没有发现问题。</p>
+                  <p>{t('typographyDialog.emptyFiltered')}</p>
                 </div>
               ) : (
-                <div className="health-list typography-list" aria-label="排版体检问题列表">
+                <div
+                  className="health-list typography-list"
+                  aria-label={t('typographyDialog.listAria')}
+                >
                   {visibleIssues.map((issue) => {
                     const selected = selectedIds.has(issue.id);
                     return (
@@ -417,24 +460,24 @@ export function TypographyCheckDialog({
                         <input
                           type="checkbox"
                           className="typography-issue-check"
-                          aria-label={`选择问题：${issue.message}`}
+                          aria-label={t('typographyDialog.selectIssue', { message: issue.message })}
                           checked={selected}
                           onChange={() => toggleSelected(issue.id)}
                         />
                         <button
                           type="button"
                           className="typography-issue-main"
-                          title="点击定位到文档位置"
+                          title={t('typographyDialog.jumpTitle')}
                           onClick={() => onJump(issue)}
                         >
                           <span className={`health-severity health-severity-${issue.severity}`}>
-                            {TYPOGRAPHY_SEVERITY_LABELS[issue.severity]}
+                            {getTypographySeverityLabel(issue.severity, language)}
                           </span>
                           <span className="health-kind">
-                            {TYPOGRAPHY_RULE_LABELS[issue.ruleId]}
+                            {getTypographyRuleLabel(issue.ruleId, language)}
                           </span>
                           <span className="health-location">
-                            {formatTypographyLocation(issue)}
+                            {formatTypographyLocation(issue, language)}
                           </span>
                           <span className="health-message">{issue.message}</span>
                           {issue.snippet && (
@@ -442,10 +485,14 @@ export function TypographyCheckDialog({
                           )}
                           {issue.replacement !== null ? (
                             <span className="typography-fixable">
-                              可自动修正：{describeReplacement(issue)}
+                              {t('typographyDialog.fixableLabel', {
+                                replacement: describeReplacement(issue, t),
+                              })}
                             </span>
                           ) : issue.fixHint ? (
-                            <span className="health-fix">建议：{issue.fixHint}</span>
+                            <span className="health-fix">
+                              {t('typographyDialog.fixHintLabel', { hint: issue.fixHint })}
+                            </span>
                           ) : null}
                         </button>
                       </div>

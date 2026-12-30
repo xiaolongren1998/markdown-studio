@@ -1,3 +1,5 @@
+import { translate } from '../../i18n';
+import { useSettingsStore } from '../../stores/settingsStore';
 import type { Node as ProseMirrorNode } from '@milkdown/kit/prose/model';
 import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state';
 import type { EditorView } from '@milkdown/kit/prose/view';
@@ -471,7 +473,7 @@ export function createBlockPointerDrag({
     if (!(target instanceof Element)) return;
     const item = target.closest<HTMLElement>('.milkdown-block-handle .operation-item');
     if (!item || item.classList.contains('add') || item.title) return;
-    item.title = '拖动调整块顺序';
+    item.title = translate(useSettingsStore.getState().language, 'blockDrag.dragTitle');
   };
 
   root.addEventListener('pointerdown', handlePointerDown, true);

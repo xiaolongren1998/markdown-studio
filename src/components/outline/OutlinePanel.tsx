@@ -31,6 +31,7 @@ import {
   pruneOutlineCollapsedIds,
 } from '../../features/outline/outlineView';
 import { isImeComposition } from '../../utils/keyboard';
+import { useI18n } from '../../i18n/useI18n';
 
 interface OutlinePanelProps {
   width: number;
@@ -77,6 +78,7 @@ function OutlineTree({
   onToggle,
   onSelectHeading,
 }: OutlineTreeProps) {
+  const { t } = useI18n();
   return (
     <ul className="outline-list">
       {nodes.map(({ item, children }) => {
@@ -92,7 +94,11 @@ function OutlineTree({
                 <button
                   type="button"
                   className="outline-toggle"
-                  aria-label={`${collapsed ? '展开' : '折叠'}：${item.text}`}
+                  aria-label={
+                    collapsed
+                      ? t('outline.expandAria', { text: item.text })
+                      : t('outline.collapseAria', { text: item.text })
+                  }
                   aria-expanded={!collapsed}
                   onClick={() => onToggle(item.id)}
                 >
@@ -104,7 +110,7 @@ function OutlineTree({
               <button
                 type="button"
                 className={`outline-item${isActive ? ' active' : ''}${containsActive ? ' contains-active' : ''}`}
-                title={`跳转到第 ${item.line} 行`}
+                title={t('outline.jumpToLine', { line: item.line })}
                 aria-current={isActive ? 'location' : undefined}
                 onClick={() => onSelectHeading(item)}
               >
@@ -140,6 +146,7 @@ export function OutlinePanel({
   onSelectHeading,
   onClose,
 }: OutlinePanelProps) {
+  const { t } = useI18n();
   const [filterQuery, setFilterQuery] = useState('');
   const [collapsedByDocument, setCollapsedByDocument] = useState<Record<string, Set<string>>>({});
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -274,7 +281,7 @@ export function OutlinePanel({
       return (
         <div className="empty-panel-hint">
           <ListTree size={20} strokeWidth={1.5} />
-          <p>暂无标题结构，输入 # 标题后将在此生成大纲。</p>
+          <p>{t('outline.emptyNoHeadings')}</p>
         </div>
       );
     }
@@ -283,13 +290,13 @@ export function OutlinePanel({
         return (
           <div className="empty-panel-hint">
             <ListTree size={20} strokeWidth={1.5} />
-            <p>当前层级筛选隐藏了全部标题。</p>
+            <p>{t('outline.emptyAllHidden')}</p>
             <button
               type="button"
               className="secondary-btn"
               onClick={() => onChangeVisibleLevels([...ALL_OUTLINE_LEVELS])}
             >
-              显示全部层级
+              {t('outline.showAllLevels')}
             </button>
           </div>
         );
@@ -297,9 +304,9 @@ export function OutlinePanel({
       return (
         <div className="empty-panel-hint">
           <Search size={20} strokeWidth={1.5} />
-          <p>未找到匹配的标题。</p>
+          <p>{t('outline.emptyNoMatch')}</p>
           <button type="button" className="secondary-btn" onClick={handleClearFilter}>
-            清空筛选
+            {t('outline.clearFilter')}
           </button>
         </div>
       );
@@ -321,7 +328,7 @@ export function OutlinePanel({
                     <button
                       type="button"
                       className={`outline-item${isActive ? ' active' : ''}`}
-                      title={`跳转到第 ${item.line} 行`}
+                      title={t('outline.jumpToLine', { line: item.line })}
                       aria-current={isActive ? 'location' : undefined}
                       onClick={() => onSelectHeading(item)}
                     >
@@ -353,17 +360,17 @@ export function OutlinePanel({
   const filterActive = queryActive || normalizedLevels.length !== OUTLINE_LEVELS.length;
 
   return (
-    <aside className="side-panel right-panel" style={{ width }} aria-label="文档大纲">
+    <aside className="side-panel right-panel" style={{ width }} aria-label={t('outline.aria')}>
       <div className="panel-header">
-        <span className="panel-title">文档大纲</span>
+        <span className="panel-title">{t('outline.title')}</span>
         <div className="panel-header-actions">
           <button
             type="button"
             className="panel-close-btn"
             onClick={handleCollapseAll}
             disabled={queryActive || collapsibleIds.length === 0 || allCollapsed}
-            title="全部折叠"
-            aria-label="全部折叠"
+            title={t('outline.collapseAll')}
+            aria-label={t('outline.collapseAll')}
           >
             <ChevronsDownUp size={14} />
           </button>
@@ -372,12 +379,12 @@ export function OutlinePanel({
             className="panel-close-btn"
             onClick={handleExpandAll}
             disabled={queryActive || collapsibleIds.length === 0 || noneCollapsed}
-            title="全部展开"
-            aria-label="全部展开"
+            title={t('outline.expandAll')}
+            aria-label={t('outline.expandAll')}
           >
             <ChevronsUpDown size={14} />
           </button>
-          <button type="button" className="panel-close-btn" onClick={onClose} title="隐藏大纲">
+          <button type="button" className="panel-close-btn" onClick={onClose} title={t('outline.hideTitle')}>
             <X size={15} />
           </button>
         </div>
@@ -391,8 +398,8 @@ export function OutlinePanel({
               ref={filterInputRef}
               type="text"
               value={filterQuery}
-              placeholder="筛选标题..."
-              aria-label="筛选大纲标题"
+              placeholder={t('outline.filterPlaceholder')}
+              aria-label={t('outline.filterAria')}
               onChange={(event) => setFilterQuery(event.target.value)}
               onKeyDown={(event) => {
                 if (isImeComposition(event.nativeEvent)) return;
@@ -414,15 +421,15 @@ export function OutlinePanel({
               <button
                 type="button"
                 className="outline-filter-clear"
-                title="清空筛选 (Esc)"
-                aria-label="清空标题筛选"
+                title={t('outline.clearFilterTitle')}
+                aria-label={t('outline.clearFilterAria')}
                 onClick={handleClearFilter}
               >
                 <XCircle size={13} />
               </button>
             )}
           </div>
-          <div className="outline-level-filter" role="group" aria-label="标题层级筛选">
+          <div className="outline-level-filter" role="group" aria-label={t('outline.levelFilterAria')}>
             {OUTLINE_LEVELS.map((level) => {
               const active = levelSet.has(level);
               return (
@@ -431,7 +438,11 @@ export function OutlinePanel({
                   type="button"
                   className={`outline-level-toggle${active ? ' active' : ''}`}
                   aria-pressed={active}
-                  title={`${active ? '隐藏' : '显示'} H${level}`}
+                  title={
+                    active
+                      ? t('outline.levelToggleTitleHide', { level })
+                      : t('outline.levelToggleTitleShow', { level })
+                  }
                   onClick={() => handleToggleLevel(level)}
                 >
                   H{level}
@@ -441,16 +452,16 @@ export function OutlinePanel({
             <button
               type="button"
               className="outline-level-all"
-              title="显示全部层级"
+              title={t('outline.showAllLevelsTitle')}
               disabled={normalizedLevels.length === OUTLINE_LEVELS.length}
               onClick={() => onChangeVisibleLevels([...ALL_OUTLINE_LEVELS])}
             >
-              全部
+              {t('outline.levelAll')}
             </button>
           </div>
           {filterActive && (
             <div className="outline-filter-summary" role="status">
-              显示 {visibleItems.length} / {items.length} 个标题
+              {t('outline.filterSummary', { visible: visibleItems.length, total: items.length })}
             </div>
           )}
         </div>

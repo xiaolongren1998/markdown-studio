@@ -139,6 +139,11 @@ function validateNumberField(
 
 function validatePortableField(key: PortableSettingKey, value: unknown, warnings: string[]): unknown {
   switch (key) {
+    case 'language':
+      if (value !== 'zh-CN' && value !== 'en-US') {
+        throw new SettingsImportError('字段 language 必须是 zh-CN 或 en-US');
+      }
+      return value;
     case 'theme':
       if (value !== 'light' && value !== 'dark' && value !== 'system') {
         throw new SettingsImportError('字段 theme 必须是 light、dark 或 system');

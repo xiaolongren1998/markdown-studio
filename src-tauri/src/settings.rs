@@ -55,6 +55,13 @@ pub struct ExportPresetOptions {
     pub margin_mm: f64,
     pub include_front_matter: bool,
     pub show_page_header: bool,
+    pub include_toc: bool,
+    pub toc_max_depth: u32,
+    pub code_line_numbers: bool,
+    pub show_page_numbers: bool,
+    pub hide_first_page_number: bool,
+    pub header_template: String,
+    pub footer_template: String,
 }
 
 impl Default for ExportPresetOptions {
@@ -66,6 +73,13 @@ impl Default for ExportPresetOptions {
             margin_mm: 18.0,
             include_front_matter: true,
             show_page_header: true,
+            include_toc: false,
+            toc_max_depth: 3,
+            code_line_numbers: false,
+            show_page_numbers: false,
+            hide_first_page_number: false,
+            header_template: String::new(),
+            footer_template: String::new(),
         }
     }
 }
@@ -93,6 +107,8 @@ impl Default for ExportPreset {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
+    #[serde(default = "default_language")]
+    pub language: String,
     pub theme: String,
     pub default_mode: String,
     pub show_sidebar: bool,
@@ -161,6 +177,10 @@ pub struct AppSettings {
     #[serde(default)]
     pub active_file_path: Option<String>,
     pub window: WindowState,
+}
+
+fn default_language() -> String {
+    "zh-CN".to_string()
 }
 
 fn default_editor_line_height() -> f64 {
@@ -233,6 +253,7 @@ fn default_typography_rules() -> HashMap<String, bool> {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
+            language: default_language(),
             theme: "system".to_string(),
             default_mode: "wysiwyg".to_string(),
             show_sidebar: true,
@@ -382,6 +403,7 @@ mod tests {
 
         assert!(settings.open_files.is_empty());
         assert!(settings.active_file_path.is_none());
+        assert_eq!(settings.language, "zh-CN");
         assert_eq!(settings.last_workspace, "D:/notes");
         assert!(!settings.show_revision_in_status_bar);
         assert!(settings.typography_enabled);
@@ -447,6 +469,13 @@ mod tests {
                 margin_mm: 25.0,
                 include_front_matter: false,
                 show_page_header: false,
+                include_toc: true,
+                toc_max_depth: 4,
+                code_line_numbers: true,
+                show_page_numbers: true,
+                hide_first_page_number: true,
+                header_template: "{title}".to_string(),
+                footer_template: "{page}".to_string(),
             },
         });
 
@@ -454,6 +483,8 @@ mod tests {
         assert!(serialized.contains("\"exportPresets\""));
         assert!(serialized.contains("\"pageSize\":\"Letter\""));
         assert!(serialized.contains("\"includeFrontMatter\":false"));
+        assert!(serialized.contains("\"hideFirstPageNumber\":true"));
+        assert!(serialized.contains("\"headerTemplate\":\"{title}\""));
         let restored: AppSettings = serde_json::from_str(&serialized).unwrap();
 
         assert_eq!(restored.export_presets.len(), 1);
@@ -467,6 +498,24 @@ mod tests {
         assert_eq!(preset.options.margin_mm, 25.0);
         assert!(!preset.options.include_front_matter);
         assert!(!preset.options.show_page_header);
+        assert!(preset.options.include_toc);
+        assert_eq!(preset.options.toc_max_depth, 4);
+        assert!(preset.options.code_line_numbers);
+        assert!(preset.options.show_page_numbers);
+        assert!(preset.options.hide_first_page_number);
+        assert_eq!(preset.options.header_template, "{title}");
+        assert_eq!(preset.options.footer_template, "{page}");
+    }
+
+    #[test]
+    fn serializes_and_restores_language() {
+        let mut settings: AppSettings = serde_json::from_str(LEGACY_SETTINGS).unwrap();
+        settings.language = "en-US".to_string();
+
+        let serialized = serde_json::to_string(&settings).unwrap();
+        assert!(serialized.contains("\"language\":\"en-US\""));
+        let restored: AppSettings = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(restored.language, "en-US");
     }
 
     #[test]

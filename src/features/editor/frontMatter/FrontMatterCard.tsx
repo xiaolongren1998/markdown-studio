@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Code2, FileText, Plus, Trash2 } from 'lucide-react';
 import {
-  FRONT_MATTER_COMPLEX_REASON_LABELS,
   addFrontMatterEntry,
+  getFrontMatterComplexReasonLabel,
   analyzeFrontMatter,
   removeFrontMatterEntry,
   renameFrontMatterEntry,
@@ -14,16 +14,18 @@ import {
   type FrontMatterFieldValue,
   type FrontMatterValueType,
 } from '../../../core/markdown/frontMatter';
+import type { TranslateFn } from '../../../i18n';
+import { useI18n } from '../../../i18n/useI18n';
 
 export const FRONT_MATTER_FIELD_COMMIT_DELAY_MS = 300;
 
-const TYPE_LABELS: Record<FrontMatterValueType, string> = {
-  string: '文本',
-  number: '数字',
-  boolean: '布尔',
-  date: '日期',
-  list: '列表',
-};
+function typeLabel(type: FrontMatterValueType, t: TranslateFn): string {
+  if (type === 'string') return t('frontMatterCard.type.string');
+  if (type === 'number') return t('frontMatterCard.type.number');
+  if (type === 'boolean') return t('frontMatterCard.type.boolean');
+  if (type === 'date') return t('frontMatterCard.type.date');
+  return t('frontMatterCard.type.list');
+}
 
 export interface FrontMatterCardProps {
   raw: string;
@@ -43,14 +45,17 @@ function entryToDisplayText(entry: FrontMatterEntry): string {
   return String(entry.value);
 }
 
-function summarize(analysis: FrontMatterAnalysis): string {
-  if (!analysis.valid) return 'YAML 语法错误';
-  if (!analysis.editable) return '只读 · 原始 YAML';
+function summarize(analysis: FrontMatterAnalysis, t: TranslateFn): string {
+  if (!analysis.valid) return t('frontMatterCard.summaryInvalid');
+  if (!analysis.editable) return t('frontMatterCard.summaryReadOnly');
   const titleEntry = analysis.entries.find((entry) => entry.key === 'title');
   if (titleEntry && typeof titleEntry.value === 'string' && titleEntry.value.trim() !== '') {
-    return `${analysis.entries.length} 个字段 · ${titleEntry.value}`;
+    return t('frontMatterCard.summaryWithTitle', {
+      count: analysis.entries.length,
+      title: titleEntry.value,
+    });
   }
-  return `${analysis.entries.length} 个字段`;
+  return t('frontMatterCard.summary', { count: analysis.entries.length });
 }
 
 function removeKeys<T>(record: Record<string, T>, keys: string[]): Record<string, T> {
@@ -66,6 +71,7 @@ function removeKeys<T>(record: Record<string, T>, keys: string[]): Record<string
 }
 
 export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProps) {
+  const { language, t } = useI18n();
   const [localRaw, setLocalRaw] = useState(raw);
   const localRawRef = useRef(raw);
   const latestRawRef = useRef(raw);
@@ -267,7 +273,7 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
           <div className="front-matter-field-main">
             <span className="front-matter-field-key">{entry.key}</span>
             <span className={`front-matter-type-badge type-${entry.type}`} data-front-matter-type={entry.type}>
-              {TYPE_LABELS[entry.type]}
+              {typeLabel(entry.type, t)}
             </span>
             <span className="front-matter-field-value">{entryToDisplayText(entry)}</span>
           </div>
@@ -285,7 +291,7 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
             className="front-matter-key-input"
             key={`key-${entry.key}`}
             defaultValue={entry.key}
-            aria-label={`字段名 ${entry.key}`}
+            aria-label={t('frontMatterCard.keyAria', { key: entry.key })}
             spellCheck={false}
             onBlur={(event) => handleKeyRename(entry, event.currentTarget)}
             onKeyDown={(event) => {
@@ -300,12 +306,12 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
             }}
           />
           <span className={`front-matter-type-badge type-${entry.type}`} data-front-matter-type={entry.type}>
-            {TYPE_LABELS[entry.type]}
+            {typeLabel(entry.type, t)}
           </span>
           {entry.type === 'boolean' ? (
             <select
               className="front-matter-value-input front-matter-boolean-select"
-              aria-label={`字段值 ${entry.key}`}
+              aria-label={t('frontMatterCard.valueAria', { key: entry.key })}
               value={entry.value === true ? 'true' : 'false'}
               onChange={(event) => handleBooleanChange(entry.key, event.target.value === 'true')}
             >
@@ -315,7 +321,7 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
           ) : entry.type === 'list' ? (
             <textarea
               className="front-matter-value-input front-matter-list-input"
-              aria-label={`字段值 ${entry.key}`}
+              aria-label={t('frontMatterCard.valueAria', { key: entry.key })}
               value={inputValue}
               rows={Math.min(8, Math.max(2, inputValue.split('\n').length))}
               spellCheck={false}
@@ -346,7 +352,7 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
             <input
               type="text"
               className="front-matter-value-input"
-              aria-label={`字段值 ${entry.key}`}
+              aria-label={t('frontMatterCard.valueAria', { key: entry.key })}
               value={inputValue}
               spellCheck={false}
               onChange={(event) => {
@@ -370,8 +376,8 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
           <button
             type="button"
             className="front-matter-icon-button"
-            aria-label={`删除字段 ${entry.key}`}
-            title="删除字段"
+            aria-label={t('frontMatterCard.deleteAria', { key: entry.key })}
+            title={t('frontMatterCard.deleteTitle')}
             onClick={() => handleDelete(entry.key)}
           >
             <Trash2 size={13} aria-hidden="true" />
@@ -392,14 +398,16 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
     <section
       ref={rootRef}
       className={`front-matter-card${collapsed ? ' is-collapsed' : ''}${readOnly ? ' is-readonly' : ''}`}
-      aria-label="Front Matter 元数据"
+      aria-label={t('frontMatterCard.aria')}
     >
       <div className="front-matter-header">
         <button
           type="button"
           className="front-matter-toggle"
           aria-expanded={!collapsed}
-          aria-label={collapsed ? '展开 Front Matter' : '折叠 Front Matter'}
+          aria-label={
+            collapsed ? t('frontMatterCard.expand') : t('frontMatterCard.collapse')
+          }
           onClick={() => setCollapsed((value) => !value)}
         >
           {collapsed ? (
@@ -409,7 +417,7 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
           )}
           <FileText size={14} aria-hidden="true" />
           <span className="front-matter-title">Front Matter</span>
-          <span className="front-matter-summary">{summarize(analysis)}</span>
+          <span className="front-matter-summary">{summarize(analysis, t)}</span>
         </button>
         {canEdit && (
           <div className="front-matter-header-actions">
@@ -421,7 +429,13 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
             >
               <Code2 size={13} aria-hidden="true" />
               <span>
-                {editable ? (rawMode ? '字段视图' : '原始 YAML') : rawMode ? '完成' : '编辑原始 YAML'}
+                {editable
+                  ? rawMode
+                    ? t('frontMatterCard.fieldView')
+                    : t('frontMatterCard.rawYaml')
+                  : rawMode
+                    ? t('frontMatterCard.done')
+                    : t('frontMatterCard.editRawYaml')}
               </span>
             </button>
           </div>
@@ -432,15 +446,17 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
         <div className="front-matter-body">
           {!analysis.valid && !rawEditing && (
             <div className="front-matter-notice is-error" role="alert">
-              {analysis.error ?? 'YAML 语法无效'}
+              {analysis.error ?? t('frontMatterCard.yamlInvalid')}
             </div>
           )}
           {analysis.valid && !analysis.editable && !rawEditing && (
             <div className="front-matter-notice">
-              包含无法安全结构化的内容（
-              {analysis.complexReasons.map((reason) => FRONT_MATTER_COMPLEX_REASON_LABELS[reason]).join('、')}
-              ），已保留原始 YAML 并禁用字段编辑。
-              {canEdit ? '可切换到原始 YAML 编辑，校验通过后再应用。' : ''}
+              {t('frontMatterCard.complexNotice', {
+                reasons: analysis.complexReasons
+                  .map((reason) => getFrontMatterComplexReasonLabel(reason, language))
+                  .join(language === 'zh-CN' ? '、' : ', '),
+              })}
+              {canEdit ? t('frontMatterCard.complexEditableHint') : ''}
             </div>
           )}
 
@@ -448,7 +464,7 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
             <div className="front-matter-raw-editor">
               <textarea
                 className="front-matter-raw-textarea"
-                aria-label="原始 YAML 内容"
+                aria-label={t('frontMatterCard.rawAria')}
                 data-front-matter-raw-input="true"
                 value={rawDraft}
                 spellCheck={false}
@@ -474,7 +490,7 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
                 </div>
               )}
               <div className="front-matter-raw-hint">
-                失焦或按 Ctrl/Cmd+Enter 校验并应用，Esc 取消；非法 YAML 不会写入文档。
+                {t('frontMatterCard.rawHint')}
               </div>
             </div>
           ) : editable ? (
@@ -489,7 +505,7 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
                     onClick={handleAdd}
                   >
                     <Plus size={13} aria-hidden="true" />
-                    <span>添加字段</span>
+                    <span>{t('frontMatterCard.addField')}</span>
                   </button>
                   {actionError && (
                     <span className="front-matter-error" role="alert">
@@ -501,7 +517,7 @@ export function FrontMatterCard({ raw, readOnly, onChange }: FrontMatterCardProp
             </>
           ) : (
             <pre className="front-matter-raw-preview" data-front-matter-raw-preview="true">
-              {localRaw || '（空）'}
+              {localRaw || t('frontMatterCard.empty')}
             </pre>
           )}
         </div>

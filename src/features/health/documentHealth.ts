@@ -3,6 +3,8 @@ import { markdownAdapter, parseMarkdownAst, type ValidationWarningDetail } from 
 import type { MarkdownExtensionsConfig } from '../../core/markdown/extensions';
 import { hasFileExtension, resolveDocumentLink } from '../../services/link-service/documentLink';
 import { resolveLocalImagePath } from '../../services/image-service/imagePath';
+import { translate } from '../../i18n';
+import type { Language } from '../../types/settings';
 
 export type DocumentHealthIssueKind =
   | 'broken-link'
@@ -43,6 +45,27 @@ export const DOCUMENT_HEALTH_SEVERITY_LABELS: Record<DocumentHealthSeverity, str
   info: '建议',
 };
 
+export function getDocumentHealthKindLabel(
+  kind: DocumentHealthIssueKind,
+  language: Language = 'zh-CN',
+): string {
+  if (language === 'zh-CN') return DOCUMENT_HEALTH_KIND_LABELS[kind];
+  if (kind === 'broken-link') return translate(language, 'health.kind.broken-link');
+  if (kind === 'missing-image') return translate(language, 'health.kind.missing-image');
+  if (kind === 'unused-image') return translate(language, 'health.kind.unused-image');
+  return translate(language, 'health.kind.markdown-compat');
+}
+
+export function getDocumentHealthSeverityLabel(
+  severity: DocumentHealthSeverity,
+  language: Language = 'zh-CN',
+): string {
+  if (language === 'zh-CN') return DOCUMENT_HEALTH_SEVERITY_LABELS[severity];
+  if (severity === 'error') return translate(language, 'health.severity.error');
+  if (severity === 'warning') return translate(language, 'health.severity.warning');
+  return translate(language, 'health.severity.info');
+}
+
 export const DEFAULT_MAX_HEALTH_ISSUES = 500;
 export const DEFAULT_MAX_HEALTH_DOCUMENTS = 200;
 
@@ -74,6 +97,7 @@ export interface DocumentHealthFileContext {
 export interface DocumentHealthAnalysisOptions extends DocumentHealthFileContext {
   signal?: AbortSignal;
   extensions?: Partial<MarkdownExtensionsConfig> | null;
+  language?: Language;
 }
 
 export interface DocumentHealthAnalysisResult {
@@ -113,6 +137,7 @@ export interface AnalyzeWorkspaceHealthInput {
   skippedUnreadableDocuments?: number;
   skippedOverLimitDocuments?: number;
   cancelled?: boolean;
+  language?: Language;
 }
 
 interface MarkdownNode {
@@ -262,8 +287,9 @@ export function analyzeMarkdownCompatibility(
   markdown: string,
   filePath: string,
   extensions?: Partial<MarkdownExtensionsConfig> | null,
+  language: Language = 'zh-CN',
 ): DocumentHealthIssue[] {
-  const validation = markdownAdapter.validate(markdown, extensions);
+  const validation = markdownAdapter.validate(markdown, extensions, language);
   const details: ValidationWarningDetail[] =
     validation.warningDetails.length > 0
       ? validation.warningDetails
@@ -279,12 +305,12 @@ export function analyzeMarkdownCompatibility(
     relatedPath: null,
     fixHint:
       detail.code === 'parse'
-        ? '解析失败可能影响切换模式或导出，请检查该行附近的 Markdown 语法。'
+        ? translate(language, 'health.fix.parse')
         : detail.code === 'footnote'
-          ? '请检查脚注引用与定义是否成对：未定义引用会按普通文本显示，未引用定义不会出现在导出脚注区。'
+          ? translate(language, 'health.fix.footnote')
           : detail.code === 'extension'
-            ? '请检查扩展语法是否闭合或格式完整；也可以在设置中关闭对应扩展语法，关闭后将按普通文本显示且不再告警。'
-            : '这是当前解析器的兼容性提醒；切换编辑模式前请确认特殊语法会被保留。',
+            ? translate(language, 'health.fix.extension')
+            : translate(language, 'health.fix.compat'),
   }));
 }
 
@@ -314,11 +340,16 @@ export function dedupeHealthIssues(issues: DocumentHealthIssue[]): DocumentHealt
   return result;
 }
 
-export function buildUnusedImageIssues(assets: WorkspaceImageHealthEntry[]): DocumentHealthIssue[] {
+export function buildUnusedImageIssues(
+  assets: WorkspaceImageHealthEntry[],
+  language: Language = 'zh-CN',
+): DocumentHealthIssue[] {
   return assets
     .filter((asset) => !asset.referenced)
     .map((asset) => {
-      const message = `未检测到引用的图片资产：${asset.relativePath ?? asset.path}`;
+      const message = translate(language, 'health.message.unusedImage', {
+        path: asset.relativePath ?? asset.path,
+      });
       return {
         id: createIssueId('unused-image', asset.path, 0, null, message),
         kind: 'unused-image' as const,
@@ -327,7 +358,7 @@ export function buildUnusedImageIssues(assets: WorkspaceImageHealthEntry[]): Doc
         line: 0,
         message,
         relatedPath: null,
-        fixHint: '如果确认不再使用，可在图片资源面板中将其移到回收站；如仍在使用请检查引用路径。',
+        fixHint: translate(language, 'health.fix.unusedImage'),
       };
     });
 }
@@ -362,6 +393,7 @@ export async function analyzeDocumentHealth(
   markdown: string,
   options: DocumentHealthAnalysisOptions = {},
 ): Promise<DocumentHealthAnalysisResult> {
+  const language = options.language ?? 'zh-CN';
   const issues: DocumentHealthIssue[] = [];
   const { exists } = createDocumentAnalysisContext(options);
   const normalizedDocumentPath = normalizeHealthPath(filePath);
@@ -377,20 +409,21 @@ export async function analyzeDocumentHealth(
       cancelled = true;
       break;
     }
-    const resolved = resolveDocumentLink(link.destination, filePath);
+    const resolved = resolveDocumentLink(link.destination, filePath, language);
     if (resolved.kind === 'external') continue;
     scannedLinks += 1;
 
     if (resolved.kind === 'invalid') {
+      const message = translate(language, 'health.message.brokenLink', { reason: resolved.reason });
       issues.push({
-        id: createIssueId('broken-link', filePath, link.line, link.destination, `链接无法打开：${resolved.reason}`),
+        id: createIssueId('broken-link', filePath, link.line, link.destination, message),
         kind: 'broken-link',
         severity: 'warning',
         filePath,
         line: link.line,
-        message: `链接无法打开：${resolved.reason}`,
+        message,
         relatedPath: link.destination,
-        fixHint: '请检查链接地址；本地文档链接应使用工作区内的相对路径。',
+        fixHint: translate(language, 'health.fix.brokenLink'),
       });
       continue;
     }
@@ -401,7 +434,9 @@ export async function analyzeDocumentHealth(
       isRelativeLinkDestination(link.destination) &&
       !isPathWithinWorkspace(targetPath, options.workspacePath)
     ) {
-      const message = `相对链接指向工作区范围之外：${link.destination}`;
+      const message = translate(language, 'health.message.outsideWorkspace', {
+        destination: link.destination,
+      });
       issues.push({
         id: createIssueId('broken-link', filePath, link.line, targetPath, message),
         kind: 'broken-link',
@@ -410,7 +445,7 @@ export async function analyzeDocumentHealth(
         line: link.line,
         message,
         relatedPath: targetPath,
-        fixHint: '请确认链接目标是否仍在工作区内，或改用工作区内的相对路径。',
+        fixHint: translate(language, 'health.fix.outsideWorkspace'),
       });
       continue;
     }
@@ -425,7 +460,9 @@ export async function analyzeDocumentHealth(
       }
     }
     if (!targetExists) {
-      const message = `链接目标不存在：${link.destination}`;
+      const message = translate(language, 'health.message.linkMissing', {
+        destination: link.destination,
+      });
       issues.push({
         id: createIssueId('broken-link', filePath, link.line, targetPath, message),
         kind: 'broken-link',
@@ -434,7 +471,7 @@ export async function analyzeDocumentHealth(
         line: link.line,
         message,
         relatedPath: targetPath,
-        fixHint: `请检查相对路径与文件名（当前解析为：${targetPath}）。`,
+        fixHint: translate(language, 'health.fix.linkMissing', { path: targetPath }),
       });
     }
   }
@@ -449,7 +486,9 @@ export async function analyzeDocumentHealth(
       }
       const resolvedImagePath = resolveLocalImagePath(reference.destination, imageBaseDirectory);
       if (resolvedImagePath && (await exists(resolvedImagePath))) continue;
-      const message = `缺失本地图片：${reference.destination}`;
+      const message = translate(language, 'health.message.missingImage', {
+        destination: reference.destination,
+      });
       issues.push({
         id: createIssueId('missing-image', filePath, reference.line, resolvedImagePath ?? reference.destination, message),
         kind: 'missing-image',
@@ -458,13 +497,13 @@ export async function analyzeDocumentHealth(
         line: reference.line,
         message,
         relatedPath: resolvedImagePath ?? reference.destination,
-        fixHint: '请修正图片引用路径，或将图片放回文档所在目录 / assets 目录。',
+        fixHint: translate(language, 'health.fix.missingImage'),
       });
     }
   }
 
   if (!cancelled) {
-    issues.push(...analyzeMarkdownCompatibility(markdown, filePath, options.extensions));
+    issues.push(...analyzeMarkdownCompatibility(markdown, filePath, options.extensions, language));
   }
 
   return {
@@ -502,6 +541,7 @@ export async function analyzeWorkspaceHealth(
       fileExists: input.fileExists,
       signal: input.signal,
       extensions: input.extensions,
+      language: input.language,
     });
     scannedDocuments += 1;
     scannedLinks += result.scannedLinks;
@@ -519,7 +559,7 @@ export async function analyzeWorkspaceHealth(
   }
 
   if (!cancelledBySignal && !preCancelled && input.assets) {
-    for (const issue of buildUnusedImageIssues(input.assets)) {
+    for (const issue of buildUnusedImageIssues(input.assets, input.language)) {
       if (issues.length >= maxIssues) {
         truncated = true;
         break;
@@ -549,7 +589,13 @@ export async function analyzeWorkspaceHealth(
   };
 }
 
-export function formatHealthIssueLocation(issue: DocumentHealthIssue): string {
+export function formatHealthIssueLocation(
+  issue: DocumentHealthIssue,
+  language: Language = 'zh-CN',
+): string {
   const name = fileNameOf(issue.filePath);
-  return issue.line > 0 ? `${name} · 第 ${issue.line} 行` : name;
+  if (language === 'zh-CN') {
+    return issue.line > 0 ? `${name} · 第 ${issue.line} 行` : name;
+  }
+  return issue.line > 0 ? translate(language, 'health.locationWithLine', { name, line: issue.line }) : name;
 }

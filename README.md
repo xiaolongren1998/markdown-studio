@@ -8,7 +8,8 @@ Markdown Studio 把「直接写源码」和「像写文档一样所见即所得�
 
 - 当前版本 `0.1.1` **预览版**，已提供 Windows x64 安装包（[下载页](https://xiaolongren1998.github.io/markdown-studio/download.html)）；稳定版尚未发布。
 - 仓库包含应用源码、测试与必要的工程配置，可直接本地构建与参与开发。
-- 面板文案与交互以中文为主，当前打包脚本面向 Windows（`x86_64-pc-windows-msvc`，NSIS / MSI），桌面层使用 Tauri 2。
+- 当前支持**简体中文（默认）**与 **English** 两种界面语言，可在「设置 → 外观 → 界面语言」即时切换并自动保存；首批迁移范围包括菜单栏、工具栏、查找栏、标签页、状态栏、快捷键与命令面板、编辑器（Crepe）菜单与占位文案等，其余界面仍在逐步迁移。
+- 当前打包脚本面向 Windows（`x86_64-pc-windows-msvc`，NSIS / MSI），桌面层使用 Tauri 2。
 
 ## 功能
 

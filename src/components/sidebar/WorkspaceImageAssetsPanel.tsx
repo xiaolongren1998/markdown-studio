@@ -13,6 +13,7 @@ import { appDialog } from '../dialogs/appDialogStore';
 import { runDeleteEntryFlow } from '../../services/file-service/fileDeleteFlow';
 import { InlineEditInput } from '../common/InlineEditInput';
 import { validateEntryName } from '../../features/workspace/entryName';
+import { useI18n } from '../../i18n/useI18n';
 
 interface OpenWorkspaceDocument {
   path: string;
@@ -48,6 +49,7 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
   openDocuments,
   onDocumentsUpdated,
 }, ref) {
+  const { language, t } = useI18n();
   const [scan, setScan] = useState<WorkspaceImageScanResult | null>(null);
   const [pendingTransactions, setPendingTransactions] = useState<WorkspaceImageRenameRecoveryItem[]>([]);
   const [recovering, setRecovering] = useState(false);
@@ -69,18 +71,18 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
       setPendingTransactions(transactions);
       if (transactions.length > 0) {
         setScan(null);
-        setError('检测到未完成的图片重命名事务。为保护文档和图片，已暂停资源管理操作；请先处理事务恢复。');
+        setError(t('images.errorPendingLock'));
         return;
       }
       const result = await imageService.scanWorkspaceImageAssets(workspacePath);
       setScan(result);
     } catch (cause) {
       setScan(null);
-      setError(cause instanceof Error ? cause.message : '扫描图片资源失败');
+      setError(cause instanceof Error ? cause.message : t('images.errorScanFailed'));
     } finally {
       setLoading(false);
     }
-  }, [workspacePath]);
+  }, [t, workspacePath]);
 
   useEffect(() => {
     void refresh();
@@ -106,9 +108,9 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
   const handleRecoverTransactions = async () => {
     if (!workspacePath || recovering || pendingTransactions.length === 0) return;
     const confirmed = await appDialog.confirm({
-      title: '恢复图片重命名事务',
-      message: `检测到 ${pendingTransactions.length} 个未完成的图片重命名事务。将根据事务阶段恢复未完成操作或完成已提交事务的清理；若发现文件被外部修改或恢复材料异常，会停止并保留现场。是否继续？`,
-      confirmLabel: '继续恢复',
+      title: t('images.recoverTitle'),
+      message: t('images.recoverMessage', { count: pendingTransactions.length }),
+      confirmLabel: t('images.recoverConfirm'),
     });
     if (!confirmed) return;
     setRecovering(true);
@@ -118,12 +120,16 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
       setPendingTransactions([]);
       setError(
         results.length > 0
-          ? `恢复处理完成：${results.map((item) => `${item.transactionId}（${item.phase}）`).join('；')}`
-          : '没有需要恢复的事务。',
+          ? t('images.recoverDone', {
+              items: results
+                .map((item) => t('images.recoverItem', { id: item.transactionId, phase: item.phase }))
+                .join('；'),
+            })
+          : t('images.recoverNothing'),
       );
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '恢复图片重命名事务失败；恢复材料已保留');
+      setError(cause instanceof Error ? cause.message : t('images.recoverFailed'));
       try {
         setPendingTransactions(await imageService.inspectWorkspaceImageRenameTransactions(workspacePath));
       } catch {
@@ -148,11 +154,16 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
         await navigator.clipboard.writeText(markdownReference);
         setCopiedPath(result.markdownPath);
       } catch {
-        setError(`图片已导入：${result.markdownPath}。但自动复制失败，请手动复制 Markdown 引用：${markdownReference}`);
+        setError(
+          t('images.importCopyFailed', {
+            path: result.markdownPath,
+            reference: markdownReference,
+          }),
+        );
       }
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '导入图片失败');
+      setError(cause instanceof Error ? cause.message : t('images.importFailed'));
     } finally {
       setImporting(false);
     }
@@ -170,14 +181,14 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
       setRenamingPath(null);
       return;
     }
-    const invalid = validateEntryName(nextName);
+    const invalid = validateEntryName(nextName, language);
     if (invalid) {
       setError(invalid);
       setRenamingPath(null);
       return;
     }
     if (!nextName.includes('.')) {
-      setError('请保留图片扩展名（例如 .png）');
+      setError(t('images.keepExtension'));
       setRenamingPath(null);
       return;
     }
@@ -196,16 +207,16 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
         for (const document of snapshot.documents) {
           const openDocument = openDocuments.find((item) => item.path.toLowerCase() === document.path.toLowerCase());
           if (openDocument?.dirty || openDocument?.externalModified) {
-            throw new Error(`文档存在未保存修改或外部版本冲突，请先处理后重试：${document.relativePath}`);
+            throw new Error(t('images.dirtyDocumentError', { path: document.relativePath }));
           }
           if (document.path.toLowerCase() === activeDocumentPath?.toLowerCase() && document.content !== activeMarkdown) {
-            throw new Error(`当前文档内容与磁盘版本不一致，请先保存或重新加载：${document.relativePath}`);
+            throw new Error(t('images.activeMismatchError', { path: document.relativePath }));
           }
 
           const newImagePath = path.replace(/[^\\/]+$/, nextName.trim());
           const plan = planMarkdownImageReferenceRename(document.content, document.path, path, newImagePath);
           if (plan.skippedReferences > 0) {
-            throw new Error(`文档包含无法安全定位的图片引用，已中止重命名：${document.relativePath}`);
+            throw new Error(t('images.unsafeReferenceError', { path: document.relativePath }));
           }
           if (plan.edits.length > 0) {
             totalEdits += plan.edits.length;
@@ -220,25 +231,38 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
         }
 
         if (totalEdits === 0) {
-          throw new Error('资源清单认为该图片可能已被引用，但未找到可精确重写的引用。为避免断链，未执行重命名。');
+          throw new Error(t('images.noEditableRefError'));
         }
 
         const preflight = await imageService.preflightWorkspaceImageRename(workspacePath, path, nextName.trim(), updates);
-        const preview = affected.map((item) => `• ${item.path}（${item.count} 处引用）`).join('\n');
+        const preview = affected
+          .map((item) => t('images.renamePreviewLine', { path: item.path, count: item.count }))
+          .join('\n');
         const confirmed = await appDialog.confirm({
-          title: '重命名已引用图片',
-          message: `即将重命名已引用图片：\n${fileName} → ${nextName.trim()}\n\n将更新 ${preflight.changedDocumentCount} 个文档，共 ${totalEdits} 处引用：\n${preview}\n\n系统会先准备备份和恢复日志，再执行可回滚提交。期间请勿关闭应用或修改这些文件。是否继续？`,
-          confirmLabel: '继续重命名',
+          title: t('images.renameReferencedTitle'),
+          message: t('images.renameReferencedMessage', {
+            from: fileName,
+            to: nextName.trim(),
+            documents: preflight.changedDocumentCount,
+            edits: totalEdits,
+            preview,
+          }),
+          confirmLabel: t('images.continueRename'),
         });
         if (!confirmed) return;
 
         const result = await imageService.executeWorkspaceImageRename(workspacePath, path, nextName.trim(), updates);
         await onDocumentsUpdated(updates.filter((item) => item.originalContent !== item.updatedContent));
-        setRenameMessage(`重命名事务已完成：更新 ${result.updatedDocumentCount} 个文档，事务编号 ${result.transactionId}`);
+        setRenameMessage(
+          t('images.renameDone', {
+            documents: result.updatedDocumentCount,
+            transactionId: result.transactionId,
+          }),
+        );
       }
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '重命名图片失败');
+      setError(cause instanceof Error ? cause.message : t('images.renameFailed'));
       try {
         setPendingTransactions(await imageService.inspectWorkspaceImageRenameTransactions(workspacePath));
       } catch {
@@ -258,9 +282,10 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
           name: fileName,
           path,
           isDir: false,
-          kindLabel: '图片',
+          kindLabel: t('images.kindLabel'),
           affectedTabCount: 0,
           dirtyTabCount: 0,
+          language,
         },
         {
           confirm: (options) => appDialog.confirm(options),
@@ -276,7 +301,7 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
       }
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '删除图片失败');
+      setError(cause instanceof Error ? cause.message : t('images.deleteFailed'));
     } finally {
       setDeletingPath(null);
     }
@@ -290,27 +315,27 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
   }));
 
   return (
-    <section className="workspace-image-assets" aria-label="图片资源管理" data-context-menu="image-panel">
+    <section className="workspace-image-assets" aria-label={t('images.aria')} data-context-menu="image-panel">
       <div className="image-assets-toolbar">
         <div className="image-assets-count">
-          {scan ? `共 ${scan.assets.length} 张图片` : '图片资源'}
+          {scan ? t('images.count', { count: scan.assets.length }) : t('images.title')}
         </div>
         <div className="image-assets-toolbar-actions">
-          <button type="button" className="image-assets-import" onClick={() => void handleImport()} disabled={!workspacePath || importing || renamingPath !== null || deletingPath !== null || pendingTransactions.length > 0} title="导入图片到当前文档的 assets 目录">
+          <button type="button" className="image-assets-import" onClick={() => void handleImport()} disabled={!workspacePath || importing || renamingPath !== null || deletingPath !== null || pendingTransactions.length > 0} title={t('images.importTitle')}>
             <Upload size={13} />
-            {importing ? '导入中…' : '导入图片'}
+            {importing ? t('images.importing') : t('images.import')}
           </button>
-          <button type="button" className="panel-close-btn" onClick={() => void refresh()} disabled={loading || importing || renamingPath !== null || deletingPath !== null} title="重新扫描">
+          <button type="button" className="panel-close-btn" onClick={() => void refresh()} disabled={loading || importing || renamingPath !== null || deletingPath !== null} title={t('images.rescanTitle')}>
             <RefreshCw size={13} />
           </button>
         </div>
       </div>
 
-      {loading && <div className="workspace-search-notice" role="status">正在扫描工作空间图片…</div>}
+      {loading && <div className="workspace-search-notice" role="status">{t('images.scanning')}</div>}
       {error && <div className="image-assets-error" role="alert">{error}</div>}
       {pendingTransactions.length > 0 && (
         <div className="image-assets-warning" role="alert">
-          <div>发现 {pendingTransactions.length} 个未完成事务，当前工作空间的图片扫描、删除和重命名已锁定。</div>
+          <div>{t('images.pendingNotice', { count: pendingTransactions.length })}</div>
           <div className="image-assets-toolbar-actions">
             <button
               type="button"
@@ -318,13 +343,13 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
               onClick={() => void handleRecoverTransactions()}
               disabled={recovering || loading}
             >
-              {recovering ? '恢复中…' : '恢复到操作前状态'}
+              {recovering ? t('images.recovering') : t('images.recoverAction')}
             </button>
           </div>
           {pendingTransactions.map((item) => (
             <div className="image-assets-missing-row" key={item.transactionId}>
               <code>{item.transactionId}</code>
-              <span>{item.phase} · {item.documentCount} 个文档</span>
+              <span>{t('images.pendingRowMeta', { phase: item.phase, count: item.documentCount })}</span>
             </div>
           ))}
         </div>
@@ -334,42 +359,44 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
       )}
       {copiedPath && (
         <div className="image-assets-import-success" role="status">
-          <Check size={13} /> 已导入并复制 Markdown 引用：<code>{copiedPath}</code>
+          <Check size={13} /> {t('images.importedAndCopied')}<code>{copiedPath}</code>
         </div>
       )}
 
       {scan && (
         <>
           <div className="image-assets-summary">
-            <span>已检查 {scan.scannedDocuments} 个文档</span>
-            <span>{scan.skippedLargeDocuments > 0 ? `跳过大文件 ${scan.skippedLargeDocuments} 个` : '文档扫描完整'}</span>
+            <span>{t('images.checkedDocuments', { count: scan.scannedDocuments })}</span>
+            <span>
+              {scan.skippedLargeDocuments > 0
+                ? t('images.skippedLarge', { count: scan.skippedLargeDocuments })
+                : t('images.scanComplete')}
+            </span>
           </div>
           {scan.skippedLargeDocuments > 0 && (
-            <div className="image-assets-warning">
-              存在超过 5 MiB 的文档，引用检查可能不完整。为避免误删，当前禁止删除图片。
-            </div>
+            <div className="image-assets-warning">{t('images.largeWarning')}</div>
           )}
 
           {audit && audit.missing.length > 0 && (
             <div className="image-assets-missing">
-              <div className="panel-section-label">当前文档缺失引用（{audit.missing.length}）</div>
+              <div className="panel-section-label">{t('images.missingTitle', { count: audit.missing.length })}</div>
               {audit.missing.map((item, index) => (
                 <div className="image-assets-missing-row" key={`${item.line}:${item.destination}:${index}`}>
-                  <span>第 {item.line} 行</span>
+                  <span>{t('images.lineNumber', { line: item.line })}</span>
                   <code title={item.destination}>{item.destination}</code>
                 </div>
               ))}
             </div>
           )}
 
-          <div className="image-assets-filters" role="group" aria-label="图片筛选">
-            <button type="button" className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>全部</button>
-            <button type="button" className={filter === 'referenced' ? 'active' : ''} onClick={() => setFilter('referenced')}>可能已引用</button>
-            <button type="button" className={filter === 'unused' ? 'active' : ''} onClick={() => setFilter('unused')}>未检测到引用</button>
+          <div className="image-assets-filters" role="group" aria-label={t('images.filterAria')}>
+            <button type="button" className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>{t('images.filterAll')}</button>
+            <button type="button" className={filter === 'referenced' ? 'active' : ''} onClick={() => setFilter('referenced')}>{t('images.filterReferenced')}</button>
+            <button type="button" className={filter === 'unused' ? 'active' : ''} onClick={() => setFilter('unused')}>{t('images.filterUnused')}</button>
           </div>
 
           {visibleAssets.length === 0 ? (
-            <div className="empty-panel-hint"><Image size={20} /><p>没有符合条件的图片资源。</p></div>
+            <div className="empty-panel-hint"><Image size={20} /><p>{t('images.emptyFiltered')}</p></div>
           ) : (
             <div className="image-assets-list">
               {visibleAssets.map((asset) => (
@@ -387,7 +414,7 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
                       <InlineEditInput
                         value={asset.fileName}
                         selectBaseName
-                        ariaLabel="重命名图片"
+                        ariaLabel={t('images.renameAria')}
                         onCommit={(next) => void commitRename(asset.path, asset.fileName, asset.referenced, next)}
                         onCancel={() => setRenamingPath(null)}
                       />
@@ -396,13 +423,19 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
                     )}
                     <div className="image-asset-meta">{asset.relativePath} · {formatBytes(asset.size)}</div>
                     <div className={asset.referenced ? 'image-asset-status referenced' : 'image-asset-status unused'}>
-                      {asset.referenced ? `可能已引用 · ${asset.referenceDocuments.length} 个文档` : '未检测到引用'}
+                      {asset.referenced
+                        ? t('images.referencedMeta', { count: asset.referenceDocuments.length })
+                        : t('images.unusedMeta')}
                     </div>
                   </div>
                   <button
                     type="button"
                     className="image-asset-rename"
-                    title={asset.referenced ? '重命名并同步更新工作空间引用' : '重命名未引用图片'}
+                    title={
+                      asset.referenced
+                        ? t('images.renameReferencedButtonTitle')
+                        : t('images.renameUnusedTitle')
+                    }
                     disabled={scan.skippedLargeDocuments > 0 || importing || renamingPath !== null || deletingPath !== null || pendingTransactions.length > 0}
                     onClick={() => startRename(asset.path)}
                   >
@@ -412,7 +445,7 @@ export const WorkspaceImageAssetsPanel = forwardRef<WorkspaceImageAssetsPanelHan
                     <button
                       type="button"
                       className="image-asset-delete"
-                      title="将未引用图片移到回收站"
+                      title={t('images.deleteTitle')}
                       disabled={scan.skippedLargeDocuments > 0 || importing || deletingPath !== null || renamingPath !== null || pendingTransactions.length > 0}
                       onClick={() => void handleDelete(asset.path, asset.fileName)}
                     >

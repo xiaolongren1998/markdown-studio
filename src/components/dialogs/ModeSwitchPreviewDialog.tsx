@@ -3,9 +3,9 @@ import { X } from 'lucide-react';
 import { copyTextToClipboard } from '../../utils/clipboard';
 import {
   MODE_SWITCH_PREVIEW_MAX_CHARS,
-  type ModeSwitchChangeCategory,
   type ModeSwitchPreview,
 } from '../../features/editor/modeSwitchPreview';
+import { useI18n } from '../../i18n/useI18n';
 
 type ModeSwitchPreviewDialogProps = {
   open: boolean;
@@ -19,12 +19,6 @@ type ModeSwitchPreviewDialogProps = {
   onDontAskAgainChange: (checked: boolean) => void;
   onCancel: () => void;
   onContinue: () => void;
-};
-
-const CATEGORY_LABELS: Record<ModeSwitchChangeCategory, string> = {
-  format: '排版',
-  structure: '结构',
-  text: '文本',
 };
 
 function formatLargeDocumentLimit(): string {
@@ -47,6 +41,7 @@ export const ModeSwitchPreviewDialog = memo(function ModeSwitchPreviewDialog({
   onCancel,
   onContinue,
 }: ModeSwitchPreviewDialogProps) {
+  const { t } = useI18n();
   const [showFullDiff, setShowFullDiff] = useState(false);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
 
@@ -94,16 +89,16 @@ export const ModeSwitchPreviewDialog = memo(function ModeSwitchPreviewDialog({
         className="modal-card mode-switch-preview-card"
         role="dialog"
         aria-modal="true"
-        aria-label="模式切换前差异预览"
+        aria-label={t('modeSwitchDialog.aria')}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">
-          <h3>模式切换前保真预览 · {fileName}</h3>
+          <h3>{t('modeSwitchDialog.title', { fileName })}</h3>
           <button
             type="button"
             className="panel-close-btn"
             onClick={onCancel}
-            aria-label="关闭差异预览"
+            aria-label={t('modeSwitchDialog.closeAria')}
           >
             <X size={16} />
           </button>
@@ -111,42 +106,49 @@ export const ModeSwitchPreviewDialog = memo(function ModeSwitchPreviewDialog({
         <div className="modal-body mode-switch-preview-body">
           {loading ? (
             <p className="mode-switch-preview-status" role="status">
-              正在计算切换到可视化模式后的 Markdown 差异…
+              {t('modeSwitchDialog.loading')}
             </p>
           ) : null}
 
           {!loading && error ? (
             <>
               <p className="history-error" role="alert">
-                差异预览计算失败：{error}
+                {t('modeSwitchDialog.errorPrefix', { error })}
               </p>
-              <p className="mode-switch-preview-note">
-                仍可继续切换到可视化模式，或取消并留在源码模式。原始 Markdown 保持不变。
-              </p>
+              <p className="mode-switch-preview-note">{t('modeSwitchDialog.errorNote')}</p>
             </>
           ) : null}
 
           {!loading && !error && skippedLargeDocument ? (
             <p className="mode-switch-preview-notice" role="status">
-              文档较大（超过 {formatLargeDocumentLimit()} 字符），已跳过完整差异分析。继续切换将直接进入可视化模式，原始 Markdown 不会被修改。
+              {t('modeSwitchDialog.largeNotice', { limit: formatLargeDocumentLimit() })}
             </p>
           ) : null}
 
           {!loading && !error && !skippedLargeDocument && hasPreview && preview ? (
             <>
               <div className="mode-switch-preview-summary">
-                <span>新增 +{preview.summary.added} / 删除 -{preview.summary.removed}</span>
-                <span>共 {preview.summary.itemCount} 项提示</span>
+                <span>
+                  {t('modeSwitchDialog.summary', {
+                    added: preview.summary.added,
+                    removed: preview.summary.removed,
+                  })}
+                </span>
+                <span>
+                  {t('modeSwitchDialog.itemCount', { count: preview.summary.itemCount })}
+                </span>
                 {highRiskCount > 0 ? (
-                  <span className="mode-switch-preview-high-count">高风险 {highRiskCount} 项</span>
+                  <span className="mode-switch-preview-high-count">
+                    {t('modeSwitchDialog.highRiskCount', { count: highRiskCount })}
+                  </span>
                 ) : null}
-                {preview.summary.truncated ? <span>（部分差异已截断）</span> : null}
+                {preview.summary.truncated ? (
+                  <span>{t('modeSwitchDialog.truncated')}</span>
+                ) : null}
               </div>
 
               {preview.formattingOnly ? (
-                <p className="mode-switch-preview-note">
-                  仅检测到排版格式变化，Markdown 语义与文本内容保持不变。
-                </p>
+                <p className="mode-switch-preview-note">{t('modeSwitchDialog.formattingOnly')}</p>
               ) : null}
 
               <ul className="mode-switch-preview-items">
@@ -159,11 +161,15 @@ export const ModeSwitchPreviewDialog = memo(function ModeSwitchPreviewDialog({
                   >
                     <div className="mode-switch-preview-item-head">
                       <span className="mode-switch-preview-badge">
-                        {item.risk === 'high' ? '高风险' : CATEGORY_LABELS[item.category]}
+                        {item.risk === 'high'
+                          ? t('modeSwitchDialog.badgeHighRisk')
+                          : t(`modeSwitchDialog.category.${item.category}`)}
                       </span>
                       <span className="mode-switch-preview-item-title">{item.title}</span>
                       {item.line !== null ? (
-                        <span className="mode-switch-preview-item-line">第 {item.line} 行</span>
+                        <span className="mode-switch-preview-item-line">
+                          {t('modeSwitchDialog.lineNumber', { line: item.line })}
+                        </span>
                       ) : null}
                     </div>
                     <p className="mode-switch-preview-item-detail">{item.detail}</p>
@@ -173,17 +179,15 @@ export const ModeSwitchPreviewDialog = memo(function ModeSwitchPreviewDialog({
 
               {showFullDiff ? (
                 preview.summary.added === 0 && preview.summary.removed === 0 ? (
-                  <p className="mode-switch-preview-note">
-                    原始 Markdown 与切换后 Markdown 文本一致，未检测到逐行差异。
-                  </p>
+                  <p className="mode-switch-preview-note">{t('modeSwitchDialog.noLineDiff')}</p>
                 ) : (
                   <>
                     <div className="mode-switch-preview-diff-heading">
-                      <span>原始 Markdown（-）与切换后 Markdown（+）</span>
+                      <span>{t('modeSwitchDialog.diffHeading')}</span>
                     </div>
                     <div
                       className="history-diff mode-switch-preview-diff"
-                      aria-label="原始 Markdown 与切换后 Markdown 差异（只读）"
+                      aria-label={t('modeSwitchDialog.diffAria')}
                     >
                       {preview.diff.lines.map((line, index) => (
                         <div key={index} className={`history-diff-line ${line.kind}`}>
@@ -211,7 +215,7 @@ export const ModeSwitchPreviewDialog = memo(function ModeSwitchPreviewDialog({
                 checked={dontAskAgain}
                 onChange={(event) => onDontAskAgainChange(event.target.checked)}
               />
-              本次会话不再提示
+              {t('modeSwitchDialog.skipSession')}
             </label>
           ) : null}
           {!loading && hasPreview ? (
@@ -221,7 +225,9 @@ export const ModeSwitchPreviewDialog = memo(function ModeSwitchPreviewDialog({
               aria-expanded={showFullDiff}
               onClick={() => setShowFullDiff((previous) => !previous)}
             >
-              {showFullDiff ? '收起完整差异' : '查看完整差异'}
+              {showFullDiff
+                ? t('modeSwitchDialog.collapseDiff')
+                : t('modeSwitchDialog.expandDiff')}
             </button>
           ) : null}
           <button
@@ -229,15 +235,17 @@ export const ModeSwitchPreviewDialog = memo(function ModeSwitchPreviewDialog({
             className="secondary-btn"
             onClick={() => void handleCopyOriginal()}
           >
-            复制原 Markdown
+            {t('modeSwitchDialog.copyOriginal')}
           </button>
           {copyStatus !== 'idle' ? (
             <span className="mode-switch-preview-copy-status" role="status">
-              {copyStatus === 'copied' ? '已复制原 Markdown' : '复制失败，请手动复制'}
+              {copyStatus === 'copied'
+                ? t('modeSwitchDialog.copied')
+                : t('modeSwitchDialog.copyFailed')}
             </span>
           ) : null}
           <button type="button" className="secondary-btn" onClick={onCancel}>
-            取消（留在源码）
+            {t('modeSwitchDialog.cancelStaySource')}
           </button>
           <button
             type="button"
@@ -245,7 +253,7 @@ export const ModeSwitchPreviewDialog = memo(function ModeSwitchPreviewDialog({
             disabled={loading}
             onClick={onContinue}
           >
-            继续切换
+            {t('modeSwitchDialog.continue')}
           </button>
         </div>
       </div>

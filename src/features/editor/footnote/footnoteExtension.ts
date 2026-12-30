@@ -3,6 +3,16 @@ import { Plugin, Selection } from '@milkdown/kit/prose/state';
 import type { EditorView, NodeView, ViewMutationRecord } from '@milkdown/kit/prose/view';
 import { $prose } from '@milkdown/kit/utils';
 import { normalizeFootnoteIdentifier } from '../../../core/markdown/footnote';
+import { translate, type TranslationKey } from '../../../i18n';
+import { useSettingsStore } from '../../../stores/settingsStore';
+
+function ft(
+  key: TranslationKey,
+  vars?: Record<string, string | number>,
+  fallback?: string,
+): string {
+  return translate(useSettingsStore.getState().language, key, vars, fallback);
+}
 
 export const FOOTNOTE_HIGHLIGHT_DURATION_MS = 1200;
 const SOURCE_EXCERPT_MAX_LENGTH = 42;
@@ -351,8 +361,8 @@ class FootnoteReferenceNodeView implements RegisteredReference, NodeView {
     this.link.setAttribute(
       'aria-label',
       displayNumber === null
-        ? `脚注 ${this.label}：未找到对应定义`
-        : `脚注 ${displayNumber}：跳转到脚注定义`,
+        ? ft('footnote.refMissing', { label: this.label })
+        : ft('footnote.refJump', { number: displayNumber }),
     );
     this.link.href = `#footnote-def-${encodeURIComponent(this.currentKey)}`;
   }
@@ -424,7 +434,7 @@ class FootnoteDefinitionNodeView implements RegisteredDefinition, NodeView {
     dom.dataset.footnoteKey = this.currentKey;
     dom.dataset.label = this.label;
     dom.tabIndex = -1;
-    dom.setAttribute('aria-label', `脚注定义：${this.label}`);
+    dom.setAttribute('aria-label', ft('footnote.defAria', { label: this.label }));
     dom.addEventListener('mouseenter', this.handleMouseEnter);
     dom.addEventListener('mouseleave', this.handleMouseLeave);
 
@@ -440,7 +450,7 @@ class FootnoteDefinitionNodeView implements RegisteredDefinition, NodeView {
     const labelEl = document.createElement('span');
     labelEl.className = 'footnote-definition-label';
     labelEl.textContent = `[^${this.label}]`;
-    labelEl.title = `脚注标识符 ${this.label}（只读，避免破坏引用）`;
+    labelEl.title = ft('footnote.idTitle', { label: this.label });
 
     const sourceEl = document.createElement('a');
     sourceEl.className = 'footnote-definition-source';
@@ -457,7 +467,7 @@ class FootnoteDefinitionNodeView implements RegisteredDefinition, NodeView {
     const initialText = collectDefinitionContentText(node);
     previewEl.textContent = initialText
       ? truncateText(initialText, PREVIEW_TEXT_MAX_LENGTH)
-      : '（空脚注）';
+      : ft('footnote.empty');
     previewEl.title = initialText;
 
     const actions = document.createElement('span');
@@ -488,8 +498,8 @@ class FootnoteDefinitionNodeView implements RegisteredDefinition, NodeView {
       deleteButton.type = 'button';
       deleteButton.className = 'footnote-delete';
       deleteButton.dataset.footnoteDelete = 'true';
-      deleteButton.setAttribute('aria-label', `删除脚注 ${this.label}`);
-      deleteButton.textContent = '删除';
+      deleteButton.setAttribute('aria-label', ft('footnote.deleteAria', { label: this.label }));
+      deleteButton.textContent = ft('footnote.delete');
       deleteButton.addEventListener('click', this.handleDelete);
       actions.appendChild(deleteButton);
     }
@@ -545,11 +555,13 @@ class FootnoteDefinitionNodeView implements RegisteredDefinition, NodeView {
   private updateToggleLabel(): void {
     if (!this.toggleButton) return;
     const collapsed = this.collapsed;
-    this.toggleButton.textContent = collapsed ? '展开' : '收起';
+    this.toggleButton.textContent = collapsed ? ft('footnote.expand') : ft('footnote.collapse');
     this.toggleButton.setAttribute('aria-expanded', String(!collapsed));
     this.toggleButton.setAttribute(
       'aria-label',
-      collapsed ? `展开脚注 ${this.label}` : `收起脚注 ${this.label}`,
+      collapsed
+        ? ft('footnote.expandAria', { label: this.label })
+        : ft('footnote.collapseAria', { label: this.label }),
     );
   }
 
@@ -663,43 +675,46 @@ class FootnoteDefinitionNodeView implements RegisteredDefinition, NodeView {
     source: FootnoteSourceExcerpt | null,
     contentText: string,
   ): void {
-    this.numberEl.textContent = referenced && number !== null ? `${number}.` : '未引用';
+    this.numberEl.textContent =
+      referenced && number !== null ? `${number}.` : ft('footnote.unreferenced');
     this.dom.classList.toggle('is-unreferenced', !referenced);
     this.dom.dataset.footnoteNumber =
       referenced && number !== null ? String(number) : '';
     this.dom.setAttribute(
       'aria-label',
       referenced && number !== null
-        ? `脚注 ${number}：${this.label}`
-        : `未引用的脚注定义：${this.label}`,
+        ? ft('footnote.refBadgeAria', { number, label: this.label })
+        : ft('footnote.unreferencedAria', { label: this.label }),
     );
     this.backLink.hidden = !referenced;
     this.backLink.tabIndex = referenced ? 0 : -1;
     this.backLink.href = `#footnote-ref-${encodeURIComponent(this.currentKey)}`;
     this.backLink.setAttribute(
       'aria-label',
-      referenced && number !== null ? `返回引用 ${number}` : `返回引用 ${this.label}`,
+      referenced && number !== null
+        ? ft('footnote.backRef', { number })
+        : ft('footnote.backRefLabel', { label: this.label }),
     );
 
     if (referenced && source) {
       this.sourceEl.hidden = false;
       this.sourceEl.tabIndex = 0;
-      this.sourceEl.textContent = `引用自：${source.short}`;
-      this.sourceEl.title = `引用自：${source.full}`;
-      this.sourceEl.setAttribute('aria-label', `返回引用位置：${source.full}`);
+      this.sourceEl.textContent = ft('footnote.sourceFrom', { source: source.short });
+      this.sourceEl.title = ft('footnote.sourceFrom', { source: source.full });
+      this.sourceEl.setAttribute('aria-label', ft('footnote.sourceAria', { source: source.full }));
       this.sourceEl.href = `#footnote-ref-${encodeURIComponent(this.currentKey)}`;
     } else {
       this.sourceEl.hidden = true;
       this.sourceEl.tabIndex = -1;
       this.sourceEl.textContent = '';
       this.sourceEl.removeAttribute('title');
-      this.sourceEl.setAttribute('aria-label', '返回引用位置');
+      this.sourceEl.setAttribute('aria-label', ft('footnote.sourceAriaPlain'));
     }
 
     const normalizedContent = normalizeExcerptText(contentText);
     this.previewEl.textContent = normalizedContent
       ? truncateText(normalizedContent, PREVIEW_TEXT_MAX_LENGTH)
-      : '（空脚注）';
+      : ft('footnote.empty');
     this.previewEl.title = normalizedContent;
   }
 
@@ -712,10 +727,10 @@ class FootnoteDefinitionNodeView implements RegisteredDefinition, NodeView {
       this.dom.dataset.footnoteKey = this.currentKey;
       this.dom.dataset.label = this.label;
       this.labelEl.textContent = `[^${this.label}]`;
-      this.labelEl.title = `脚注标识符 ${this.label}（只读，避免破坏引用）`;
+      this.labelEl.title = ft('footnote.idTitle', { label: this.label });
       this.backLink.href = `#footnote-ref-${encodeURIComponent(this.currentKey)}`;
       this.sourceEl.href = `#footnote-ref-${encodeURIComponent(this.currentKey)}`;
-      this.deleteButton?.setAttribute('aria-label', `删除脚注 ${this.label}`);
+      this.deleteButton?.setAttribute('aria-label', ft('footnote.deleteAria', { label: this.label }));
       this.updateToggleLabel();
       this.coordinator.refresh(this.view.state.doc);
     }

@@ -1,3 +1,6 @@
+import { translate, type TranslationKey } from '../../i18n';
+import type { Language } from '../../types/settings';
+
 export type FrontMatterValueType = 'string' | 'number' | 'boolean' | 'date' | 'list';
 export type FrontMatterFieldValue = string | boolean | string[];
 
@@ -15,6 +18,22 @@ export const FRONT_MATTER_COMPLEX_REASON_LABELS: Record<FrontMatterComplexReason
   nested: '嵌套结构',
   unsupported: '不支持的 YAML 结构',
 };
+
+const FRONT_MATTER_COMPLEX_REASON_KEYS: Record<FrontMatterComplexReason, TranslationKey> = {
+  comment: 'frontMatter.reason.comment',
+  anchor: 'frontMatter.reason.anchor',
+  'block-scalar': 'frontMatter.reason.block-scalar',
+  nested: 'frontMatter.reason.nested',
+  unsupported: 'frontMatter.reason.unsupported',
+};
+
+export function getFrontMatterComplexReasonLabel(
+  reason: FrontMatterComplexReason,
+  language: Language = 'zh-CN',
+): string {
+  if (language === 'zh-CN') return FRONT_MATTER_COMPLEX_REASON_LABELS[reason];
+  return translate(language, FRONT_MATTER_COMPLEX_REASON_KEYS[reason]);
+}
 
 export interface FrontMatterEntry {
   key: string;

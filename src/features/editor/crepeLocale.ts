@@ -4,65 +4,87 @@ import type { ImageBlockFeatureConfig } from '@milkdown/crepe/feature/image-bloc
 import type { LinkTooltipFeatureConfig } from '@milkdown/crepe/feature/link-tooltip';
 import type { PlaceholderFeatureConfig } from '@milkdown/crepe/feature/placeholder';
 import type { ToolbarFeatureConfig } from '@milkdown/crepe/feature/toolbar';
+import { getTranslator } from '../../i18n';
+import type { Language } from '../../types/settings';
 
-export const crepeBlockEditLocale: BlockEditFeatureConfig = {
-  textGroup: {
-    label: '文本',
-    text: { label: '正文' },
-    h1: { label: '一级标题' },
-    h2: { label: '二级标题' },
-    h3: { label: '三级标题' },
-    h4: { label: '四级标题' },
-    h5: { label: '五级标题' },
-    h6: { label: '六级标题' },
-    quote: { label: '引用' },
-    divider: { label: '分割线' },
-  },
-  listGroup: {
-    label: '列表',
-    bulletList: { label: '无序列表' },
-    orderedList: { label: '有序列表' },
-    taskList: { label: '任务列表' },
-  },
-  advancedGroup: {
-    label: '高级',
-    image: { label: '图片' },
-    codeBlock: { label: '代码块' },
-    table: { label: '表格' },
-    math: { label: '公式' },
-  },
-};
+export interface CrepeLocales {
+  blockEdit: BlockEditFeatureConfig;
+  placeholder: PlaceholderFeatureConfig;
+  toolbar: ToolbarFeatureConfig;
+  imageBlock: ImageBlockFeatureConfig;
+  codeMirror: Omit<CodeMirrorFeatureConfig, 'onCopy'>;
+  linkTooltip: LinkTooltipFeatureConfig;
+}
 
-export const crepePlaceholderLocale: PlaceholderFeatureConfig = {
-  text: '请输入内容...',
-};
+export function createCrepeLocales(language: Language | string = 'zh-CN'): CrepeLocales {
+  const t = getTranslator(language);
+  return {
+    blockEdit: {
+      textGroup: {
+        label: t('crepe.group.text'),
+        text: { label: t('crepe.block.paragraph') },
+        h1: { label: t('crepe.block.h1') },
+        h2: { label: t('crepe.block.h2') },
+        h3: { label: t('crepe.block.h3') },
+        h4: { label: t('crepe.block.h4') },
+        h5: { label: t('crepe.block.h5') },
+        h6: { label: t('crepe.block.h6') },
+        quote: { label: t('crepe.block.quote') },
+        divider: { label: t('crepe.block.divider') },
+      },
+      listGroup: {
+        label: t('crepe.group.list'),
+        bulletList: { label: t('crepe.block.bulletList') },
+        orderedList: { label: t('crepe.block.orderedList') },
+        taskList: { label: t('crepe.block.taskList') },
+      },
+      advancedGroup: {
+        label: t('crepe.group.advanced'),
+        image: { label: t('crepe.block.image') },
+        codeBlock: { label: t('crepe.block.codeBlock') },
+        table: { label: t('crepe.block.table') },
+        math: { label: t('crepe.block.math') },
+      },
+    },
+    placeholder: {
+      text: t('crepe.placeholder'),
+    },
+    toolbar: {
+      boldLabel: t('crepe.toolbar.bold'),
+      italicLabel: t('crepe.toolbar.italic'),
+      strikethroughLabel: t('crepe.toolbar.strikethrough'),
+      codeLabel: t('crepe.toolbar.code'),
+      latexLabel: t('crepe.toolbar.latex'),
+      linkLabel: t('crepe.toolbar.link'),
+    },
+    imageBlock: {
+      inlineUploadButton: t('crepe.image.upload'),
+      inlineUploadPlaceholderText: t('crepe.image.uploadPlaceholder'),
+      blockUploadButton: t('crepe.image.blockUpload'),
+      blockCaptionPlaceholderText: t('crepe.image.caption'),
+      blockUploadPlaceholderText: t('crepe.image.blockUploadPlaceholder'),
+    },
+    codeMirror: {
+      searchPlaceholder: t('crepe.code.searchPlaceholder'),
+      noResultText: t('crepe.code.noResult'),
+      copyText: t('crepe.code.copy'),
+      previewToggleText: (previewOnlyMode: boolean) =>
+        previewOnlyMode ? t('crepe.code.edit') : t('crepe.code.hide'),
+      previewLabel: t('crepe.code.preview'),
+      previewLoading: t('crepe.code.loading'),
+    },
+    linkTooltip: {
+      inputPlaceholder: t('crepe.link.placeholder'),
+    },
+  };
+}
 
-export const crepeToolbarLocale: ToolbarFeatureConfig = {
-  boldLabel: '加粗',
-  italicLabel: '斜体',
-  strikethroughLabel: '删除线',
-  codeLabel: '行内代码',
-  latexLabel: '行内公式',
-  linkLabel: '链接',
-};
+const defaultLocales = createCrepeLocales('zh-CN');
 
-export const crepeImageBlockLocale: ImageBlockFeatureConfig = {
-  inlineUploadButton: '上传',
-  inlineUploadPlaceholderText: '或粘贴链接',
-  blockUploadButton: '上传图片',
-  blockCaptionPlaceholderText: '输入图片说明',
-  blockUploadPlaceholderText: '或粘贴链接',
-};
-
-export const crepeCodeMirrorLocale: Omit<CodeMirrorFeatureConfig, 'onCopy'> = {
-  searchPlaceholder: '搜索语言',
-  noResultText: '无匹配结果',
-  copyText: '复制',
-  previewToggleText: (previewOnlyMode: boolean) => (previewOnlyMode ? '编辑' : '隐藏'),
-  previewLabel: '预览',
-  previewLoading: '加载中...',
-};
-
-export const crepeLinkTooltipLocale: LinkTooltipFeatureConfig = {
-  inputPlaceholder: '粘贴链接...',
-};
+export const crepeBlockEditLocale: BlockEditFeatureConfig = defaultLocales.blockEdit;
+export const crepePlaceholderLocale: PlaceholderFeatureConfig = defaultLocales.placeholder;
+export const crepeToolbarLocale: ToolbarFeatureConfig = defaultLocales.toolbar;
+export const crepeImageBlockLocale: ImageBlockFeatureConfig = defaultLocales.imageBlock;
+export const crepeCodeMirrorLocale: Omit<CodeMirrorFeatureConfig, 'onCopy'> =
+  defaultLocales.codeMirror;
+export const crepeLinkTooltipLocale: LinkTooltipFeatureConfig = defaultLocales.linkTooltip;

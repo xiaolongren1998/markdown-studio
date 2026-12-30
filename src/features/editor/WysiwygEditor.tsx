@@ -1,4 +1,4 @@
-import { forwardRef, memo, useEffect, useImperativeHandle, useRef, type CSSProperties } from 'react';
+import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, type CSSProperties } from 'react';
 import { Crepe } from '@milkdown/crepe';
 import { editorViewCtx, parserCtx, serializerCtx } from '@milkdown/kit/core';
 import { Plugin, PluginKey, TextSelection, type EditorState, type Selection } from '@milkdown/kit/prose/state';
@@ -54,14 +54,8 @@ import {
   type MarkdownExtensionsConfig,
 } from '../../core/markdown/extensions';
 import { computeSelectionStats, type SelectionStats } from '../../core/markdown/outline';
-import {
-  crepeBlockEditLocale,
-  crepeCodeMirrorLocale,
-  crepeImageBlockLocale,
-  crepeLinkTooltipLocale,
-  crepePlaceholderLocale,
-  crepeToolbarLocale,
-} from './crepeLocale';
+import { createCrepeLocales } from './crepeLocale';
+import { useI18n } from '../../i18n/useI18n';
 import { tableColumnMenuIcon, tableRowMenuIcon } from './crepeTableIcons';
 import '@milkdown/crepe/theme/common/style.css';
 import '@milkdown/crepe/theme/frame.css';
@@ -379,12 +373,14 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
     ref,
   ) {
     const containerRef = useRef<HTMLDivElement | null>(null);
+    const { language } = useI18n();
+    const crepeLocales = useMemo(() => createCrepeLocales(language), [language]);
+    const buildKey = `${markdownExtensionsKey(extensions)}|${language}`;
     const crepeRef = useRef<Crepe | null>(null);
     const latestMarkdownRef = useRef<string>(initialValue);
     const extensionConfigRef = useRef(normalizeMarkdownExtensions(extensions));
     extensionConfigRef.current = normalizeMarkdownExtensions(extensions);
-    const extensionsKey = markdownExtensionsKey(extensions);
-    const lastExtensionsKeyRef = useRef(extensionsKey);
+    const lastExtensionsKeyRef = useRef(buildKey);
     const outlineHeadingCountRef = useRef(0);
     const initialValueRef = useRef(initialValue);
     initialValueRef.current = initialValue;
@@ -817,8 +813,8 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           centerActiveCaretInScrollContainer(root);
         });
       };
-      const preserveLatestMarkdown = lastExtensionsKeyRef.current !== extensionsKey;
-      lastExtensionsKeyRef.current = extensionsKey;
+      const preserveLatestMarkdown = lastExtensionsKeyRef.current !== buildKey;
+      lastExtensionsKeyRef.current = buildKey;
       const initialDocument = preserveLatestMarkdown && !readOnly
         ? latestMarkdownRef.current
         : initialValueRef.current;
@@ -853,21 +849,21 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
           [Crepe.Feature.Table]: true,
         },
         featureConfigs: {
-          [Crepe.Feature.BlockEdit]: crepeBlockEditLocale,
-          [Crepe.Feature.Placeholder]: crepePlaceholderLocale,
-          [Crepe.Feature.Toolbar]: crepeToolbarLocale,
-          [Crepe.Feature.LinkTooltip]: crepeLinkTooltipLocale,
+          [Crepe.Feature.BlockEdit]: crepeLocales.blockEdit,
+          [Crepe.Feature.Placeholder]: crepeLocales.placeholder,
+          [Crepe.Feature.Toolbar]: crepeLocales.toolbar,
+          [Crepe.Feature.LinkTooltip]: crepeLocales.linkTooltip,
           [Crepe.Feature.Table]: {
             selectCellOnClick: false,
             colDragHandleIcon: tableColumnMenuIcon,
             rowDragHandleIcon: tableRowMenuIcon,
           },
           [Crepe.Feature.CodeMirror]: {
-            ...crepeCodeMirrorLocale,
+            ...crepeLocales.codeMirror,
             onCopy: () => copyFeedback.onCopy(),
           },
           [Crepe.Feature.ImageBlock]: {
-            ...crepeImageBlockLocale,
+            ...crepeLocales.imageBlock,
             onUpload: async (file: File) => {
               if (onUploadImageRef.current) {
                 return onUploadImageRef.current(file);
@@ -1373,7 +1369,7 @@ export const WysiwygEditor = memo(forwardRef<EditorHandle, WysiwygEditorProps>(
         blockDrag.destroy();
         crepe.destroy();
       };
-    }, [readOnly, readOnly ? undefined : docVersion, extensionsKey]);
+    }, [readOnly, readOnly ? undefined : docVersion, buildKey, crepeLocales]);
 
     useEffect(() => {
       const root = containerRef.current;

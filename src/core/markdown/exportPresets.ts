@@ -1,6 +1,8 @@
 import type { ExportTheme, PdfPageSize } from './exporter';
 import { sanitizePageTemplate } from './exportEnhancements';
 import { isPandocExportFormat, type PandocExportFormat } from './pandocExport';
+import { translate } from '../../i18n';
+import type { Language } from '../../types/settings';
 
 export type ExportFormat = 'html' | 'pdf' | PandocExportFormat;
 
@@ -116,15 +118,18 @@ export function normalizeExportPresetName(name: string): string {
 
 export function validateExportPresetName(
   name: string,
+  language: Language = 'zh-CN',
 ): { ok: true; name: string } | { ok: false; error: string } {
   const normalized = normalizeExportPresetName(name);
   if (!normalized) {
-    return { ok: false, error: '预设名称不能为空' };
+    return { ok: false, error: translate(language, 'export.preset.nameEmpty') };
   }
   if (normalized.length > EXPORT_PRESET_NAME_MAX_LENGTH) {
     return {
       ok: false,
-      error: `预设名称不能超过 ${EXPORT_PRESET_NAME_MAX_LENGTH} 个字符`,
+      error: translate(language, 'export.preset.nameTooLong', {
+        max: EXPORT_PRESET_NAME_MAX_LENGTH,
+      }),
     };
   }
   return { ok: true, name: normalized };

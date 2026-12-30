@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import type { EditorMode } from '../../core/document/types';
 import { getShortcutLabel } from '../../core/commands/commandRegistry';
+import { useI18n } from '../../i18n/useI18n';
 import type { ThemeMode } from '../../types/settings';
 
 interface ToolbarProps {
@@ -81,21 +82,27 @@ export function Toolbar({
   onNavigateBack,
   onNavigateForward,
 }: ToolbarProps) {
+  const { t } = useI18n();
   const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
-  const themeLabel = theme === 'light' ? '浅色' : theme === 'dark' ? '深色' : '跟随系统';
+  const themeLabel =
+    theme === 'light'
+      ? t('toolbar.themeLight')
+      : theme === 'dark'
+        ? t('toolbar.themeDark')
+        : t('toolbar.themeSystem');
   const shortcut = (commandId: string) => {
     const label = getShortcutLabel(commandId, keybindings).split(' / ')[0];
     return label ? ` (${label})` : '';
   };
 
   return (
-    <div className="toolbar" role="toolbar" aria-label="快捷工具栏">
+    <div className="toolbar" role="toolbar" aria-label={t('toolbar.label')}>
       <div className="toolbar-group">
         <button
           type="button"
           className={`icon-btn ${showSidebar ? 'active' : ''}`}
           onClick={onToggleSidebar}
-          title={`切换左侧文件栏${shortcut('view.toggleSidebar')}`}
+          title={t('toolbar.toggleSidebar', { shortcut: shortcut('view.toggleSidebar') })}
         >
           <PanelLeft size={15} />
         </button>
@@ -105,8 +112,8 @@ export function Toolbar({
           className="icon-btn"
           disabled={!canNavigateBack}
           onClick={onNavigateBack}
-          title={`导航后退${shortcut('nav.back')}`}
-          aria-label="导航后退"
+          title={t('toolbar.navBack', { shortcut: shortcut('nav.back') })}
+          aria-label={t('toolbar.navBack', { shortcut: '' }).trim()}
         >
           <ArrowLeft size={15} />
         </button>
@@ -115,72 +122,87 @@ export function Toolbar({
           className="icon-btn"
           disabled={!canNavigateForward}
           onClick={onNavigateForward}
-          title={`导航前进${shortcut('nav.forward')}`}
-          aria-label="导航前进"
+          title={t('toolbar.navForward', { shortcut: shortcut('nav.forward') })}
+          aria-label={t('toolbar.navForward', { shortcut: '' }).trim()}
         >
           <ArrowRight size={15} />
         </button>
         <div className="toolbar-sep" />
-        <button type="button" className="icon-btn" onClick={onNew} title={`新建文档${shortcut('file.new')}`}>
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onNew}
+          title={t('toolbar.new', { shortcut: shortcut('file.new') })}
+        >
           <FilePlus size={15} />
-          <span>新建</span>
+          <span>{t('toolbar.newLabel')}</span>
         </button>
-        <button type="button" className="icon-btn" onClick={onOpen} title={`打开文件${shortcut('file.open')}`}>
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onOpen}
+          title={t('toolbar.open', { shortcut: shortcut('file.open') })}
+        >
           <FolderOpen size={15} />
-          <span>打开</span>
+          <span>{t('toolbar.openLabel')}</span>
         </button>
         <button
           type="button"
           className={`icon-btn ${dirty ? 'accent-dot' : ''}`}
           onClick={onSave}
-          title={`保存文件${shortcut('file.save')}`}
+          title={t('toolbar.save', { shortcut: shortcut('file.save') })}
         >
           <Save size={15} />
-          <span>保存</span>
+          <span>{t('toolbar.saveLabel')}</span>
         </button>
         <div className="toolbar-sep" />
-        <button type="button" className="icon-btn" onClick={onInsertImage} title="插入图片到 assets/">
+        <button type="button" className="icon-btn" onClick={onInsertImage} title={t('toolbar.insertImage')}>
           <ImagePlus size={15} />
         </button>
-        <button type="button" className="icon-btn" onClick={onOpenFind} title={`查找与替换${shortcut('edit.find')}`}>
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onOpenFind}
+          title={t('toolbar.find', { shortcut: shortcut('edit.find') })}
+        >
           <Search size={15} />
         </button>
-        <button type="button" className="icon-btn" onClick={onOpenMermaidPreview} title="Mermaid 图表预览">
+        <button type="button" className="icon-btn" onClick={onOpenMermaidPreview} title={t('toolbar.mermaid')}>
           <Workflow size={15} />
         </button>
-        <button type="button" className="icon-btn" onClick={onOpenExport} title="导出 HTML / PDF">
+        <button type="button" className="icon-btn" onClick={onOpenExport} title={t('toolbar.export')}>
           <Download size={15} />
         </button>
       </div>
 
       <div className="toolbar-group">
-        <div className="mode-switch" role="tablist" aria-label="编辑模式">
+        <div className="mode-switch" role="tablist" aria-label={t('toolbar.modeTablist')}>
           <button
             type="button"
             className={mode === 'wysiwyg' ? 'active' : ''}
             onClick={() => onSwitchMode('wysiwyg')}
-            title="可视化编辑模式（直接呈现排版效果）"
+            title={t('toolbar.modeWysiwyg')}
           >
             <Eye size={14} />
-            <span>可视化</span>
+            <span>{t('toolbar.wysiwygLabel')}</span>
           </button>
           <button
             type="button"
             className={mode === 'source' ? 'active' : ''}
             onClick={() => onSwitchMode('source')}
-            title={`Markdown 源码模式${shortcut('edit.toggleMode')}`}
+            title={t('toolbar.modeSource', { shortcut: shortcut('edit.toggleMode') })}
           >
             <Code2 size={14} />
-            <span>源码</span>
+            <span>{t('toolbar.sourceLabel')}</span>
           </button>
           <button
             type="button"
             className={mode === 'split' ? 'active' : ''}
             onClick={() => onSwitchMode('split')}
-            title="双栏分屏模式"
+            title={t('toolbar.modeSplit')}
           >
             <Columns2 size={14} />
-            <span>双栏</span>
+            <span>{t('toolbar.splitLabel')}</span>
           </button>
         </div>
 
@@ -190,7 +212,7 @@ export function Toolbar({
           type="button"
           className={`icon-btn ${typewriterMode ? 'active' : ''}`}
           onClick={onToggleTypewriterMode}
-          title="打字机模式（光标居中）"
+          title={t('toolbar.typewriter')}
         >
           <AlignCenter size={15} />
         </button>
@@ -198,7 +220,7 @@ export function Toolbar({
           type="button"
           className={`icon-btn ${focusMode ? 'active' : ''}`}
           onClick={onToggleFocusMode}
-          title={`专注模式${shortcut('view.toggleFocus')}`}
+          title={t('toolbar.focus', { shortcut: shortcut('view.toggleFocus') })}
         >
           <Focus size={15} />
         </button>
@@ -206,7 +228,7 @@ export function Toolbar({
           type="button"
           className="icon-btn"
           onClick={onCycleTheme}
-          title={`当前主题：${themeLabel}，点击切换`}
+          title={t('toolbar.themeTitle', { theme: themeLabel })}
         >
           <ThemeIcon size={15} />
           <span>{themeLabel}</span>
@@ -216,11 +238,16 @@ export function Toolbar({
           type="button"
           className={`icon-btn ${showOutline ? 'active' : ''}`}
           onClick={onToggleOutline}
-          title={`切换右侧大纲${shortcut('view.toggleOutline')}`}
+          title={t('toolbar.toggleOutline', { shortcut: shortcut('view.toggleOutline') })}
         >
           <PanelRight size={15} />
         </button>
-        <button type="button" className="icon-btn" onClick={onOpenSettings} title={`设置${shortcut('app.settings')}`}>
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onOpenSettings}
+          title={t('toolbar.settings', { shortcut: shortcut('app.settings') })}
+        >
           <Settings size={15} />
         </button>
       </div>

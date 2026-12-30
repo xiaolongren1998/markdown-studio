@@ -8,6 +8,7 @@ import {
   type DocumentHealthReport,
 } from '../../features/health/documentHealth';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { translate } from '../../i18n';
 
 const MAX_HEALTH_DOCUMENT_BYTES = 5 * 1024 * 1024;
 const MARKDOWN_EXTENSION_PATTERN = /\.(?:md|markdown|mdown|txt)$/i;
@@ -63,11 +64,12 @@ export const documentHealthService = {
   },
 
   async scanDocument(input: HealthScanDocumentInput): Promise<DocumentHealthReport> {
+    const language = useSettingsStore.getState().language;
     if (!fileService.isDesktop()) {
-      throw new Error('仅 Tauri 桌面端支持文档健康检查');
+      throw new Error(translate(language, 'healthDialog.desktopOnlyDocument'));
     }
     if (!input.filePath) {
-      throw new Error('当前文档尚未保存到磁盘，无法执行健康检查。');
+      throw new Error(translate(language, 'healthDialog.documentUnsaved'));
     }
     try {
       const result = await analyzeDocumentHealth(input.filePath, input.markdown, {
@@ -75,6 +77,7 @@ export const documentHealthService = {
         assetPaths: [],
         fileExists: fileExistsOnDisk,
         extensions: useSettingsStore.getState().extensions,
+        language,
       });
       return {
         issues: result.issues,
@@ -90,16 +93,17 @@ export const documentHealthService = {
         },
       };
     } catch (cause) {
-      throw new Error(errorMessage(cause, '文档健康检查失败'));
+      throw new Error(errorMessage(cause, translate(language, 'healthDialog.documentScanFailed')));
     }
   },
 
   async scanWorkspace(input: HealthScanWorkspaceInput): Promise<DocumentHealthReport> {
+    const language = useSettingsStore.getState().language;
     if (!fileService.isDesktop()) {
-      throw new Error('仅 Tauri 桌面端支持扫描工作区健康状态');
+      throw new Error(translate(language, 'healthDialog.desktopOnlyWorkspace'));
     }
     if (!input.workspacePath) {
-      throw new Error('请先打开一个工作目录，再扫描工作区健康状态。');
+      throw new Error(translate(language, 'healthDialog.workspaceRequired'));
     }
     const maxDocuments = Math.max(1, input.maxDocuments ?? DEFAULT_MAX_HEALTH_DOCUMENTS);
     const maxIssues = Math.max(1, input.maxIssues ?? DEFAULT_MAX_HEALTH_ISSUES);
@@ -127,7 +131,7 @@ export const documentHealthService = {
       }
       imageScan = await imageService.scanWorkspaceImageAssets(input.workspacePath);
     } catch (cause) {
-      throw new Error(errorMessage(cause, '扫描工作区健康状态失败'));
+      throw new Error(errorMessage(cause, translate(language, 'healthDialog.workspaceScanFailed')));
     }
 
     if (signal?.aborted) {
@@ -209,6 +213,7 @@ export const documentHealthService = {
       })),
       fileExists: fileExistsOnDisk,
       extensions: useSettingsStore.getState().extensions,
+      language,
       maxIssues,
       signal: cancelledDuringRead ? undefined : signal,
       skippedLargeDocuments: Math.max(skippedLargeDocuments, imageScan.skippedLargeDocuments),

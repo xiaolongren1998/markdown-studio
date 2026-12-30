@@ -8,6 +8,7 @@ import {
   EDITOR_LINE_HEIGHT_RANGE,
   HISTORY_MAX_DAYS_RANGE,
   HISTORY_MAX_SNAPSHOTS_RANGE,
+  normalizeLanguage,
   PARAGRAPH_SPACING_RANGE,
   type AppSettings,
 } from '../../types/settings';
@@ -104,6 +105,7 @@ export function mergeSettingsWithDefaults(loaded: Partial<AppSettings> | null | 
   );
   return {
     ...merged,
+    language: normalizeLanguage(source.language),
     defaultMode: merged.defaultMode === 'source' ? 'source' : 'wysiwyg',
     defaultFontSize,
     editorLineHeight,

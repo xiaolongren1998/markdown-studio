@@ -1,3 +1,5 @@
+import { translate, zhCN, type TranslationKey } from '../../i18n';
+import type { Language } from '../../types/settings';
 import { isBindableShortcut, normalizeShortcut } from '../../utils/keyboard';
 
 export type CommandCategory = 'file' | 'edit' | 'view' | 'app';
@@ -302,10 +304,40 @@ export function getCommand(commandId: string): CommandDefinition | null {
   return COMMAND_MAP.get(commandId) ?? null;
 }
 
-export function getReservedShortcutReason(shortcut: string): string | null {
+function commandTitleKey(commandId: string): TranslationKey | null {
+  const key = `command.${commandId}`;
+  return key in zhCN ? (key as TranslationKey) : null;
+}
+
+export function getCommandTitle(commandId: string, language: Language = 'zh-CN'): string {
+  const command = COMMAND_MAP.get(commandId);
+  const key = commandTitleKey(commandId);
+  if (!key) return command?.title ?? commandId;
+  return translate(language, key, undefined, command?.title);
+}
+
+export function getCommandCategoryLabel(
+  category: CommandCategory,
+  language: Language = 'zh-CN',
+): string {
+  const key = `commandCategory.${category}`;
+  const fallback = COMMAND_CATEGORY_LABELS[category];
+  if (!(key in zhCN)) return fallback;
+  return translate(language, key as TranslationKey, undefined, fallback);
+}
+
+export function getReservedShortcutReason(
+  shortcut: string,
+  language: Language = 'zh-CN',
+): string | null {
   const normalized = normalizeShortcut(shortcut);
   if (!normalized) return null;
-  return RESERVED_SHORTCUTS[normalized] ?? null;
+  const fallback = RESERVED_SHORTCUTS[normalized] ?? null;
+  const key = `reserved.${normalized}`;
+  if (key in zhCN) {
+    return translate(language, key as TranslationKey, undefined, fallback ?? undefined);
+  }
+  return fallback;
 }
 
 /**

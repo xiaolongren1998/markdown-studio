@@ -50,6 +50,25 @@ describe('settingsStore panel resizing', () => {
 });
 
 
+describe('settingsStore language', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({
+      ...DEFAULT_SETTINGS,
+      hydrated: false,
+      resolvedTheme: 'light',
+    });
+  });
+
+  it('updates the language immediately and normalizes invalid values', () => {
+    expect(useSettingsStore.getState().language).toBe('zh-CN');
+    useSettingsStore.getState().setLanguage('en-US');
+    expect(useSettingsStore.getState().language).toBe('en-US');
+    useSettingsStore.getState().setLanguage('fr-FR' as never);
+    expect(useSettingsStore.getState().language).toBe('zh-CN');
+  });
+});
+
+
 describe('settingsStore editor content width', () => {
   beforeEach(() => {
     useSettingsStore.setState({

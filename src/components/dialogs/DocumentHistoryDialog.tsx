@@ -6,6 +6,8 @@ import {
   reasonLabel,
   type DocumentHistoryEntry,
 } from '../../services/history-service/documentHistoryService';
+import type { Language } from '../../types/settings';
+import { useI18n } from '../../i18n/useI18n';
 
 type DocumentHistoryDialogProps = {
   open: boolean;
@@ -16,8 +18,8 @@ type DocumentHistoryDialogProps = {
   onSaveAs: (content: string) => Promise<void>;
 };
 
-function formatTimestamp(seconds: number): string {
-  return new Date(seconds * 1000).toLocaleString('zh-CN', { hour12: false });
+function formatTimestamp(seconds: number, language: Language): string {
+  return new Date(seconds * 1000).toLocaleString(language, { hour12: false });
 }
 
 function formatBytes(bytes: number): string {
@@ -34,6 +36,7 @@ export const DocumentHistoryDialog = memo(function DocumentHistoryDialog({
   onRestore,
   onSaveAs,
 }: DocumentHistoryDialogProps) {
+  const { language, t } = useI18n();
   const [entries, setEntries] = useState<DocumentHistoryEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [previewContent, setPreviewContent] = useState<string>('');
@@ -72,7 +75,7 @@ export const DocumentHistoryDialog = memo(function DocumentHistoryDialog({
         setPreviewContent(content);
         setPreviousContent(olderContent);
       } catch (caught) {
-        if (active) setError(caught instanceof Error ? caught.message : '读取本地历史失败');
+        if (active) setError(caught instanceof Error ? caught.message : t('historyDialog.readFailed'));
       } finally {
         if (active) setLoading(false);
       }
@@ -80,7 +83,7 @@ export const DocumentHistoryDialog = memo(function DocumentHistoryDialog({
     return () => {
       active = false;
     };
-  }, [open, filePath]);
+  }, [open, filePath, t]);
 
   const handleSelect = (entry: DocumentHistoryEntry) => {
     const index = entries.findIndex((item) => item.id === entry.id);
@@ -99,7 +102,7 @@ export const DocumentHistoryDialog = memo(function DocumentHistoryDialog({
         setPreviousContent(olderContent);
       })
       .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : '读取所选快照失败');
+        setError(caught instanceof Error ? caught.message : t('historyDialog.readSnapshotFailed'));
       });
   };
 
@@ -135,15 +138,21 @@ export const DocumentHistoryDialog = memo(function DocumentHistoryDialog({
 
   const summaryText = () => {
     if (view === 'previous') {
-      if (!hasPrevious) return '最早快照';
-      if (previousContent === null) return '正在读取上一版本…';
-      if (diff.added === 0 && diff.removed === 0) return '与上一版本一致';
-      return `+${diff.added} / -${diff.removed}（相较上一版本）${
-        diff.truncated ? '（已截断大范围差异）' : ''
-      }`;
+      if (!hasPrevious) return t('historyDialog.oldestSnapshot');
+      if (previousContent === null) return t('historyDialog.readingPrevious');
+      if (diff.added === 0 && diff.removed === 0) return t('historyDialog.sameAsPrevious');
+      return t('historyDialog.diffPrevious', {
+        added: diff.added,
+        removed: diff.removed,
+        truncated: diff.truncated ? t('conflictDiff.diffTruncated') : '',
+      });
     }
-    if (diff.added === 0 && diff.removed === 0) return '与当前文档一致';
-    return `+${diff.added} / -${diff.removed}${diff.truncated ? '（已截断大范围差异）' : ''}`;
+    if (diff.added === 0 && diff.removed === 0) return t('historyDialog.sameAsCurrent');
+    return t('historyDialog.diffCurrent', {
+      added: diff.added,
+      removed: diff.removed,
+      truncated: diff.truncated ? t('conflictDiff.diffTruncated') : '',
+    });
   };
 
   const handleAction = async (action: (content: string) => Promise<void>) => {
@@ -154,7 +163,7 @@ export const DocumentHistoryDialog = memo(function DocumentHistoryDialog({
       await action(content);
       onClose();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '操作失败');
+      setError(caught instanceof Error ? caught.message : t('historyDialog.actionFailed'));
     } finally {
       setBusy(false);
     }
@@ -166,24 +175,32 @@ export const DocumentHistoryDialog = memo(function DocumentHistoryDialog({
         className="modal-card history-dialog-card"
         role="dialog"
         aria-modal="true"
-        aria-label="本地历史"
+        aria-label={t('historyDialog.title')}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">
-          <h3>本地历史{selected?.fileName ? ` · ${selected.fileName}` : ''}</h3>
-          <button type="button" className="panel-close-btn" onClick={onClose} aria-label="关闭">
+          <h3>
+            {t('historyDialog.title')}
+            {selected?.fileName ? ` · ${selected.fileName}` : ''}
+          </h3>
+          <button
+            type="button"
+            className="panel-close-btn"
+            onClick={onClose}
+            aria-label={t('common.close')}
+          >
             <X size={16} />
           </button>
         </div>
         <div className="modal-body history-dialog-body">
           {!filePath ? (
-            <p className="empty-panel-hint">请先打开一个已保存的本地文档。</p>
+            <p className="empty-panel-hint">{t('historyDialog.openSavedFirst')}</p>
           ) : (
             <div className="history-dialog-grid">
-              <div className="history-list" aria-label="历史快照列表">
-                {loading ? <p className="empty-panel-hint">正在加载本地历史…</p> : null}
+              <div className="history-list" aria-label={t('historyDialog.listAria')}>
+                {loading ? <p className="empty-panel-hint">{t('historyDialog.loading')}</p> : null}
                 {!loading && entries.length === 0 ? (
-                  <p className="empty-panel-hint">暂无历史快照，保存文档后会自动记录。</p>
+                  <p className="empty-panel-hint">{t('historyDialog.empty')}</p>
                 ) : null}
                 {entries.map((entry) => (
                   <button
@@ -192,55 +209,65 @@ export const DocumentHistoryDialog = memo(function DocumentHistoryDialog({
                     className={`history-item ${entry.id === selectedId ? 'selected' : ''}`}
                     onClick={() => handleSelect(entry)}
                   >
-                    <span className="history-item-time">{formatTimestamp(entry.createdAt)}</span>
+                    <span className="history-item-time">
+                      {formatTimestamp(entry.createdAt, language)}
+                    </span>
                     <span className="history-item-meta">
-                      {reasonLabel(entry.reason)} · {formatBytes(entry.sizeBytes)}
+                      {reasonLabel(entry.reason, language)} · {formatBytes(entry.sizeBytes)}
                     </span>
                   </button>
                 ))}
               </div>
               <div className="history-preview">
                 <div className="history-preview-toolbar">
-                  <div className="history-preview-tabs" role="group" aria-label="预览模式">
+                  <div
+                    className="history-preview-tabs"
+                    role="group"
+                    aria-label={t('historyDialog.previewModesAria')}
+                  >
                     <button
                       type="button"
                       className={view === 'preview' ? 'active' : ''}
                       onClick={() => setView('preview')}
                     >
-                      快照内容
+                      {t('historyDialog.viewSnapshot')}
                     </button>
                     <button
                       type="button"
                       className={view === 'previous' ? 'active' : ''}
                       onClick={() => setView('previous')}
                     >
-                      与上一版本对比
+                      {t('historyDialog.viewPrevious')}
                     </button>
                     <button
                       type="button"
                       className={view === 'current' ? 'active' : ''}
                       onClick={() => setView('current')}
                     >
-                      与当前文档对比
+                      {t('historyDialog.viewCurrent')}
                     </button>
                   </div>
                   {selected && view !== 'preview' && (
                     <span className="history-diff-summary">{summaryText()}</span>
                   )}
                 </div>
-                {error ? <p className="history-error" role="alert">{error}</p> : null}
+                {error ? (
+                  <p className="history-error" role="alert">
+                    {error}
+                  </p>
+                ) : null}
                 {selected ? (
                   view === 'preview' ? (
                     <pre className="history-content">{previewContent}</pre>
                   ) : view === 'previous' && !hasPrevious ? (
-                    <p className="empty-panel-hint">这是最早的历史快照，没有更早版本可对比。</p>
+                    <p className="empty-panel-hint">{t('historyDialog.oldestNoCompare')}</p>
                   ) : view === 'previous' && previousContent === null ? (
-                    <p className="empty-panel-hint">正在读取上一版本…</p>
+                    <p className="empty-panel-hint">{t('historyDialog.readingPrevious')}</p>
                   ) : (
                     renderDiffLines()
                   )
                 ) : (
-                  <p className="empty-panel-hint">选择左侧快照以预览或对比。</p>
+                  <p className="empty-panel-hint">{t('historyDialog.selectHint')}</p>
                 )}
                 <div className="history-actions">
                   <button
@@ -249,7 +276,7 @@ export const DocumentHistoryDialog = memo(function DocumentHistoryDialog({
                     disabled={!selected || busy}
                     onClick={() => void handleAction(onSaveAs)}
                   >
-                    另存为
+                    {t('historyDialog.saveAs')}
                   </button>
                   <button
                     type="button"
@@ -257,7 +284,7 @@ export const DocumentHistoryDialog = memo(function DocumentHistoryDialog({
                     disabled={!selected || busy}
                     onClick={() => void handleAction(onRestore)}
                   >
-                    恢复此版本
+                    {t('historyDialog.restoreVersion')}
                   </button>
                 </div>
               </div>

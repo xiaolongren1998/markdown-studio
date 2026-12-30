@@ -5,6 +5,7 @@ import {
   getEnabledActionIndices,
   type ContextMenuState,
 } from './contextMenuModel';
+import { useI18n } from '../../i18n/useI18n';
 
 interface ContextMenuProps {
   menu: ContextMenuState | null;
@@ -12,6 +13,7 @@ interface ContextMenuProps {
 }
 
 export function ContextMenu({ menu, onClose }: ContextMenuProps) {
+  const { t } = useI18n();
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -95,7 +97,7 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
       ref={menuRef}
       className="context-menu"
       role="menu"
-      aria-label="右键菜单"
+      aria-label={t('contextMenu.aria')}
       style={{ left: position?.left ?? menu.x, top: position?.top ?? menu.y }}
     >
       {menu.items.map((item, index) => {

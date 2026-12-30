@@ -1,6 +1,11 @@
 import { X } from 'lucide-react';
 import { APP_DESCRIPTION, APP_NAME, APP_VERSION } from '../../configs/appInfo';
-import { COMMANDS, getEffectiveShortcuts } from '../../core/commands/commandRegistry';
+import {
+  COMMANDS,
+  getCommandTitle,
+  getEffectiveShortcuts,
+} from '../../core/commands/commandRegistry';
+import { useI18n } from '../../i18n/useI18n';
 import { formatShortcutDisplay } from '../../utils/keyboard';
 import { useSettingsStore } from '../../stores/settingsStore';
 
@@ -10,6 +15,7 @@ interface ShortcutsDialogProps {
 }
 
 export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
+  const { language, t } = useI18n();
   const keybindings = useSettingsStore((state) => state.keybindings);
 
   if (!open) return null;
@@ -20,7 +26,7 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
     return [
       {
         id: command.id,
-        desc: command.title,
+        desc: getCommandTitle(command.id, language),
         keys: keys.map(formatShortcutDisplay).join(' / '),
       },
     ];
@@ -32,12 +38,17 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
         className="modal-card"
         role="dialog"
         aria-modal="true"
-        aria-label="快捷键与关于"
+        aria-label={t('shortcuts.dialogLabel')}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
-          <h3>{APP_NAME} · 快捷键</h3>
-          <button type="button" className="panel-close-btn" onClick={onClose} aria-label="关闭">
+          <h3>{t('shortcuts.title', { appName: APP_NAME })}</h3>
+          <button
+            type="button"
+            className="panel-close-btn"
+            onClick={onClose}
+            aria-label={t('common.close')}
+          >
             <X size={16} />
           </button>
         </div>
@@ -50,11 +61,13 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
               </li>
             ))}
           </ul>
+          <p className="about-note">{t('shortcuts.inlineNote')}</p>
           <p className="about-note">
-            编辑器内：Ctrl + B 加粗 / Ctrl + I 斜体 / Ctrl + K 插入链接。全局快捷键可在“设置 &gt; 快捷键”中自定义。
-          </p>
-          <p className="about-note">
-            {APP_NAME} v{APP_VERSION} · {APP_DESCRIPTION}。
+            {t('shortcuts.about', {
+              appName: APP_NAME,
+              version: APP_VERSION,
+              description: t('app.description', undefined, APP_DESCRIPTION),
+            })}
           </p>
         </div>
       </div>

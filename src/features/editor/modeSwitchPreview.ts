@@ -1,10 +1,12 @@
 import { parseMarkdownAst } from '../../core/markdown/adapter';
 import type { MarkdownExtensionsConfig } from '../../core/markdown/extensions';
 import {
-  FRONT_MATTER_COMPLEX_REASON_LABELS,
   analyzeFrontMatter,
+  getFrontMatterComplexReasonLabel,
 } from '../../core/markdown/frontMatter';
 import { computeLineDiff, type LineDiffResult } from '../history/lineDiff';
+import { translate, type TranslationKey } from '../../i18n';
+import type { Language } from '../../types/settings';
 
 export type ModeSwitchChangeCategory = 'format' | 'structure' | 'text';
 export type ModeSwitchRisk = 'low' | 'high';
@@ -118,28 +120,33 @@ interface FeatureCollection {
   plainText: string;
 }
 
-const STRUCTURE_LABELS: Array<[string, string]> = [
-  ['paragraph', '段落'],
-  ['table', '表格'],
-  ['code', '代码块'],
-  ['blockquote', '引用块'],
-  ['list', '列表'],
-  ['listItem', '列表项'],
-  ['thematicBreak', '分隔线'],
-  ['link', '链接'],
-  ['image', '图片'],
-  ['inlineCode', '行内代码'],
-  ['strong', '加粗'],
-  ['emphasis', '斜体'],
-  ['delete', '删除线'],
-  ['definition', '链接定义'],
-  ['highlight', '高亮'],
-  ['superscript', '上标'],
-  ['subscript', '下标'],
-  ['definitionList', '定义列表'],
-  ['definitionTerm', '定义术语'],
-  ['definitionDescription', '定义描述'],
+const STRUCTURE_LABELS: Array<[string, string, TranslationKey]> = [
+  ['paragraph', '段落', 'modeSwitch.structure.paragraph'],
+  ['table', '表格', 'modeSwitch.structure.table'],
+  ['code', '代码块', 'modeSwitch.structure.code'],
+  ['blockquote', '引用块', 'modeSwitch.structure.blockquote'],
+  ['list', '列表', 'modeSwitch.structure.list'],
+  ['listItem', '列表项', 'modeSwitch.structure.listItem'],
+  ['thematicBreak', '分隔线', 'modeSwitch.structure.thematicBreak'],
+  ['link', '链接', 'modeSwitch.structure.link'],
+  ['image', '图片', 'modeSwitch.structure.image'],
+  ['inlineCode', '行内代码', 'modeSwitch.structure.inlineCode'],
+  ['strong', '加粗', 'modeSwitch.structure.strong'],
+  ['emphasis', '斜体', 'modeSwitch.structure.emphasis'],
+  ['delete', '删除线', 'modeSwitch.structure.delete'],
+  ['definition', '链接定义', 'modeSwitch.structure.definition'],
+  ['highlight', '高亮', 'modeSwitch.structure.highlight'],
+  ['superscript', '上标', 'modeSwitch.structure.superscript'],
+  ['subscript', '下标', 'modeSwitch.structure.subscript'],
+  ['definitionList', '定义列表', 'modeSwitch.structure.definitionList'],
+  ['definitionTerm', '定义术语', 'modeSwitch.structure.definitionTerm'],
+  ['definitionDescription', '定义描述', 'modeSwitch.structure.definitionDescription'],
 ];
+
+function structureLabel(entry: [string, string, TranslationKey], language: Language): string {
+  if (language === 'zh-CN') return entry[1];
+  return translate(language, entry[2]);
+}
 
 const EMPTY_FEATURES: FeatureCollection = {
   semanticSignature: '',
@@ -303,12 +310,12 @@ function sameValues(before: LocatedValue[], after: LocatedValue[], sorted = fals
   return sorted ? sortedLocatedValues(before) === sortedLocatedValues(after) : locatedValues(before) === locatedValues(after);
 }
 
-function formatHeadingDepths(depths: number[]): string {
+function formatHeadingDepths(depths: number[], language: Language): string {
   const parts: string[] = [];
   depths.forEach((count, index) => {
     if (count > 0) parts.push(`H${index + 1}×${count}`);
   });
-  return parts.length > 0 ? parts.join(' ') : '无标题';
+  return parts.length > 0 ? parts.join(' ') : translate(language, 'modeSwitch.noTitle');
 }
 
 function firstLineOf(values: LocatedValue[]): number | null {
@@ -327,7 +334,7 @@ function firstChangedLine(diff: LineDiffResult): number | null {
   return changed.oldLine ?? changed.newLine;
 }
 
-function describeTextChange(beforeText: string, afterText: string): string {
+function describeTextChange(beforeText: string, afterText: string, language: Language): string {
   const oldLines = beforeText.split('\n');
   const newLines = afterText.split('\n');
   const length = Math.max(oldLines.length, newLines.length);
@@ -336,17 +343,26 @@ function describeTextChange(beforeText: string, afterText: string): string {
     const newLine = newLines[index];
     if (oldLine === newLine) continue;
     if (oldLine === undefined) {
-      return `新增文本：${clipSnippet(newLine ?? '')}`;
+      return translate(language, 'modeSwitch.text.added', {
+        text: clipSnippet(newLine ?? ''),
+      });
     }
     if (newLine === undefined) {
-      return `移除文本：${clipSnippet(oldLine)}`;
+      return translate(language, 'modeSwitch.text.removed', { text: clipSnippet(oldLine) });
     }
-    return `原：${clipSnippet(oldLine)} → 新：${clipSnippet(newLine)}`;
+    return translate(language, 'modeSwitch.text.changed', {
+      old: clipSnippet(oldLine),
+      new: clipSnippet(newLine),
+    });
   }
-  return '文本内容发生变化';
+  return translate(language, 'modeSwitch.text.changedGeneric');
 }
 
-function classifyLineFormatting(oldLine: string, newLine: string): string | null {
+function classifyLineFormatting(
+  oldLine: string,
+  newLine: string,
+  language: Language,
+): string | null {
   if (oldLine === newLine) return null;
   const normalizeSpaces = (line: string): string => line.replace(/[ \t]+/g, ' ').replace(/^ | $/g, '');
   let a = oldLine;
@@ -354,26 +370,26 @@ function classifyLineFormatting(oldLine: string, newLine: string): string | null
 
   const steps: Array<{ label: string; fix: (line: string) => string }> = [
     {
-      label: '列表符号',
+      label: translate(language, 'modeSwitch.formatKind.bullet'),
       fix: (line) =>
         line
           .replace(/^(\s*)[*+](\s+)/, '$1-$2')
           .replace(/^(\s*)(\d+)\)(\s+)/, '$1$2.$3'),
     },
     {
-      label: '强调标记',
+      label: translate(language, 'modeSwitch.formatKind.emphasis'),
       fix: (line) =>
         line
           .replace(/__/g, '**')
           .replace(/(^|[^\w])_([^_\n]+)_(?=$|[^\w])/g, '$1*$2*'),
     },
     {
-      label: '表格分隔线空格',
+      label: translate(language, 'modeSwitch.formatKind.tableSeparator'),
       fix: (line) =>
         /^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/.test(line) ? line.replace(/\s+/g, '') : line,
     },
     {
-      label: '转义与空白',
+      label: translate(language, 'modeSwitch.formatKind.escapeWhitespace'),
       fix: (line) =>
         normalizeSpaces(
           line.replace(/\\([\\`*_{}[\]()#+\-.!])/g, '$1'),
@@ -390,11 +406,13 @@ function classifyLineFormatting(oldLine: string, newLine: string): string | null
       if (normalizeSpaces(a) === normalizeSpaces(b)) return step.label;
     }
   }
-  if (normalizeSpaces(a) === normalizeSpaces(b)) return '空白与缩进';
+  if (normalizeSpaces(a) === normalizeSpaces(b)) {
+    return translate(language, 'modeSwitch.formatKind.whitespace');
+  }
   return null;
 }
 
-function detectFormattingKinds(original: string, target: string): string[] {
+function detectFormattingKinds(original: string, target: string, language: Language): string[] {
   const oldLines = normalizeMarkdownForModeSwitch(original).split('\n');
   const newLines = normalizeMarkdownForModeSwitch(target).split('\n');
   const kinds = new Set<string>();
@@ -403,7 +421,7 @@ function detectFormattingKinds(original: string, target: string): string[] {
     if (left.length !== right.length) return false;
     for (let index = 0; index < left.length; index += 1) {
       if (left[index] === right[index]) continue;
-      const kind = classifyLineFormatting(left[index], right[index]);
+      const kind = classifyLineFormatting(left[index], right[index], language);
       if (!kind) return false;
       kinds.add(kind);
     }
@@ -418,12 +436,12 @@ function detectFormattingKinds(original: string, target: string): string[] {
   const oldStripped = stripBlank(oldLines);
   const newStripped = stripBlank(newLines);
   if (oldStripped.length !== newStripped.length) {
-    return ['空行与段落间距'];
+    return [translate(language, 'modeSwitch.formatKind.blankLines')];
   }
   if (!compareLines(oldStripped, newStripped)) {
-    return ['排版与空白规范化'];
+    return [translate(language, 'modeSwitch.formatKind.typography')];
   }
-  const result = ['空行与段落间距', ...kinds];
+  const result = [translate(language, 'modeSwitch.formatKind.blankLines'), ...kinds];
   return result;
 }
 
@@ -466,7 +484,10 @@ export function analyzeModeSwitchPreview(
   originalMarkdown: string,
   targetMarkdown: string,
   extensions?: Partial<MarkdownExtensionsConfig> | null,
+  language: Language = 'zh-CN',
 ): ModeSwitchPreview {
+  const enumSeparator = translate(language, 'modeSwitch.enumSeparator');
+  const listSeparator = translate(language, 'modeSwitch.listSeparator');
   const diff = computeLineDiff(originalMarkdown, targetMarkdown);
   const rawEquivalent = isEquivalentMarkdownForModeSwitch(originalMarkdown, targetMarkdown);
   // Byte-identical round trips need only one parse: the feature collection is
@@ -490,8 +511,10 @@ export function analyzeModeSwitchPreview(
         code: 'frontmatter-lost',
         category: 'structure',
         risk: 'high',
-        title: 'YAML Front Matter 可能丢失',
-        detail: `原始文档包含 ${before.yaml.length} 段 YAML Front Matter，切换后未能原样保留。`,
+        title: translate(language, 'modeSwitch.frontmatterLost.title'),
+        detail: translate(language, 'modeSwitch.frontmatterLost.detail', {
+          count: before.yaml.length,
+        }),
         line: firstLineOf(before.yaml),
       });
     } else if (!sameValues(before.yaml, after.yaml)) {
@@ -499,8 +522,11 @@ export function analyzeModeSwitchPreview(
         code: 'frontmatter-changed',
         category: 'structure',
         risk: 'high',
-        title: 'YAML Front Matter 内容发生变化',
-        detail: `Front Matter 段数：${before.yaml.length} → ${after.yaml.length}，元数据内容将被改写。`,
+        title: translate(language, 'modeSwitch.frontmatterChanged.title'),
+        detail: translate(language, 'modeSwitch.frontmatterChanged.detail', {
+          before: before.yaml.length,
+          after: after.yaml.length,
+        }),
         line: firstLineOf(before.yaml) ?? firstLineOf(after.yaml),
       });
     } else {
@@ -512,20 +538,26 @@ export function analyzeModeSwitchPreview(
           code: 'frontmatter-risk',
           category: 'structure',
           risk: 'high',
-          title: 'YAML Front Matter 无法解析',
-          detail: `检测到 ${before.yaml.length} 段无法解析的 YAML Front Matter（${invalid.error ?? 'YAML 语法错误'}）；切换后将以原始 YAML 只读展示并尽量原样保留。`,
+          title: translate(language, 'modeSwitch.frontmatterInvalid.title'),
+          detail: translate(language, 'modeSwitch.frontmatterInvalid.detail', {
+            count: before.yaml.length,
+            error: invalid.error ?? translate(language, 'modeSwitch.yamlSyntaxError'),
+          }),
           line: firstLineOf(before.yaml),
         });
       } else if (complex) {
         const reasons = complex.complexReasons
-          .map((reason) => FRONT_MATTER_COMPLEX_REASON_LABELS[reason])
-          .join('、');
+          .map((reason) => getFrontMatterComplexReasonLabel(reason, language))
+          .join(enumSeparator);
         push({
           code: 'frontmatter-risk',
           category: 'structure',
           risk: 'low',
-          title: '复杂 YAML Front Matter 以只读方式保留',
-          detail: `检测到 ${before.yaml.length} 段包含复杂结构（${reasons}）的 YAML Front Matter；切换后将以原始 YAML 只读展示并原样保留，不重写内容。`,
+          title: translate(language, 'modeSwitch.frontmatterComplex.title'),
+          detail: translate(language, 'modeSwitch.frontmatterComplex.detail', {
+            count: before.yaml.length,
+            reasons,
+          }),
           line: firstLineOf(before.yaml),
         });
       }
@@ -539,8 +571,10 @@ export function analyzeModeSwitchPreview(
         code: 'html-lost',
         category: 'structure',
         risk: 'high',
-        title: '原始 HTML 可能丢失',
-        detail: `原始文档包含 ${before.html.length} 处原始 HTML 节点，切换后未能保留。`,
+        title: translate(language, 'modeSwitch.htmlLost.title'),
+        detail: translate(language, 'modeSwitch.htmlLost.detail', {
+          count: before.html.length,
+        }),
         line: firstLineOf(before.html),
       });
     } else if (!sameValues(before.html, after.html)) {
@@ -548,8 +582,11 @@ export function analyzeModeSwitchPreview(
         code: 'html-changed',
         category: 'structure',
         risk: 'high',
-        title: '原始 HTML 内容被改写',
-        detail: `原始 HTML 节点数量或内容发生变化：${before.html.length} → ${after.html.length}。`,
+        title: translate(language, 'modeSwitch.htmlChanged.title'),
+        detail: translate(language, 'modeSwitch.htmlChanged.detail', {
+          before: before.html.length,
+          after: after.html.length,
+        }),
         line: firstLineOf(before.html) ?? firstLineOf(after.html),
       });
     } else if (before.htmlRisk.length > 0) {
@@ -557,8 +594,10 @@ export function analyzeModeSwitchPreview(
         code: 'html-risk',
         category: 'structure',
         risk: 'high',
-        title: '原始 HTML 需核对保留情况',
-        detail: `检测到 ${before.htmlRisk.length} 处原始 HTML 节点，当前预计算显示可原样保留；请确认切回 WYSIWYG 后未被静默丢弃或改写。`,
+        title: translate(language, 'modeSwitch.htmlRisk.title'),
+        detail: translate(language, 'modeSwitch.htmlRisk.detail', {
+          count: before.htmlRisk.length,
+        }),
         line: firstLineOf(before.htmlRisk),
       });
     }
@@ -571,8 +610,14 @@ export function analyzeModeSwitchPreview(
       code: 'footnote-changed',
       category: 'structure',
       risk: 'high',
-      title: lost ? '脚注语法可能丢失' : '脚注语法发生变化',
-      detail: `脚注定义/引用数量：${before.footnotes.length} → ${after.footnotes.length}。`,
+      title: translate(
+        language,
+        lost ? 'modeSwitch.footnoteLost.title' : 'modeSwitch.footnoteChanged.title',
+      ),
+      detail: translate(language, 'modeSwitch.footnoteChanged.detail', {
+        before: before.footnotes.length,
+        after: after.footnotes.length,
+      }),
       line: firstLineOf(before.footnotes) ?? firstLineOf(after.footnotes),
     });
   }
@@ -584,8 +629,14 @@ export function analyzeModeSwitchPreview(
       code: 'math-changed',
       category: 'structure',
       risk: 'high',
-      title: lost ? '数学公式可能丢失' : '数学公式内容发生变化',
-      detail: `数学公式数量：${before.math.length} → ${after.math.length}，公式源码可能被改写。`,
+      title: translate(
+        language,
+        lost ? 'modeSwitch.mathLost.title' : 'modeSwitch.mathChanged.title',
+      ),
+      detail: translate(language, 'modeSwitch.mathChanged.detail', {
+        before: before.math.length,
+        after: after.math.length,
+      }),
       line: firstLineOf(before.math) ?? firstLineOf(after.math),
     });
   }
@@ -597,8 +648,14 @@ export function analyzeModeSwitchPreview(
       code: 'extension-changed',
       category: 'structure',
       risk: 'high',
-      title: lost ? '扩展语法（Mermaid）可能丢失' : '扩展语法（Mermaid）发生变化',
-      detail: `Mermaid 图表数量：${before.mermaid.length} → ${after.mermaid.length}。`,
+      title: translate(
+        language,
+        lost ? 'modeSwitch.mermaidLost.title' : 'modeSwitch.mermaidChanged.title',
+      ),
+      detail: translate(language, 'modeSwitch.mermaidChanged.detail', {
+        before: before.mermaid.length,
+        after: after.mermaid.length,
+      }),
       line: firstLineOf(before.mermaid) ?? firstLineOf(after.mermaid),
     });
   }
@@ -611,8 +668,11 @@ export function analyzeModeSwitchPreview(
       code: 'heading-structure',
       category: 'structure',
       risk: 'low',
-      title: '标题结构发生变化',
-      detail: `标题层级分布：${formatHeadingDepths(before.headingDepths)} → ${formatHeadingDepths(after.headingDepths)}。`,
+      title: translate(language, 'modeSwitch.headingChanged.title'),
+      detail: translate(language, 'modeSwitch.headingChanged.detail', {
+        before: formatHeadingDepths(before.headingDepths, language),
+        after: formatHeadingDepths(after.headingDepths, language),
+      }),
       line: null,
     });
   }
@@ -623,8 +683,11 @@ export function analyzeModeSwitchPreview(
       code: 'list-structure',
       category: 'structure',
       risk: 'low',
-      title: '列表嵌套结构发生变化',
-      detail: `列表最大嵌套层级：${before.maxListDepth} → ${after.maxListDepth}。`,
+      title: translate(language, 'modeSwitch.listStructure.title'),
+      detail: translate(language, 'modeSwitch.listStructure.detail', {
+        before: before.maxListDepth,
+        after: after.maxListDepth,
+      }),
       line: null,
     });
   }
@@ -638,19 +701,31 @@ export function analyzeModeSwitchPreview(
       code: 'task-structure',
       category: 'structure',
       risk: 'low',
-      title: '任务列表状态发生变化',
-      detail: `已勾选/未勾选：${before.checkedTasks}/${before.uncheckedTasks} → ${after.checkedTasks}/${after.uncheckedTasks}。`,
+      title: translate(language, 'modeSwitch.taskStructure.title'),
+      detail: translate(language, 'modeSwitch.taskStructure.detail', {
+        beforeChecked: before.checkedTasks,
+        beforeUnchecked: before.uncheckedTasks,
+        afterChecked: after.checkedTasks,
+        afterUnchecked: after.uncheckedTasks,
+      }),
       line: null,
     });
   }
 
   // Generic structural node counts.
   const structureDetails: string[] = [];
-  for (const [type, label] of STRUCTURE_LABELS) {
+  for (const entry of STRUCTURE_LABELS) {
+    const [type] = entry;
     const oldCount = before.nodeCounts[type] ?? 0;
     const newCount = after.nodeCounts[type] ?? 0;
     if (oldCount !== newCount) {
-      structureDetails.push(`${label}：${oldCount} → ${newCount}`);
+      structureDetails.push(
+        translate(language, 'modeSwitch.nodeCount.item', {
+          label: structureLabel(entry, language),
+          before: oldCount,
+          after: newCount,
+        }),
+      );
     }
   }
   if (structureDetails.length > 0) {
@@ -658,8 +733,8 @@ export function analyzeModeSwitchPreview(
       code: 'structure-changed',
       category: 'structure',
       risk: 'low',
-      title: '结构节点数量发生变化',
-      detail: structureDetails.join('；'),
+      title: translate(language, 'modeSwitch.nodeCount.title'),
+      detail: structureDetails.join(listSeparator),
       line: null,
     });
   }
@@ -670,8 +745,11 @@ export function analyzeModeSwitchPreview(
       code: 'resource-changed',
       category: 'text',
       risk: 'low',
-      title: '链接或图片地址发生变化',
-      detail: `链接/图片/定义数量：${before.resources.length} → ${after.resources.length}，地址或标题可能被改写。`,
+      title: translate(language, 'modeSwitch.resourceChanged.title'),
+      detail: translate(language, 'modeSwitch.resourceChanged.detail', {
+        before: before.resources.length,
+        after: after.resources.length,
+      }),
       line: firstLineOf(before.resources) ?? firstLineOf(after.resources),
     });
   }
@@ -682,21 +760,23 @@ export function analyzeModeSwitchPreview(
       code: 'text-changed',
       category: 'text',
       risk: 'low',
-      title: '文本内容发生变化',
-      detail: describeTextChange(before.plainText, after.plainText),
+      title: translate(language, 'modeSwitch.textChanged.title'),
+      detail: describeTextChange(before.plainText, after.plainText, language),
       line: changedLine,
     });
   }
 
   const actualFormattingOnly = !rawEquivalent && semanticEqual;
   if (actualFormattingOnly) {
-    const kinds = detectFormattingKinds(originalMarkdown, targetMarkdown);
+    const kinds = detectFormattingKinds(originalMarkdown, targetMarkdown, language);
     push({
       code: 'format-changed',
       category: 'format',
       risk: 'low',
-      title: '仅排版格式发生变化',
-      detail: `排版规范化：${kinds.join('、')}。Markdown 语义与文本内容保持不变。`,
+      title: translate(language, 'modeSwitch.formatOnly.title'),
+      detail: translate(language, 'modeSwitch.formatOnly.detail', {
+        kinds: kinds.join(enumSeparator),
+      }),
       line: changedLine,
     });
   } else if (!rawEquivalent && items.length === 0) {
@@ -704,8 +784,8 @@ export function analyzeModeSwitchPreview(
       code: 'content-changed',
       category: 'structure',
       risk: 'low',
-      title: 'Markdown 内容发生变化',
-      detail: '切换后 Markdown 序列化结果与原始内容存在差异，请展开完整差异核对。',
+      title: translate(language, 'modeSwitch.contentChanged.title'),
+      detail: translate(language, 'modeSwitch.contentChanged.detail'),
       line: changedLine,
     });
   }
@@ -713,8 +793,9 @@ export function analyzeModeSwitchPreview(
   // Non-canonical list markers are preserved byte-for-byte by preserveSource
   // until edited, but still deserve a low-risk formatting heads-up.
   const nonCanonicalMarkers = detectNonCanonicalListMarkers(originalMarkdown);
+  const bulletLabel = translate(language, 'modeSwitch.formatKind.bullet');
   const alreadyReportsListMarker = items.some(
-    (item) => item.code === 'format-changed' && item.detail.includes('列表符号'),
+    (item) => item.code === 'format-changed' && item.detail.includes(bulletLabel),
   );
   if (nonCanonicalMarkers.length > 0 && !alreadyReportsListMarker) {
     const bulletLines = nonCanonicalMarkers
@@ -725,17 +806,27 @@ export function analyzeModeSwitchPreview(
       .map((finding) => finding.line);
     const segments: string[] = [];
     if (bulletLines.length > 0) {
-      segments.push(`无序列表使用了非默认符号（第 ${bulletLines.slice(0, 5).join('、')} 行），当前会原样保留`);
+      segments.push(
+        translate(language, 'modeSwitch.nonCanonical.bulletSegment', {
+          lines: bulletLines.slice(0, 5).join(enumSeparator),
+        }),
+      );
     }
     if (orderedLines.length > 0) {
-      segments.push(`有序列表使用了非默认标记（第 ${orderedLines.slice(0, 5).join('、')} 行），当前会原样保留`);
+      segments.push(
+        translate(language, 'modeSwitch.nonCanonical.orderedSegment', {
+          lines: orderedLines.slice(0, 5).join(enumSeparator),
+        }),
+      );
     }
     push({
       code: 'format-noncanonical',
       category: 'format',
       risk: 'low',
-      title: '检测到非默认列表格式',
-      detail: `${segments.join('；')}；编辑对应列表项时仍会保留原始符号，其他未保留原始标记的工具可能按默认符号规范化。`,
+      title: translate(language, 'modeSwitch.nonCanonical.title'),
+      detail: translate(language, 'modeSwitch.nonCanonical.detail', {
+        segments: segments.join(listSeparator),
+      }),
       line: nonCanonicalMarkers[0].line,
     });
   }

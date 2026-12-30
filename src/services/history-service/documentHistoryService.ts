@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { DEFAULT_HISTORY_MAX_FILE_BYTES } from '../../types/settings';
+import { translate, type TranslationKey } from '../../i18n';
+import type { Language } from '../../types/settings';
 
 export type DocumentHistoryReason =
   | 'save'
@@ -34,8 +36,20 @@ export const DOCUMENT_HISTORY_REASON_LABELS: Record<DocumentHistoryReason, strin
   manual: '手动',
 };
 
-export function reasonLabel(reason: string): string {
-  return DOCUMENT_HISTORY_REASON_LABELS[reason as DocumentHistoryReason] ?? '手动';
+const HISTORY_REASON_KEYS: Record<DocumentHistoryReason, TranslationKey> = {
+  save: 'historyReason.save',
+  'external-reload': 'historyReason.external-reload',
+  'external-change': 'historyReason.external-change',
+  'before-restore': 'historyReason.before-restore',
+  manual: 'historyReason.manual',
+};
+
+export function reasonLabel(reason: string, language: Language = 'zh-CN'): string {
+  if (language === 'zh-CN') {
+    return DOCUMENT_HISTORY_REASON_LABELS[reason as DocumentHistoryReason] ?? '手动';
+  }
+  const key = HISTORY_REASON_KEYS[reason as DocumentHistoryReason] ?? 'historyReason.manual';
+  return translate(language, key);
 }
 
 export const documentHistoryService = {

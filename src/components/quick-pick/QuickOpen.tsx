@@ -11,6 +11,7 @@ import {
   type QuickOpenTabLike,
 } from '../../features/quickOpen/quickOpen';
 import { QuickPick, type QuickPickItem } from './QuickPick';
+import { useI18n } from '../../i18n/useI18n';
 
 export interface QuickOpenProps {
   workspaceTree: FileTreeNode[];
@@ -39,6 +40,7 @@ export function QuickOpen({
   onSelect,
   onClose,
 }: QuickOpenProps) {
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
 
   const entrySet = useMemo(
@@ -68,9 +70,9 @@ export function QuickOpen({
       search.results.map((entry) => {
         const directory = directoryOfRelativePath(entry.relativePath, entry.fileName);
         const badges: string[] = [];
-        if (entry.isActiveTab) badges.push('当前标签');
-        else if (entry.isOpen) badges.push('已打开');
-        if (entry.recentIndex !== null && !entry.isOpen) badges.push('最近');
+        if (entry.isActiveTab) badges.push(t('quickOpen.badgeCurrent'));
+        else if (entry.isOpen) badges.push(t('quickOpen.badgeOpen'));
+        if (entry.recentIndex !== null && !entry.isOpen) badges.push(t('quickOpen.badgeRecent'));
         return {
           id: entry.path,
           label: getQuickOpenHighlights(entry.fileName, query),
@@ -80,7 +82,7 @@ export function QuickOpen({
           icon: <FileText size={14} aria-hidden="true" />,
         };
       }),
-    [query, search.results],
+    [query, search.results, t],
   );
 
   const handleSelectItem = (item: QuickPickItem) => {
@@ -90,31 +92,32 @@ export function QuickOpen({
 
   const trimmedQuery = query.trim();
   const emptyMessage = trimmedQuery
-    ? `没有匹配“${trimmedQuery}”的文档`
+    ? t('quickOpen.noMatch', { query: trimmedQuery })
     : !workspaceRoot && search.totalMatches === 0
-      ? '暂无当前标签或最近文档'
-      : '没有可打开的文档';
+      ? t('quickOpen.emptyNoRecent')
+      : t('quickOpen.empty');
 
   const notices: string[] = [];
   if (!workspaceRoot) {
-    notices.push('未打开工作目录，仅显示当前标签与最近文档');
+    notices.push(t('quickOpen.noWorkspaceNotice'));
   }
   if (entrySet.workspaceTruncated) {
-    notices.push(
-      `工作区文件超过 ${QUICK_OPEN_MAX_WORKSPACE_FILES} 个，仅索引前 ${QUICK_OPEN_MAX_WORKSPACE_FILES} 个`,
-    );
+    notices.push(t('quickOpen.workspaceTruncated', { limit: QUICK_OPEN_MAX_WORKSPACE_FILES }));
   }
   if (search.truncated) {
     notices.push(
-      `匹配结果过多，仅显示前 ${QUICK_OPEN_RESULT_LIMIT} 项（共 ${search.totalMatches} 项）`,
+      t('quickOpen.truncated', {
+        limit: QUICK_OPEN_RESULT_LIMIT,
+        total: search.totalMatches,
+      }),
     );
   }
 
   return (
     <QuickPick
-      ariaLabel="快速打开"
-      inputLabel="快速打开：输入文件名或路径"
-      placeholder="输入文件名或路径片段..."
+      ariaLabel={t('quickOpen.aria')}
+      inputLabel={t('quickOpen.inputLabel')}
+      placeholder={t('quickOpen.placeholder')}
       query={query}
       onQueryChange={setQuery}
       items={items}
@@ -133,9 +136,9 @@ export function QuickOpen({
             </div>
           )}
           <div className="quick-pick-keys" aria-hidden="true">
-            <span>↑↓ 选择</span>
-            <span>Enter 打开</span>
-            <span>Esc 关闭</span>
+            <span>{t('picker.selectHint')}</span>
+            <span>{t('quickOpen.openHint')}</span>
+            <span>{t('picker.closeHint')}</span>
           </div>
         </>
       }

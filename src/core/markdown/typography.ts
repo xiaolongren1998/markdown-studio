@@ -1,4 +1,6 @@
 import { parseMarkdownAst } from './adapter';
+import { translate } from '../../i18n';
+import type { Language } from '../../types/settings';
 
 export type TypographyRuleId =
   | 'cjk-latin-spacing'
@@ -48,6 +50,56 @@ export const TYPOGRAPHY_SEVERITY_LABELS: Record<TypographySeverity, string> = {
   info: '建议',
 };
 
+export function getTypographySeverityLabel(
+  severity: TypographySeverity,
+  language: Language = 'zh-CN',
+): string {
+  if (language === 'zh-CN') return TYPOGRAPHY_SEVERITY_LABELS[severity];
+  return severity === 'warning'
+    ? translate(language, 'typography.severity.warning')
+    : translate(language, 'typography.severity.info');
+}
+
+export function getTypographyRuleLabel(
+  ruleId: TypographyRuleId,
+  language: Language = 'zh-CN',
+): string {
+  if (language === 'zh-CN') return TYPOGRAPHY_RULE_LABELS[ruleId];
+  if (ruleId === 'cjk-latin-spacing') {
+    return translate(language, 'settings.typography.rule.cjk-latin-spacing.label');
+  }
+  if (ruleId === 'halfwidth-punctuation') {
+    return translate(language, 'settings.typography.rule.halfwidth-punctuation.label');
+  }
+  if (ruleId === 'repeated-punctuation') {
+    return translate(language, 'settings.typography.rule.repeated-punctuation.label');
+  }
+  if (ruleId === 'unpaired-quotes') {
+    return translate(language, 'settings.typography.rule.unpaired-quotes.label');
+  }
+  return translate(language, 'settings.typography.rule.spacing-whitespace.label');
+}
+
+export function getTypographyRuleDescription(
+  ruleId: TypographyRuleId,
+  language: Language = 'zh-CN',
+): string {
+  if (language === 'zh-CN') return TYPOGRAPHY_RULE_DESCRIPTIONS[ruleId];
+  if (ruleId === 'cjk-latin-spacing') {
+    return translate(language, 'settings.typography.rule.cjk-latin-spacing.description');
+  }
+  if (ruleId === 'halfwidth-punctuation') {
+    return translate(language, 'settings.typography.rule.halfwidth-punctuation.description');
+  }
+  if (ruleId === 'repeated-punctuation') {
+    return translate(language, 'settings.typography.rule.repeated-punctuation.description');
+  }
+  if (ruleId === 'unpaired-quotes') {
+    return translate(language, 'settings.typography.rule.unpaired-quotes.description');
+  }
+  return translate(language, 'settings.typography.rule.spacing-whitespace.description');
+}
+
 export interface TypographyIssue {
   id: string;
   ruleId: TypographyRuleId;
@@ -88,6 +140,7 @@ export interface TypographyScanOptions {
   rules?: Partial<Record<TypographyRuleId, boolean>>;
   checkCodeBlocks?: boolean;
   maxIssues?: number;
+  language?: Language;
   signal?: AbortSignal;
   onProgress?: (progress: TypographyScanProgress) => void;
 }
@@ -96,6 +149,7 @@ export interface ResolvedTypographyOptions {
   rules: Record<TypographyRuleId, boolean>;
   checkCodeBlocks: boolean;
   maxIssues: number;
+  language: Language;
 }
 
 export interface TypographyScanResult {
@@ -160,10 +214,10 @@ const HALF_TO_FULL_PUNCTUATION: Record<string, string> = {
 const SAFE_REPEATABLE_PUNCTUATION = new Set(['。', '，', '、', '；', '：']);
 const HINT_REPEATABLE_PUNCTUATION = new Set(['！', '？', '!', '?']);
 const QUOTE_PAIRS = [
-  { open: '“', close: '”', label: '双引号' },
-  { open: '‘', close: '’', label: '单引号' },
-  { open: '（', close: '）', label: '全角括号' },
-  { open: '(', close: ')', label: '半角括号' },
+  { open: '“', close: '”', label: '双引号', labelKey: 'typography.quote.double' },
+  { open: '‘', close: '’', label: '单引号', labelKey: 'typography.quote.single' },
+  { open: '（', close: '）', label: '全角括号', labelKey: 'typography.quote.fullwidth' },
+  { open: '(', close: ')', label: '半角括号', labelKey: 'typography.quote.halfwidth' },
 ] as const;
 
 function isWhitespaceCode(code: number): boolean {
@@ -388,6 +442,7 @@ function scanCjkLatinSpacing(
   exclusions: TextExclusion[],
   starts: number[],
   limit: number,
+  language: Language,
   signal?: AbortSignal,
 ): RuleScanResult {
   const issues: TypographyIssue[] = [];
@@ -417,9 +472,9 @@ function scanCjkLatinSpacing(
         'warning',
         insertAt,
         insertAt,
-        `中文与英文/数字之间缺少空格：“${leftChar}${rightChar}”`,
+        translate(language, 'typography.issue.cjkSpacing.message', { chars: `${leftChar}${rightChar}` }),
         ' ',
-        '插入一个半角空格',
+        translate(language, 'typography.issue.cjkSpacing.fixHint'),
       ),
     );
     if (issues.length >= limit) {
@@ -435,6 +490,7 @@ function scanHalfwidthPunctuation(
   exclusions: TextExclusion[],
   starts: number[],
   limit: number,
+  language: Language,
   signal?: AbortSignal,
 ): RuleScanResult {
   const issues: TypographyIssue[] = [];
@@ -491,9 +547,9 @@ function scanHalfwidthPunctuation(
         'warning',
         index,
         index + 1,
-        `中文语境建议使用全角标点：“${char}” → “${fullWidth}”`,
+        translate(language, 'typography.issue.halfwidth.message', { char, fullWidth }),
         fullWidth,
-        `替换为全角标点“${fullWidth}”`,
+        translate(language, 'typography.issue.halfwidth.fixHint', { fullWidth }),
       ),
     );
     if (issues.length >= limit) {
@@ -509,6 +565,7 @@ function scanRepeatedPunctuation(
   exclusions: TextExclusion[],
   starts: number[],
   limit: number,
+  language: Language,
   signal?: AbortSignal,
 ): RuleScanResult {
   const issues: TypographyIssue[] = [];
@@ -539,11 +596,11 @@ function scanRepeatedPunctuation(
         safeRepeat ? 'warning' : 'info',
         index,
         end,
-        `重复标点：“${runText}”`,
+        translate(language, 'typography.issue.repeated.message', { runText }),
         safeRepeat ? char : null,
         safeRepeat
-          ? `建议只保留一个“${char}”`
-          : '语气性重复标点的保留由你决定，本工具不会自动修改。',
+          ? translate(language, 'typography.issue.repeated.safeHint', { char })
+          : translate(language, 'typography.issue.repeated.hintOnly'),
       ),
     );
     if (issues.length >= limit) {
@@ -560,6 +617,7 @@ function scanUnpairedQuotes(
   exclusions: TextExclusion[],
   starts: number[],
   limit: number,
+  language: Language,
   signal?: AbortSignal,
 ): RuleScanResult {
   const issues: TypographyIssue[] = [];
@@ -596,9 +654,14 @@ function scanUnpairedQuotes(
             'warning',
             index,
             index + 1,
-            `未找到匹配的“${closer.open}”：多余的“${closer.close}”`,
+            translate(language, 'typography.issue.unpaired.extraClose', {
+              open: closer.open,
+              close: closer.close,
+            }),
             null,
-            `请检查${closer.label}是否成对出现。`,
+            translate(language, 'typography.issue.unpaired.fixHint', {
+              pair: translate(language, closer.labelKey),
+            }),
           ),
         );
         if (issues.length >= limit) {
@@ -623,9 +686,14 @@ function scanUnpairedQuotes(
             'warning',
             offset,
             offset + 1,
-            `缺少匹配的“${pair.close}”：未闭合的“${pair.open}”`,
+            translate(language, 'typography.issue.unpaired.missingClose', {
+              open: pair.open,
+              close: pair.close,
+            }),
             null,
-            `请检查${pair.label}是否成对出现。`,
+            translate(language, 'typography.issue.unpaired.fixHint', {
+              pair: translate(language, pair.labelKey),
+            }),
           ),
         );
         if (issues.length >= limit) {
@@ -644,6 +712,7 @@ function scanSpacingWhitespace(
   exclusions: TextExclusion[],
   starts: number[],
   limit: number,
+  language: Language,
   signal?: AbortSignal,
 ): RuleScanResult {
   const issues: TypographyIssue[] = [];
@@ -668,9 +737,11 @@ function scanSpacingWhitespace(
         'info',
         index,
         end,
-        `发现全角空格（共 ${end - index} 个）`,
+        translate(language, 'typography.issue.whitespace.fullWidthMessage', {
+          count: end - index,
+        }),
         null,
-        '请确认是否为有意缩进或对齐；本工具不会自动替换。',
+        translate(language, 'typography.issue.whitespace.fullWidthHint'),
       ),
     );
     if (issues.length >= limit) {
@@ -712,9 +783,11 @@ function scanSpacingWhitespace(
           'info',
           trailingStart,
           lineEnd,
-          `行尾存在 ${trailingLength} 个多余空白`,
+          translate(language, 'typography.issue.whitespace.trailingMessage', {
+            count: trailingLength,
+          }),
           null,
-          'Markdown 行尾两个空格表示硬换行；请确认是否需要删除，本工具不会自动修改。',
+          translate(language, 'typography.issue.whitespace.trailingHint'),
         ),
       );
       if (issues.length >= limit) {
@@ -733,19 +806,20 @@ function runTypographyRule(
   exclusions: TextExclusion[],
   starts: number[],
   limit: number,
+  language: Language,
   signal?: AbortSignal,
 ): RuleScanResult {
   switch (ruleId) {
     case 'cjk-latin-spacing':
-      return scanCjkLatinSpacing(markdown, exclusions, starts, limit, signal);
+      return scanCjkLatinSpacing(markdown, exclusions, starts, limit, language, signal);
     case 'halfwidth-punctuation':
-      return scanHalfwidthPunctuation(markdown, exclusions, starts, limit, signal);
+      return scanHalfwidthPunctuation(markdown, exclusions, starts, limit, language, signal);
     case 'repeated-punctuation':
-      return scanRepeatedPunctuation(markdown, exclusions, starts, limit, signal);
+      return scanRepeatedPunctuation(markdown, exclusions, starts, limit, language, signal);
     case 'unpaired-quotes':
-      return scanUnpairedQuotes(markdown, exclusions, starts, limit, signal);
+      return scanUnpairedQuotes(markdown, exclusions, starts, limit, language, signal);
     case 'spacing-whitespace':
-      return scanSpacingWhitespace(markdown, exclusions, starts, limit, signal);
+      return scanSpacingWhitespace(markdown, exclusions, starts, limit, language, signal);
   }
 }
 
@@ -756,6 +830,7 @@ export function resolveTypographyOptions(
     rules: { ...DEFAULT_TYPOGRAPHY_RULES, ...(options.rules ?? {}) },
     checkCodeBlocks: options.checkCodeBlocks ?? false,
     maxIssues: Math.max(1, Math.round(options.maxIssues ?? DEFAULT_MAX_TYPOGRAPHY_ISSUES)),
+    language: options.language ?? 'zh-CN',
   };
 }
 
@@ -842,7 +917,15 @@ export function analyzeTypography(
       ruleIndex: TYPOGRAPHY_RULE_ORDER.indexOf(ruleId),
       ruleCount: TYPOGRAPHY_RULE_ORDER.length,
     });
-    const result = runTypographyRule(ruleId, markdown, exclusions, starts, remaining, options.signal);
+    const result = runTypographyRule(
+      ruleId,
+      markdown,
+      exclusions,
+      starts,
+      remaining,
+      resolved.language,
+      options.signal,
+    );
     issues.push(...result.issues);
     if (result.cancelled) {
       cancelled = true;
@@ -901,7 +984,15 @@ export async function analyzeTypographyAsync(
       truncated = true;
       break;
     }
-    const result = runTypographyRule(ruleId, markdown, exclusions, starts, remaining, options.signal);
+    const result = runTypographyRule(
+      ruleId,
+      markdown,
+      exclusions,
+      starts,
+      remaining,
+      resolved.language,
+      options.signal,
+    );
     issues.push(...result.issues);
     if (result.cancelled) {
       cancelled = true;
@@ -973,6 +1064,10 @@ export function applyTypographyEdits(markdown: string, edits: TypographyFixEdit[
   return result;
 }
 
-export function formatTypographyLocation(issue: TypographyIssue): string {
-  return `第 ${issue.line} 行 · 第 ${issue.column} 列`;
+export function formatTypographyLocation(
+  issue: TypographyIssue,
+  language: Language = 'zh-CN',
+): string {
+  if (language === 'zh-CN') return `第 ${issue.line} 行 · 第 ${issue.column} 列`;
+  return translate(language, 'typography.location', { line: issue.line, column: issue.column });
 }

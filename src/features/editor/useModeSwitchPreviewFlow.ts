@@ -12,6 +12,8 @@ import {
   type WysiwygRoundTripResult,
   type WysiwygRoundTripOptions,
 } from './wysiwygRoundTrip';
+import { translate } from '../../i18n';
+import { useSettingsStore } from '../../stores/settingsStore';
 
 export interface ModeSwitchPreviewDialogState {
   open: boolean;
@@ -148,7 +150,10 @@ export function useModeSwitchPreviewFlow(
       } catch (error) {
         result = {
           status: 'error',
-          message: error instanceof Error ? error.message : '模式切换预览计算失败',
+          message:
+            error instanceof Error
+              ? error.message
+              : translate(useSettingsStore.getState().language, 'modeSwitchDialog.computeFailed'),
         };
       }
 
@@ -181,7 +186,12 @@ export function useModeSwitchPreviewFlow(
         return true;
       }
 
-      const preview = analyzeModeSwitchPreview(content, result.markdown, extensionsRef.current);
+      const preview = analyzeModeSwitchPreview(
+        content,
+        result.markdown,
+        extensionsRef.current,
+        useSettingsStore.getState().language,
+      );
       if (!preview.changed) {
         setDialog(CLOSED_DIALOG);
         onCommitRef.current(targetMode, content);

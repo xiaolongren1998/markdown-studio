@@ -1,3 +1,5 @@
+import { translate } from '../../i18n';
+import { useSettingsStore } from '../../stores/settingsStore';
 import mermaid from 'mermaid';
 
 export interface MermaidBlockItem {
@@ -53,7 +55,9 @@ export async function renderMermaidDiagram(
 ): Promise<MermaidRenderResult> {
   const trimmed = code.trim();
   if (!trimmed) {
-    return { error: 'Mermaid 代码块为空' };
+    return {
+      error: translate(useSettingsStore.getState().language, 'mermaid.error.empty'),
+    };
   }
 
   const cacheKey = `${theme}::${trimmed}`;
@@ -78,7 +82,10 @@ export async function renderMermaidDiagram(
     renderCache.set(cacheKey, result);
     return result;
   } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Mermaid 图表渲染失败';
+    const msg =
+      error instanceof Error
+        ? error.message
+        : translate(useSettingsStore.getState().language, 'mermaid.error.renderFailed');
     return { error: msg };
   }
 }

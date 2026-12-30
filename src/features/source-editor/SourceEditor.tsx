@@ -36,6 +36,8 @@ import {
   type MarkdownExtensionsConfig,
 } from '../../core/markdown/extensions';
 import { getLinkHrefAtPosition } from './linkAtPosition';
+import { getTranslator } from '../../i18n';
+import { useSettingsStore } from '../../stores/settingsStore';
 
 interface SourceEditorProps {
   initialValue: string;
@@ -78,7 +80,8 @@ function insertMarkdownLink(view: EditorView): boolean {
   const { state } = view;
   const changes = state.changeByRange((range) => {
     const selected = state.sliceDoc(range.from, range.to);
-    const label = selected || '链接文本';
+    const t = getTranslator(useSettingsStore.getState().language);
+    const label = selected || t('sourceEditor.linkTextPlaceholder');
     const replacement = `[${label}](https://)`;
     const urlStart = range.from + label.length + 3;
     const urlEnd = urlStart + 'https://'.length;

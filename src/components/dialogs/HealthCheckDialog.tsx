@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, RefreshCw, X } from 'lucide-react';
 import {
-  DOCUMENT_HEALTH_KIND_LABELS,
   DOCUMENT_HEALTH_KIND_ORDER,
-  DOCUMENT_HEALTH_SEVERITY_LABELS,
   formatHealthIssueLocation,
+  getDocumentHealthKindLabel,
+  getDocumentHealthSeverityLabel,
   type DocumentHealthIssue,
   type DocumentHealthIssueKind,
   type DocumentHealthReport,
 } from '../../features/health/documentHealth';
 import { documentHealthService } from '../../services/health-service/documentHealthService';
+import { useI18n } from '../../i18n/useI18n';
 
 type HealthScope = 'document' | 'workspace';
 type HealthKindFilter = 'all' | DocumentHealthIssueKind;
@@ -33,6 +34,7 @@ export function HealthCheckDialog({
   onClose,
   onJump,
 }: HealthCheckDialogProps) {
+  const { language, t } = useI18n();
   const [scope, setScope] = useState<HealthScope>(() =>
     workspacePath && !filePath ? 'workspace' : 'document',
   );
@@ -52,7 +54,7 @@ export function HealthCheckDialog({
     if (scope === 'workspace' && !props.workspacePath) {
       setLoading(false);
       setReport(null);
-      setError('请先打开一个工作目录，再扫描工作区健康状态。');
+      setError(t('healthDialog.workspaceRequired'));
       return;
     }
     if (scope === 'document' && !props.filePath) {
@@ -91,7 +93,7 @@ export function HealthCheckDialog({
         setReport(result);
       } catch (caught) {
         if (!active) return;
-        setError(caught instanceof Error ? caught.message : '健康检查失败');
+        setError(caught instanceof Error ? caught.message : t('healthDialog.scanFailed'));
       } finally {
         if (active) setLoading(false);
       }
@@ -101,7 +103,7 @@ export function HealthCheckDialog({
       active = false;
       controller.abort();
     };
-  }, [open, scope, refreshTick]);
+  }, [open, scope, refreshTick, t]);
 
   const issues = useMemo(() => report?.issues ?? [], [report]);
   const kindCounts = useMemo(() => {
@@ -130,18 +132,27 @@ export function HealthCheckDialog({
         className="modal-card history-dialog-card health-dialog-card"
         role="dialog"
         aria-modal="true"
-        aria-label="文档健康检查"
+        aria-label={t('healthDialog.title')}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">
-          <h3>文档健康检查</h3>
-          <button type="button" className="panel-close-btn" onClick={onClose} aria-label="关闭">
+          <h3>{t('healthDialog.title')}</h3>
+          <button
+            type="button"
+            className="panel-close-btn"
+            onClick={onClose}
+            aria-label={t('common.close')}
+          >
             <X size={16} />
           </button>
         </div>
         <div className="modal-body health-dialog-body">
           <div className="health-toolbar">
-            <div className="health-scope-tabs" role="group" aria-label="检查范围">
+            <div
+              className="health-scope-tabs"
+              role="group"
+              aria-label={t('healthDialog.scopeAria')}
+            >
               <button
                 type="button"
                 className={scope === 'document' ? 'active' : ''}
@@ -152,20 +163,20 @@ export function HealthCheckDialog({
                   setScope('document');
                 }}
               >
-                当前文档
+                {t('healthDialog.scopeDocument')}
               </button>
               <button
                 type="button"
                 className={scope === 'workspace' ? 'active' : ''}
                 aria-pressed={scope === 'workspace'}
                 disabled={loading || !workspacePath}
-                title={workspacePath ? undefined : '请先打开一个工作目录'}
+                title={workspacePath ? undefined : t('healthDialog.workspaceUnavailable')}
                 onClick={() => {
                   setKindFilter('all');
                   setScope('workspace');
                 }}
               >
-                当前工作区
+                {t('healthDialog.scopeWorkspace')}
               </button>
             </div>
             <div className="health-toolbar-actions">
@@ -175,7 +186,7 @@ export function HealthCheckDialog({
                   className="secondary-btn"
                   onClick={() => abortRef.current?.abort()}
                 >
-                  取消扫描
+                  {t('healthDialog.cancelScan')}
                 </button>
               )}
               <button
@@ -184,16 +195,21 @@ export function HealthCheckDialog({
                 disabled={loading || unsavedDocument}
                 onClick={() => setRefreshTick((value) => value + 1)}
               >
-                <RefreshCw size={13} /> 重新扫描
+                <RefreshCw size={13} /> {t('healthDialog.rescan')}
               </button>
             </div>
           </div>
 
           {loading && (
             <div className="health-status" role="status">
-              正在扫描{scope === 'workspace' ? '工作区' : '当前文档'}…
+              {scope === 'workspace'
+                ? t('healthDialog.scanningWorkspace')
+                : t('healthDialog.scanningDocument')}
               {scope === 'workspace' && progress.total > 0
-                ? ` 已处理 ${progress.processed}/${progress.total} 个文档`
+                ? t('healthDialog.scanningProgress', {
+                    processed: progress.processed,
+                    total: progress.total,
+                  })
                 : ''}
             </div>
           )}
@@ -203,50 +219,66 @@ export function HealthCheckDialog({
             </p>
           )}
           {!loading && !error && unsavedDocument && (
-            <p className="empty-panel-hint">
-              当前文档尚未保存到磁盘，无法检查本地相对链接与图片引用。请先保存文档，或切换到工作区扫描。
-            </p>
+            <p className="empty-panel-hint">{t('healthDialog.unsavedDocumentHint')}</p>
           )}
 
           {!loading && !error && report && (
             <>
               <div className="health-summary" role="status">
-                <span>已检查 {report.stats.scannedDocuments} 个文档</span>
-                <span>{hasIssues ? `发现 ${issues.length} 个问题` : '未发现问题'}</span>
-                {report.stats.cancelled && <span className="health-cancelled">扫描已取消，以下为部分结果</span>}
+                <span>
+                  {t('healthDialog.scannedDocuments', { count: report.stats.scannedDocuments })}
+                </span>
+                <span>
+                  {hasIssues
+                    ? t('healthDialog.foundIssues', { count: issues.length })
+                    : t('healthDialog.noIssues')}
+                </span>
+                {report.stats.cancelled && (
+                  <span className="health-cancelled">{t('healthDialog.scanCancelled')}</span>
+                )}
               </div>
               {(report.stats.skippedLargeDocuments > 0 ||
                 report.stats.skippedUnreadableDocuments > 0 ||
                 report.stats.skippedOverLimitDocuments > 0) && (
                 <div className="health-notice" role="status">
                   {report.stats.skippedLargeDocuments > 0
-                    ? `已跳过 ${report.stats.skippedLargeDocuments} 个超过 5 MiB 的文档。`
+                    ? t('healthDialog.skippedLarge', {
+                        count: report.stats.skippedLargeDocuments,
+                      })
                     : ''}
                   {report.stats.skippedUnreadableDocuments > 0
-                    ? `有 ${report.stats.skippedUnreadableDocuments} 个文档无法读取。`
+                    ? t('healthDialog.skippedUnreadable', {
+                        count: report.stats.skippedUnreadableDocuments,
+                      })
                     : ''}
                   {report.stats.skippedOverLimitDocuments > 0
-                    ? `文档数量超过上限，已跳过 ${report.stats.skippedOverLimitDocuments} 个文档。`
+                    ? t('healthDialog.skippedOverLimit', {
+                        count: report.stats.skippedOverLimitDocuments,
+                      })
                     : ''}
                   {report.stats.skippedLargeDocuments > 0 && scope === 'workspace'
-                    ? '未引用图片结论可能不完整。'
+                    ? t('healthDialog.unusedIncomplete')
                     : ''}
                 </div>
               )}
               {report.stats.truncated && (
                 <div className="health-notice" role="status">
-                  问题数量达到上限，结果已截断。
+                  {t('healthDialog.truncated')}
                 </div>
               )}
 
               {hasIssues && (
-                <div className="health-filters" role="group" aria-label="问题类型筛选">
+                <div
+                  className="health-filters"
+                  role="group"
+                  aria-label={t('healthDialog.filtersAria')}
+                >
                   <button
                     type="button"
                     className={kindFilter === 'all' ? 'active' : ''}
                     onClick={() => setKindFilter('all')}
                   >
-                    全部 ({issues.length})
+                    {t('healthDialog.filterAll', { count: issues.length })}
                   </button>
                   {DOCUMENT_HEALTH_KIND_ORDER.map((kind) => (
                     <button
@@ -255,7 +287,7 @@ export function HealthCheckDialog({
                       className={kindFilter === kind ? 'active' : ''}
                       onClick={() => setKindFilter(kind)}
                     >
-                      {DOCUMENT_HEALTH_KIND_LABELS[kind]} ({kindCounts[kind]})
+                      {getDocumentHealthKindLabel(kind, language)} ({kindCounts[kind]})
                     </button>
                   ))}
                 </div>
@@ -264,24 +296,32 @@ export function HealthCheckDialog({
               {!hasIssues ? (
                 <div className="empty-panel-hint health-empty">
                   <Check size={22} />
-                  <p>未发现问题，文档状态良好。</p>
+                  <p>{t('healthDialog.empty')}</p>
                 </div>
               ) : visibleIssues.length === 0 ? (
                 <div className="empty-panel-hint">
-                  <p>当前筛选条件下没有发现问题。</p>
+                  <p>{t('healthDialog.emptyFiltered')}</p>
                 </div>
               ) : (
-                <div className="health-list" aria-label="健康检查问题列表">
+                <div className="health-list" aria-label={t('healthDialog.listAria')}>
                   {visibleIssues.map((issue) => {
                     const content = (
                       <>
                         <span className={`health-severity health-severity-${issue.severity}`}>
-                          {DOCUMENT_HEALTH_SEVERITY_LABELS[issue.severity]}
+                          {getDocumentHealthSeverityLabel(issue.severity, language)}
                         </span>
-                        <span className="health-kind">{DOCUMENT_HEALTH_KIND_LABELS[issue.kind]}</span>
-                        <span className="health-location">{formatHealthIssueLocation(issue)}</span>
+                        <span className="health-kind">
+                          {getDocumentHealthKindLabel(issue.kind, language)}
+                        </span>
+                        <span className="health-location">
+                          {formatHealthIssueLocation(issue, language)}
+                        </span>
                         <span className="health-message">{issue.message}</span>
-                        {issue.fixHint && <span className="health-fix">建议：{issue.fixHint}</span>}
+                        {issue.fixHint && (
+                          <span className="health-fix">
+                            {t('healthDialog.fixHintLabel', { hint: issue.fixHint })}
+                          </span>
+                        )}
                       </>
                     );
                     return issue.kind === 'unused-image' ? (
@@ -293,7 +333,7 @@ export function HealthCheckDialog({
                         key={issue.id}
                         type="button"
                         className="health-issue"
-                        title={`${issue.filePath}（点击定位）`}
+                        title={t('healthDialog.jumpTitle', { path: issue.filePath })}
                         onClick={() => onJump(issue)}
                       >
                         {content}

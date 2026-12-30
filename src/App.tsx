@@ -24,6 +24,7 @@ import { QuickOpen } from './components/quick-pick/QuickOpen';
 import { CommandPalette } from './components/quick-pick/CommandPalette';
 import type { QuickOpenEntry } from './features/quickOpen/quickOpen';
 import { buildCommandPaletteCommands } from './features/commandPalette/commandPalette';
+import { useI18n } from './i18n/useI18n';
 import {
   canGoBack,
   canGoForward,
@@ -224,10 +225,24 @@ export default function App() {
     setLastError,
   } = useDocumentStore();
 
+  const { language, t } = useI18n();
+
   const activeTab = useMemo(
-    () => tabs.find((t) => t.id === activeTabId) ?? tabs[0],
+    () => tabs.find((tab) => tab.id === activeTabId) ?? tabs[0],
     [tabs, activeTabId],
   );
+
+  useEffect(() => {
+    const appName = t('app.title');
+    const documentName = activeTab.fileName?.trim();
+    document.title = documentName
+      ? `${activeTab.dirty ? '● ' : ''}${documentName} - ${appName}`
+      : appName;
+  }, [activeTab.fileName, activeTab.dirty, t]);
+
+  useEffect(() => {
+    useDocumentStore.getState().syncLocalizedDefaults(language);
+  }, [language]);
 
   // Derive warnings from the active document so switching tabs, loading files,
   // or editing content always reflects the current tab instead of stale global state.
@@ -422,10 +437,13 @@ export default function App() {
         for (const snapshot of snapshots) {
           await recoveryService.log('info', `recovery prompt shown; id=${snapshot.id}; name=${snapshot.fileName}; chars=${snapshot.content.length}`);
           const shouldRestore = await appDialog.confirm({
-            title: '恢复未保存内容',
-            message: `发现未正常关闭时保存的恢复内容：「${snapshot.fileName}」。\n更新时间：${new Date(snapshot.updatedAt).toLocaleString()}\n是否恢复？`,
-            confirmLabel: '恢复',
-            cancelLabel: '不恢复',
+            title: t('app.confirmRestoreSnapshotTitle'),
+            message: t('app.confirmRestoreSnapshotMessage', {
+              fileName: snapshot.fileName,
+              updatedAt: new Date(snapshot.updatedAt).toLocaleString(),
+            }),
+            confirmLabel: t('app.confirmRestoreSnapshotConfirm'),
+            cancelLabel: t('app.confirmRestoreSnapshotCancel'),
           });
           await recoveryService.log('info', `recovery prompt answer; id=${snapshot.id}; restore=${shouldRestore}`);
           if (shouldRestore) {
@@ -442,7 +460,7 @@ export default function App() {
         }
       } catch (error) {
         await recoveryService.log('error', `startup recovery flow failed: ${error instanceof Error ? error.message : String(error)}`);
-        setLastError(error instanceof Error ? error.message : '读取恢复快照失败');
+        setLastError(error instanceof Error ? error.message : t('app.restoreSnapshotReadFailed'));
       } finally {
         setStartupRecoveryComplete(true);
       }
@@ -465,7 +483,7 @@ export default function App() {
           void recoveryService.log('info', `periodic snapshot saved; id=${tab.id}; chars=${tab.content.length}`);
         }).catch((error) => {
           void recoveryService.log('error', `periodic snapshot failed; id=${tab.id}; error=${error instanceof Error ? error.message : String(error)}`);
-          setLastError(error instanceof Error ? error.message : '保存恢复快照失败');
+          setLastError(error instanceof Error ? error.message : t('app.restoreSnapshotSaveFailed'));
         });
       }
     }, 2000);
@@ -532,8 +550,8 @@ export default function App() {
         await recoveryService.log('error', `close protection failed: ${message}`);
         setLastError(message);
         await appDialog.alert({
-          title: '无法安全退出',
-          message: `恢复快照未能安全写入，程序暂未退出。请检查磁盘空间或权限后重试。\n\n${message}`,
+          title: t('app.exitUnsafeTitle'),
+          message: t('app.exitUnsafeMessage', { message }),
         });
       });
     }).then((fn) => {
@@ -541,7 +559,7 @@ export default function App() {
       else unlisten = fn;
     }).catch((error) => {
       void recoveryService.log('error', `register close protection failed: ${error instanceof Error ? error.message : String(error)}`);
-      setLastError(error instanceof Error ? error.message : '注册退出保护失败');
+      setLastError(error instanceof Error ? error.message : t('app.exitGuardRegisterFailed'));
     });
 
     return () => {
@@ -591,9 +609,9 @@ export default function App() {
         setWorkspaceTree(tree);
         return true;
       } catch (error) {
-        const message = error instanceof Error ? error.message : '读取工作目录失败';
+        const message = error instanceof Error ? error.message : t('app.workspaceReadFailed');
         setWorkspaceTree([]);
-        setLastError(`工作目录无法访问（可能已被移动或重命名）：${message}。请点击文件管理器顶部的目录名称，重新选择该目录。`);
+        setLastError(t('app.workspaceUnaccessible', { message }));
         return false;
       }
     },
@@ -645,17 +663,17 @@ export default function App() {
         const pending = await fileService.inspectWorkspaceDocumentMoveTransactions(sidebarRoot);
         if (pending.length === 0) return;
         const confirmed = await appDialog.confirm({
-          title: '恢复未完成的文档移动',
-          message: `检测到 ${pending.length} 个中断的文档移动事务，是否恢复到移动前的一致状态？`,
-          confirmLabel: '恢复',
-          cancelLabel: '稍后处理',
+          title: t('app.confirmRestoreMoveTxTitle'),
+          message: t('app.confirmRestoreMoveTxMessage', { count: pending.length }),
+          confirmLabel: t('app.confirmRestoreMoveTxConfirm'),
+          cancelLabel: t('app.confirmRestoreMoveTxCancel'),
         });
         if (!confirmed) return;
         await fileService.recoverWorkspaceDocumentMoveTransactions(sidebarRoot);
         await refreshWorkspaceTree();
         sidebarPanelRef.current?.refreshImageAssets();
       } catch (error) {
-        setLastError(error instanceof Error ? error.message : '检查文档移动事务失败');
+        setLastError(error instanceof Error ? error.message : t('app.checkMoveTxFailed'));
       }
     })();
   }, [hydrated, refreshWorkspaceTree, setLastError, sidebarRoot]);
@@ -1081,15 +1099,13 @@ export default function App() {
     if (activeTab.mode === 'wysiwyg') {
       const heading = findNearestHeadingAtOrBefore(outlineItems, pending.line);
       if (heading) editorRef.current?.scrollToHeading?.(heading.line, heading.text);
-      setHealthJumpHint(
-        `已定位到第 ${pending.line} 行附近；可视化模式无法精确到行，可切换到源码模式查看具体位置。`,
-      );
+      setHealthJumpHint(t('app.locatedNearLineWysiwyg', { line: pending.line }));
     } else {
       editorRef.current?.scrollToHeading?.(pending.line, '');
       setHealthJumpHint(null);
     }
     setPendingHealthNavigation(null);
-  }, [activeTab.id, activeTab.mode, editorReadyRevision, outlineItems, pendingHealthNavigation]);
+  }, [activeTab.id, activeTab.mode, editorReadyRevision, outlineItems, pendingHealthNavigation, t]);
 
   useEffect(() => {
     if (!healthJumpHint) return;
@@ -1121,11 +1137,11 @@ export default function App() {
         addRecentFile(result.filePath);
         return true;
       } catch (error) {
-        setLastError(error instanceof Error ? error.message : '打开文件失败');
+        setLastError(error instanceof Error ? error.message : t('app.openFileFailed'));
         return false;
       }
     },
-    [addRecentFile, openOrActivateFile, setLastError, setSidebarRootFromDocument],
+    [addRecentFile, openOrActivateFile, setLastError, setSidebarRootFromDocument, t],
   );
 
   const openFileWithNavigation = useCallback(
@@ -1167,7 +1183,7 @@ export default function App() {
         try {
           await openUrl(resolved.url);
         } catch (error) {
-          setLastError(error instanceof Error ? error.message : '打开外部链接失败');
+          setLastError(error instanceof Error ? error.message : t('app.openExternalLinkFailed'));
         }
         return;
       }
@@ -1184,7 +1200,7 @@ export default function App() {
         }
       }
       if (!metadata) {
-        setLastError(`链接目标文件不存在：${targetPath}`);
+        setLastError(t('app.linkTargetMissing', { path: targetPath }));
         return;
       }
 
@@ -1238,6 +1254,7 @@ export default function App() {
       recordNavigationEntry,
       resetFindNavigationSession,
       setLastError,
+      t,
     ],
   );
 
@@ -1304,19 +1321,17 @@ export default function App() {
 
       const messages: string[] = [];
       if (unavailable.length > 0) {
-        messages.push(
-          `有 ${unavailable.length} 个上次打开的文档无法恢复，可能已移动或删除。它们仍保留在“最近打开”记录中。`,
-        );
+        messages.push(t('app.unavailableDocsRestored', { count: unavailable.length }));
       }
       if (launchFailures.length > 0) {
-        messages.push(`无法打开传入的文档：${launchFailures.join('、')}`);
+        messages.push(t('app.launchOpenFailed', { files: launchFailures.join(', ') }));
       }
       if (messages.length > 0) {
         setLastError(messages.join(' '));
       }
       setSessionRestoreComplete(true);
     })().catch((error) => {
-      setLastError(error instanceof Error ? error.message : '恢复上次打开的文档失败');
+      setLastError(error instanceof Error ? error.message : t('app.restoreLastDocsFailed'));
       setSessionRestoreComplete(true);
     });
   }, [
@@ -1424,7 +1439,7 @@ export default function App() {
         if (targetTab) recordNavigationEntry(buildTabDestinationEntry(targetTab));
       }
     } catch (error) {
-      setLastError(error instanceof Error ? error.message : '打开文件失败');
+      setLastError(error instanceof Error ? error.message : t('app.openFileFailed'));
     }
   }, [
     addRecentFile,
@@ -1436,6 +1451,7 @@ export default function App() {
     resetFindNavigationSession,
     setLastError,
     setSidebarRootFromDocument,
+    t,
   ]);
 
   const handleOpenWorkspace = useCallback(async () => {
@@ -1462,7 +1478,7 @@ export default function App() {
         const unresolvedTabs = candidates.filter((item) => !mappedTabIds.has(item.tab.id));
         unresolvedTabs.forEach((item) => setTabExternalModified(item.tab.id, true));
         if (unresolvedTabs.length > 0) {
-          setLastError(`工作目录已切换；${unresolvedTabs.length} 个已打开文档在新目录中未找到，已保留原标签和内容并阻止覆盖。请检查文件是否移动或改名。`);
+          setLastError(t('app.workspaceSwitchedUnresolved', { count: unresolvedTabs.length }));
         }
       }
 
@@ -1470,9 +1486,9 @@ export default function App() {
       setSidebarRoot(dir);
       await refreshWorkspaceTree(dir);
     } catch (error) {
-      setLastError(error instanceof Error ? error.message : '打开工作目录失败');
+      setLastError(error instanceof Error ? error.message : t('app.openWorkspaceFailed'));
     }
-  }, [lastWorkspace, rebasePathsAfterWorkspaceMove, refreshWorkspaceTree, setLastError, setLastWorkspace, setSidebarRoot, setTabExternalModified]);
+  }, [lastWorkspace, rebasePathsAfterWorkspaceMove, refreshWorkspaceTree, setLastError, setLastWorkspace, setSidebarRoot, setTabExternalModified, t]);
 
   const handleSave = useCallback(async () => {
     const snapshot = useDocumentStore.getState().tabs.find((tab) => tab.id === activeTab.id);
@@ -1484,9 +1500,7 @@ export default function App() {
     const defaultName = snapshot.fileName;
 
     if (shouldBlockSaveForExternalChange(snapshot)) {
-      setLastError(
-        '文件已在外部被修改，已阻止覆盖。请在顶部冲突提示中选择“重新加载磁盘版本”、“覆盖磁盘”或“另存为副本”。',
-      );
+      setLastError(t('app.externalModifiedBlocked'));
       return;
     }
 
@@ -1495,7 +1509,7 @@ export default function App() {
       if (targetPath) {
         if (snapshot.lastKnownMtime === null) {
           setTabExternalModified(tabId, true);
-          throw new Error('无法确认磁盘文件的当前版本，已阻止覆盖。请先重新加载文件，或使用“另存为”保存当前内容。');
+          throw new Error(t('app.diskVersionUnknown'));
         }
         const mtime = await fileService.saveMarkdownFile(targetPath, currentContent, snapshot.lastKnownMtime);
         markTabSaved(tabId, targetPath, currentContent, savedRevision, mtime);
@@ -1526,9 +1540,9 @@ export default function App() {
       }
     } catch (error) {
       if (isExternalModificationError(error)) setTabExternalModified(tabId, true);
-      setLastError(error instanceof Error ? error.message : String(error) || '保存文件失败');
+      setLastError(error instanceof Error ? error.message : String(error) || t('app.saveFileFailed'));
     }
-  }, [activeTab.id, addRecentFile, captureHistory, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, setTabExternalModified, sidebarRoot]);
+  }, [activeTab.id, addRecentFile, captureHistory, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, setTabExternalModified, sidebarRoot, t]);
 
   const handleSaveAs = useCallback(async () => {
     const snapshot = useDocumentStore.getState().tabs.find((tab) => tab.id === activeTab.id);
@@ -1548,9 +1562,7 @@ export default function App() {
             snapshot.filePath &&
             isSameFilePath(snapshot.filePath, targetPath)
           ) {
-            throw new Error(
-              '文件已在外部被修改，另存为不能直接覆盖原文件；请使用“覆盖磁盘”或选择其他路径。',
-            );
+            throw new Error(t('app.saveAsExternalConflict'));
           }
           await imageService.copyDocumentAssetsForSaveAs(snapshot.filePath, lastWorkspace, targetPath);
         },
@@ -1566,7 +1578,7 @@ export default function App() {
         if (sidebarRoot) void refreshWorkspaceTree(sidebarRoot);
       }
     } catch (error) {
-      setLastError(error instanceof Error ? error.message : '另存为失败');
+      setLastError(error instanceof Error ? error.message : t('app.saveAsFailed'));
     }
   }, [activeTab.id, addRecentFile, captureHistory, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, sidebarRoot]);
 
@@ -1612,7 +1624,7 @@ export default function App() {
           }
         } catch (error) {
           if (isExternalModificationError(error)) setTabExternalModified(id, true);
-          setLastError(error instanceof Error ? error.message : String(error) || '自动保存失败');
+          setLastError(error instanceof Error ? error.message : String(error) || t('app.autoSaveFailed'));
         }
       }, Math.max(500, autoSaveDelay));
 
@@ -1660,11 +1672,13 @@ export default function App() {
         const target = tabs.find((t) => t.id === targetTabId);
         if (target?.dirty) {
           const confirmed = await appDialog.confirm({
-            title: target.externalModified ? '关闭有冲突的文档' : '关闭未保存文档',
+            title: target.externalModified
+              ? t('app.closeConflictTabTitle')
+              : t('app.closeUnsavedTabTitle'),
             message: target.externalModified
-              ? `「${target.fileName}」有未保存修改，且磁盘文件已在外部被修改。关闭将丢失当前修改并放弃冲突处理，确定关闭吗？`
-              : `「${target.fileName}」有未保存修改，确定关闭吗？`,
-            confirmLabel: '关闭',
+              ? t('app.closeConflictTabMessage', { fileName: target.fileName })
+              : t('app.closeUnsavedTabMessage', { fileName: target.fileName }),
+            confirmLabel: t('app.closeConfirm'),
             danger: true,
           });
           if (!confirmed) return;
@@ -1673,12 +1687,12 @@ export default function App() {
         closeTab(targetTabId);
       })();
     },
-    [closeTab, tabs],
+    [closeTab, t, tabs],
   );
 
   const handleCommitCreateFile = useCallback(
     async (parentDir: string, name: string) => {
-      const invalid = validateEntryName(name);
+      const invalid = validateEntryName(name, language);
       if (invalid) {
         setLastError(invalid);
         return;
@@ -1690,15 +1704,15 @@ export default function App() {
         await refreshWorkspaceTree();
         await openFileByPath(targetPath, { updateSidebarRoot: false });
       } catch (error) {
-        setLastError(error instanceof Error ? error.message : '创建文件失败');
+        setLastError(error instanceof Error ? error.message : t('app.createFileFailed'));
       }
     },
-    [openFileByPath, refreshWorkspaceTree, setLastError],
+    [openFileByPath, refreshWorkspaceTree, setLastError, t],
   );
 
   const handleCommitCreateFolder = useCallback(
     async (parentDir: string, name: string) => {
-      const invalid = validateEntryName(name);
+      const invalid = validateEntryName(name, language);
       if (invalid) {
         setLastError(invalid);
         return;
@@ -1709,10 +1723,10 @@ export default function App() {
         await fileService.createDirectory(targetPath);
         await refreshWorkspaceTree();
       } catch (error) {
-        setLastError(error instanceof Error ? error.message : '创建文件夹失败');
+        setLastError(error instanceof Error ? error.message : t('app.createFolderFailed'));
       }
     },
-    [refreshWorkspaceTree, setLastError],
+    [refreshWorkspaceTree, setLastError, t],
   );
 
   const commitWorkspaceDocumentMove = useCallback(
@@ -1769,7 +1783,7 @@ export default function App() {
 
   const handleCommitRenameEntry = useCallback(
     async (node: FileTreeNode, nextName: string) => {
-      const invalid = validateEntryName(nextName);
+      const invalid = validateEntryName(nextName, language);
       if (invalid) {
         setLastError(invalid);
         return;
@@ -1780,10 +1794,10 @@ export default function App() {
         setLastError(null);
         await commitWorkspaceDocumentMove(node.path, newPath, node.isDir);
       } catch (error) {
-        setLastError(error instanceof Error ? error.message : '重命名失败');
+        setLastError(error instanceof Error ? error.message : t('app.renameFailed'));
       }
     },
-    [commitWorkspaceDocumentMove, setLastError],
+    [commitWorkspaceDocumentMove, setLastError, t],
   );
 
   const handleMoveEntry = useCallback(
@@ -1795,10 +1809,10 @@ export default function App() {
         setLastError(null);
         await commitWorkspaceDocumentMove(node.path, newPath, node.isDir);
       } catch (error) {
-        setLastError(error instanceof Error ? error.message : '移动失败');
+        setLastError(error instanceof Error ? error.message : t('app.moveFailed'));
       }
     },
-    [commitWorkspaceDocumentMove, setLastError],
+    [commitWorkspaceDocumentMove, setLastError, t],
   );
 
   const handleDeleteEntry = useCallback(
@@ -1814,6 +1828,7 @@ export default function App() {
           isDir: node.isDir,
           affectedTabCount: affectedTabs.length,
           dirtyTabCount: dirtyCount,
+          language,
         },
         {
           confirm: (options) => appDialog.confirm(options),
@@ -1839,17 +1854,17 @@ export default function App() {
         if (cleanupFailed) {
           setLastError(
             result.status === 'trashed'
-              ? '文件已移到回收站并关闭相关标签页，但部分恢复快照未能清理；请重启后检查恢复提示。'
-              : '文件已永久删除并关闭相关标签页，但部分恢复快照未能清理；请重启后检查恢复提示。',
+              ? t('app.deleteSnapshotCleanupPartialTrash')
+              : t('app.deleteSnapshotCleanupPartialPermanent'),
           );
         }
         await refreshWorkspaceTree();
         sidebarPanelRef.current?.refreshImageAssets();
       } catch (error) {
-        setLastError(error instanceof Error ? error.message : '刷新工作区失败');
+        setLastError(error instanceof Error ? error.message : t('app.refreshWorkspaceFailed'));
       }
     },
-    [closeTab, refreshWorkspaceTree, setLastError, tabs],
+    [closeTab, refreshWorkspaceTree, setLastError, t, tabs],
   );
 
   const handleReloadExternal = useCallback(async () => {
@@ -1857,9 +1872,9 @@ export default function App() {
     if (!tab?.filePath) return;
     if (tab.dirty) {
       const confirmed = await appDialog.confirm({
-        title: '重新加载磁盘版本',
-        message: `「${tab.fileName}」有未保存的本地修改。重新加载将放弃这些修改并采用磁盘版本；当前编辑器内容会先保存到本地历史，可在“文件 → 本地历史”中找回。`,
-        confirmLabel: '重新加载',
+        title: t('app.confirmReloadTitle'),
+        message: t('app.confirmReloadMessage', { fileName: tab.fileName }),
+        confirmLabel: t('app.confirmReload'),
         danger: true,
       });
       if (!confirmed) return;
@@ -1873,21 +1888,22 @@ export default function App() {
       await recoveryService.remove(tab.id);
       setConflictDiffOpen(false);
     } catch (error) {
-      setLastError(error instanceof Error ? error.message : '重新加载失败');
+      setLastError(error instanceof Error ? error.message : t('app.reloadFailed'));
     }
-  }, [activeTab.id, captureHistory, reloadTabContent, setLastError]);
+  }, [activeTab.id, captureHistory, reloadTabContent, setLastError, t]);
 
   const handleOverwriteExternal = useCallback(async () => {
     const tab = useDocumentStore.getState().tabs.find((item) => item.id === activeTab.id);
     if (!tab?.filePath) return;
     const confirmed = await appDialog.confirm({
-      title: '覆盖磁盘版本',
-      message: `确定用当前编辑器内容覆盖磁盘上的「${tab.fileName}」吗？${
-        historyEnabled
-          ? '磁盘上的外部修改会先存入本地历史备查。'
-          : '磁盘上的外部修改将被替换且无法撤回。'
-      }`,
-      confirmLabel: '覆盖磁盘',
+      title: t('app.confirmOverwriteTitle'),
+      message: t('app.confirmOverwriteMessage', {
+        fileName: tab.fileName,
+        note: historyEnabled
+          ? t('app.confirmOverwriteNoteHistory')
+          : t('app.confirmOverwriteNoteNoUndo'),
+      }),
+      confirmLabel: t('app.confirmOverwrite'),
       danger: true,
     });
     if (!confirmed) return;
@@ -1913,9 +1929,9 @@ export default function App() {
       setConflictDiffOpen(false);
     } catch (error) {
       // Keep externalModified set so the conflict banner and save guard remain active.
-      setLastError(error instanceof Error ? error.message : '覆盖磁盘失败');
+      setLastError(error instanceof Error ? error.message : t('app.overwriteDiskFailed'));
     }
-  }, [activeTab.id, addRecentFile, captureHistory, historyEnabled, markTabSaved, setLastError]);
+  }, [activeTab.id, addRecentFile, captureHistory, historyEnabled, markTabSaved, setLastError, t]);
 
   const handleConflictSaveAsCopy = useCallback(async () => {
     const tab = useDocumentStore.getState().tabs.find((item) => item.id === activeTab.id);
@@ -1925,7 +1941,10 @@ export default function App() {
     const originalPath = tab.filePath;
     const extensionMatch = tab.fileName.match(/\.[^.]+$/);
     const baseName = tab.fileName.replace(/\.(md|markdown|mdown|txt)$/i, '');
-    const defaultName = `${baseName}-副本${extensionMatch?.[0] ?? '.md'}`;
+    const defaultName = t('app.copyDefaultName', {
+      baseName,
+      extension: extensionMatch?.[0] ?? '.md',
+    });
 
     try {
       setLastError(null);
@@ -1934,7 +1953,7 @@ export default function App() {
         defaultName,
         async (targetPath) => {
           if (originalPath && isSameFilePath(originalPath, targetPath)) {
-            throw new Error('另存为副本不能覆盖原文件，请选择其他位置或文件名。');
+            throw new Error(t('app.saveCopyCannotOverwrite'));
           }
           await imageService.copyDocumentAssetsForSaveAs(originalPath, lastWorkspace, targetPath);
         },
@@ -1950,9 +1969,9 @@ export default function App() {
       if (sidebarRoot) void refreshWorkspaceTree(sidebarRoot);
       setConflictDiffOpen(false);
     } catch (error) {
-      setLastError(error instanceof Error ? error.message : '另存为副本失败');
+      setLastError(error instanceof Error ? error.message : t('app.saveCopyFailed'));
     }
-  }, [activeTab.id, addRecentFile, captureHistory, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, sidebarRoot]);
+  }, [activeTab.id, addRecentFile, captureHistory, lastWorkspace, markTabSaved, refreshWorkspaceTree, setLastError, sidebarRoot, t]);
 
   const handleIgnoreExternal = useCallback(async () => {
     const tab = useDocumentStore.getState().tabs.find((item) => item.id === activeTab.id);
@@ -1960,7 +1979,7 @@ export default function App() {
     try {
       const disk = await fileService.readMarkdownFileWithMeta(tab.filePath);
       const metadata = await fileService.getFileMetadataStrict(tab.filePath);
-      if (!metadata) throw new Error('磁盘文件不存在或无法读取');
+      if (!metadata) throw new Error(t('app.diskFileMissing'));
       // Keep the externally modified disk version recoverable if a later save overwrites it.
       await captureHistory(tab.filePath, disk.content, 'external-change');
       useDocumentStore.setState((state) => ({
@@ -1977,9 +1996,9 @@ export default function App() {
       }));
       setConflictDiffOpen(false);
     } catch (error) {
-      setLastError(error instanceof Error ? error.message : '保留当前内容失败');
+      setLastError(error instanceof Error ? error.message : t('app.keepCurrentFailed'));
     }
-  }, [activeTab.id, captureHistory, setLastError]);
+  }, [activeTab.id, captureHistory, setLastError, t]);
 
   const handleOpenHistory = useCallback(() => setHistoryDialogOpen(true), []);
   const handleOpenHealthCheck = useCallback(() => setHealthDialogOpen(true), []);
@@ -1996,9 +2015,7 @@ export default function App() {
           const heading = findNearestHeadingAtOrBefore(outline, issue.line);
           if (heading) editorRef.current?.scrollToHeading?.(heading.line, heading.text);
         }
-        setTypographyJumpHint(
-          `已定位到第 ${issue.line} 行所在段落附近；可视化模式无法精确到行，可切换到源码模式查看具体位置。`,
-        );
+        setTypographyJumpHint(t('app.locatedNearIssueParagraph', { line: issue.line }));
         return;
       }
       const from = Math.max(0, Math.min(issue.from, currentMarkdown.length));
@@ -2010,7 +2027,7 @@ export default function App() {
       editorRef.current?.focus?.();
       setTypographyJumpHint(null);
     },
-    [activeTab.content, activeTab.mode],
+    [activeTab.content, activeTab.mode, t],
   );
 
   const handleHealthJump = useCallback(
@@ -2036,9 +2053,7 @@ export default function App() {
             const outline = extractOutline(editorRef.current?.getMarkdown() ?? targetTab.content);
             const heading = findNearestHeadingAtOrBefore(outline, line);
             if (heading) editorRef.current?.scrollToHeading?.(heading.line, heading.text);
-            setHealthJumpHint(
-              `已定位到第 ${line} 行附近；可视化模式无法精确到行，可切换到源码模式查看具体位置。`,
-            );
+            setHealthJumpHint(t('app.locatedNearLineWysiwyg', { line }));
           } else {
             editorRef.current?.scrollToHeading?.(line, '');
             setHealthJumpHint(null);
@@ -2058,7 +2073,7 @@ export default function App() {
         readyRevision: editorReadyRevision,
       });
     },
-    [editorReadyRevision, openFileByPath],
+    [editorReadyRevision, openFileByPath, t],
   );
 
   const handleHistoryRestore = useCallback(
@@ -2087,12 +2102,15 @@ export default function App() {
   const handleHistorySaveAs = useCallback(
     async (content: string) => {
       const baseName = activeTab.fileName.replace(/\.(md|markdown|mdown|txt)$/i, '');
-      const saved = await fileService.saveMarkdownFileAs(content, `${baseName}-历史版本.md`);
+      const saved = await fileService.saveMarkdownFileAs(
+        content,
+        t('app.historyVersionFileName', { baseName }),
+      );
       if (!saved) return;
       addRecentFile(saved.filePath);
       if (sidebarRoot) void refreshWorkspaceTree(sidebarRoot);
     },
-    [activeTab.fileName, addRecentFile, refreshWorkspaceTree, sidebarRoot],
+    [activeTab.fileName, addRecentFile, refreshWorkspaceTree, sidebarRoot, t],
   );
 
   const {
@@ -2139,10 +2157,10 @@ export default function App() {
           setActiveMode(targetMode, currentContent);
         }
       } catch (error) {
-        setLastError(error instanceof Error ? error.message : '模式切换失败');
+        setLastError(error instanceof Error ? error.message : t('app.modeSwitchFailed'));
       }
     },
-    [activeTab.content, activeTab.mode, requestModeSwitchPreview, setActiveMode, setLastError],
+    [activeTab.content, activeTab.mode, requestModeSwitchPreview, setActiveMode, setLastError, t],
   );
 
   const handleEditorChange = useCallback(
@@ -2167,10 +2185,10 @@ export default function App() {
       if (!applied) return false;
       handleEditorChange(plan.fixedText);
       setTypographyDialogOpen(false);
-      setTypographyJumpHint(`已应用 ${plan.affectedIssues} 项排版修正，可按 Ctrl+Z 撤销。`);
+      setTypographyJumpHint(t('app.typographyApplied', { count: plan.affectedIssues }));
       return true;
     },
-    [handleEditorChange],
+    [handleEditorChange, t],
   );
 
   const handleEditorReady = useCallback(() => {
@@ -2275,9 +2293,9 @@ export default function App() {
       }
       markActiveDirty(true);
     } catch (error) {
-      setLastError(error instanceof Error ? error.message : '插入图片失败');
+      setLastError(error instanceof Error ? error.message : t('app.insertImageFailed'));
     }
-  }, [activeTab.filePath, activeTab.mode, lastWorkspace, markActiveDirty, setLastError]);
+  }, [activeTab.filePath, activeTab.mode, lastWorkspace, markActiveDirty, setLastError, t]);
 
   const handleInsertFrontMatter = useCallback(() => {
     try {
@@ -2310,9 +2328,9 @@ export default function App() {
         markActiveDirty(true);
       }
     } catch (error) {
-      setLastError(error instanceof Error ? error.message : '插入 Front Matter 失败');
+      setLastError(error instanceof Error ? error.message : t('app.insertFrontMatterFailed'));
     }
-  }, [activeTab.content, activeTab.mode, markActiveDirty, setLastError]);
+  }, [activeTab.content, activeTab.mode, markActiveDirty, setLastError, t]);
 
   const handleInsertFootnote = useCallback(() => {
     try {
@@ -2321,7 +2339,7 @@ export default function App() {
       if (activeTab.mode === 'wysiwyg') {
         const inserted = editorRef.current?.insertFootnote?.();
         if (!inserted) {
-          setLastError('请先在正文中放置光标，再插入脚注');
+          setLastError(t('app.insertFootnoteNeedsCaret'));
           return;
         }
         markActiveDirty(true);
@@ -2340,9 +2358,9 @@ export default function App() {
         }
       }
     } catch (error) {
-      setLastError(error instanceof Error ? error.message : '插入脚注失败');
+      setLastError(error instanceof Error ? error.message : t('app.insertFootnoteFailed'));
     }
-  }, [activeTab.content, activeTab.mode, markActiveDirty, setLastError]);
+  }, [activeTab.content, activeTab.mode, markActiveDirty, setLastError, t]);
 
   const handleUploadWysiwygImage = useCallback(
     async (file: File): Promise<string> => {
@@ -2356,11 +2374,11 @@ export default function App() {
         markTabDirty(activeTab.id, true);
         return saved.markdownPath;
       } catch (error) {
-        setLastError(error instanceof Error ? error.message : '保存图片失败');
+        setLastError(error instanceof Error ? error.message : t('app.saveImageFailed'));
         return URL.createObjectURL(file);
       }
     },
-    [activeTab.filePath, activeTab.id, lastWorkspace, markTabDirty, setLastError],
+    [activeTab.filePath, activeTab.id, lastWorkspace, markTabDirty, setLastError, t],
   );
 
   const handleImportRemoteImage = useCallback(
@@ -2376,11 +2394,11 @@ export default function App() {
         return saved.markdownPath;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        setLastError(`下载网页图片失败，已保留原始远程链接：${message}`);
+        setLastError(t('app.downloadWebImageFailed', { message }));
         throw error;
       }
     },
-    [activeTab.filePath, activeTab.id, lastWorkspace, markTabDirty, setLastError],
+    [activeTab.filePath, activeTab.id, lastWorkspace, markTabDirty, setLastError, t],
   );
 
   const proxyImageUrl = useCallback(
@@ -2422,13 +2440,13 @@ export default function App() {
             editorRef.current?.insertText?.(`![image](${saved.markdownPath})`);
             markActiveDirty(true);
           } catch (error) {
-            setLastError(error instanceof Error ? error.message : '粘贴图片失败');
+            setLastError(error instanceof Error ? error.message : t('app.pasteImageFailed'));
           }
           break;
         }
       }
     },
-    [activeTab.filePath, activeTab.mode, lastWorkspace, markActiveDirty, setLastError],
+    [activeTab.filePath, activeTab.mode, lastWorkspace, markActiveDirty, setLastError, t],
   );
 
   useEffect(() => {
@@ -2460,7 +2478,7 @@ export default function App() {
               }
               markActiveDirty(true);
             } catch (error) {
-              setLastError(error instanceof Error ? error.message : '拖入图片失败');
+              setLastError(error instanceof Error ? error.message : t('app.dropImageFailed'));
             }
           }
         }
@@ -2472,7 +2490,7 @@ export default function App() {
     return () => {
       unlistenDrop?.();
     };
-  }, [markActiveDirty, openFileByPath, setLastError]);
+  }, [markActiveDirty, openFileByPath, setLastError, t]);
 
   const handleFindQueryChange = useCallback(
     (value: string) => {
@@ -2799,9 +2817,12 @@ export default function App() {
       void (async () => {
         if (dirtyCount > 0) {
           const confirmed = await appDialog.confirm({
-            title: '关闭未保存文档',
-            message: `有 ${dirtyCount} 个文档存在未保存修改，确定关闭选中的 ${targets.length} 个标签页吗？`,
-            confirmLabel: '关闭',
+            title: t('app.confirmCloseDirtyTabsTitle'),
+            message: t('app.confirmCloseDirtyTabsMessage', {
+              count: dirtyCount,
+              total: targets.length,
+            }),
+            confirmLabel: t('app.closeConfirm'),
             danger: true,
           });
           if (!confirmed) return;
@@ -2812,7 +2833,7 @@ export default function App() {
         }
       })();
     },
-    [closeTab, tabs],
+    [closeTab, t, tabs],
   );
 
   const handleRevealInSidebar = useCallback(
@@ -2831,14 +2852,14 @@ export default function App() {
   );
 
   const handleCopyText = useCallback((text: string) => {
-    void copyTextToClipboard(text).catch(() => setLastError('复制到剪贴板失败'));
-  }, [setLastError]);
+    void copyTextToClipboard(text).catch(() => setLastError(t('app.clipboardCopyFailed')));
+  }, [setLastError, t]);
 
   const handleCopyAs = useCallback(
     async (format: CopyAsFormat) => {
       const selection = editorRef.current?.getSelectionContent?.();
       if (!selection) {
-        setLastError('请先选择要复制的内容');
+        setLastError(t('app.copyNeedsSelection'));
         return;
       }
       try {
@@ -2856,16 +2877,16 @@ export default function App() {
             png: payload.png,
             imageOnly: payload.imageOnly,
           });
-          if (!written) throw new Error('当前环境不支持写入富文本剪贴板');
+          if (!written) throw new Error(t('app.richClipboardUnsupported'));
         } else {
           await copyTextToClipboard(payload.plainText);
         }
         setLastError(null);
       } catch (error) {
-        setLastError(error instanceof Error ? error.message : '复制到剪贴板失败');
+        setLastError(error instanceof Error ? error.message : t('app.clipboardCopyFailed'));
       }
     },
-    [extensions, resolveImageDataUrl, setLastError],
+    [extensions, resolveImageDataUrl, setLastError, t],
   );
 
   useEffect(() => {
@@ -2955,6 +2976,7 @@ export default function App() {
           onShowShortcuts: () => setShortcutsOpen(true),
           onCopyText: handleCopyText,
         },
+        language,
       );
       if (items.length > 0) {
         setContextMenu({ x: event.clientX, y: event.clientY, items });
@@ -2983,6 +3005,7 @@ export default function App() {
     handleSave,
     handleSaveAs,
     handleSwitchMode,
+    language,
     openFileWithNavigation,
     refreshWorkspaceTree,
     sidebarRoot,
@@ -3073,6 +3096,7 @@ export default function App() {
     () =>
       buildCommandPaletteCommands({
         keybindings,
+        language,
         context: {
           hasActiveDocument: Boolean(activeTab),
           hasFilePath: Boolean(activeTab.filePath),
@@ -3082,7 +3106,7 @@ export default function App() {
           canNavigateForward,
         },
       }),
-    [activeTab, canNavigateBack, canNavigateForward, findOpen, hasEditorSelection, keybindings],
+    [activeTab, canNavigateBack, canNavigateForward, findOpen, hasEditorSelection, keybindings, language],
   );
 
   const handleExecuteCommandPaletteCommand = useCallback(
@@ -3090,7 +3114,7 @@ export default function App() {
       setCommandPaletteOpen(false);
       const handler = commandHandlersRef.current[commandId];
       if (!handler) {
-        setLastError(`命令暂不可用：${commandId}`);
+        setLastError(t('app.commandUnavailable', { commandId }));
         return;
       }
       handler();
@@ -3098,7 +3122,7 @@ export default function App() {
         restoreEditorFocus();
       }
     },
-    [restoreEditorFocus, setLastError],
+    [restoreEditorFocus, setLastError, t],
   );
 
   useEffect(() => {
@@ -3177,9 +3201,9 @@ export default function App() {
           type="button"
           className="focus-exit-btn"
           onClick={() => setFocusMode(false)}
-          title="退出专注模式 (Ctrl+Shift+F)"
+          title={t('app.focusExitTitle')}
         >
-          退出专注模式
+          {t('app.focusExit')}
         </button>
       )}
 
@@ -3269,8 +3293,8 @@ export default function App() {
         <div className="notice warning external-banner">
           <span>
             {activeConflictState === 'conflict'
-              ? '检测到文件已在外部被修改，且当前有未保存改动（已暂停自动保存，不会覆盖磁盘）：'
-              : '检测到文件已在外部被修改（当前编辑器没有未保存改动，不会静默覆盖磁盘）：'}
+              ? t('app.conflictDirtyBanner')
+              : t('app.conflictBanner')}
           </span>
           <div className="external-banner-actions">
             {activeConflictActions.includes('view-diff') && (
@@ -3279,7 +3303,7 @@ export default function App() {
                 className="secondary-btn"
                 onClick={() => setConflictDiffOpen(true)}
               >
-                查看差异
+                {t('app.viewDiff')}
               </button>
             )}
             {activeConflictActions.includes('save-as-copy') && (
@@ -3288,7 +3312,7 @@ export default function App() {
                 className="secondary-btn"
                 onClick={() => void handleConflictSaveAsCopy()}
               >
-                另存为副本...
+                {t('app.saveAsCopy')}
               </button>
             )}
             {activeConflictActions.includes('overwrite-disk') && (
@@ -3297,7 +3321,7 @@ export default function App() {
                 className="secondary-btn"
                 onClick={() => void handleOverwriteExternal()}
               >
-                覆盖磁盘
+                {t('app.overwriteDiskAction')}
               </button>
             )}
             {activeConflictActions.includes('reload-disk') && (
@@ -3307,18 +3331,18 @@ export default function App() {
                 onClick={() => void handleReloadExternal()}
               >
                 {activeConflictState === 'conflict'
-                  ? '重新加载磁盘版本（放弃本地修改）'
-                  : '重新加载磁盘版本'}
+                  ? t('app.reloadFromDiskDiscard')
+                  : t('app.reloadFromDisk')}
               </button>
             )}
             {activeConflictActions.includes('keep-current') && (
               <button
                 type="button"
                 className="secondary-btn"
-                title="保留当前编辑器内容；外部磁盘版本会存入本地历史"
+                title={t('app.keepCurrentTitle')}
                 onClick={() => void handleIgnoreExternal()}
               >
-                保留当前内容
+                {t('app.keepCurrent')}
               </button>
             )}
           </div>
@@ -3328,9 +3352,9 @@ export default function App() {
       {(lastError || warnings.length > 0) && (
         <div className={lastError ? 'notice error' : 'notice warning'}>
           {lastError ? (
-            <span>错误：{lastError}</span>
+            <span>{t('app.errorPrefix')}{lastError}</span>
           ) : (
-            <span>提示：{warnings.join(' | ')}</span>
+            <span>{t('app.exportWarningsPrefix')}{warnings.join(' | ')}</span>
           )}
         </div>
       )}
@@ -3343,16 +3367,16 @@ export default function App() {
           ) : null}
           {exportNotice.warnings && exportNotice.warnings.length > 0 ? (
             <span className="export-notice-warnings">
-              提示：{exportNotice.warnings.join(' | ')}
+              {t('app.exportWarningsPrefix')}{exportNotice.warnings.join(' | ')}
             </span>
           ) : null}
           <button
             type="button"
             className="export-notice-close"
             onClick={() => setExportNotice(null)}
-            aria-label="关闭导出成功提示"
+            aria-label={t('app.dismissExportNotice')}
           >
-            关闭
+            {t('common.close')}
           </button>
         </div>
       )}
@@ -3715,13 +3739,13 @@ export default function App() {
               return;
             }
             setExportNotice({
-              message: '导出成功（HTML）',
+              message: t('app.exportSuccessHtml'),
               path: resultPath,
               warnings: exportWarnings,
             });
             setLastError(null);
           } catch (error) {
-            setLastError(error instanceof Error ? error.message : '导出 HTML 失败');
+            setLastError(error instanceof Error ? error.message : t('app.exportHtmlFailed'));
           }
         }}
         onExportPdf={async (opts) => {
@@ -3762,13 +3786,13 @@ export default function App() {
               return;
             }
             setExportNotice({
-              message: '导出成功（PDF）',
+              message: t('app.exportSuccessPdf'),
               path: resultPath,
               warnings: exportWarnings,
             });
             setLastError(null);
           } catch (error) {
-            setLastError(error instanceof Error ? error.message : '导出 PDF 失败');
+            setLastError(error instanceof Error ? error.message : t('app.exportPdfFailed'));
           }
         }}
         onExportPandoc={async (opts) => {
@@ -3801,13 +3825,13 @@ export default function App() {
             });
             if (resultPath) {
               setExportNotice({
-                message: `导出成功（${opts.format.toUpperCase()}）`,
+                message: t('app.exportSuccessFormat', { format: opts.format.toUpperCase() }),
                 path: resultPath,
               });
               setLastError(null);
             }
           } catch (error) {
-            setLastError(error instanceof Error ? error.message : 'Pandoc 导出失败');
+            setLastError(error instanceof Error ? error.message : t('app.exportPandocFailed'));
           }
         }}
         onClose={() => setExportOpen(false)}

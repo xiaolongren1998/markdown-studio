@@ -1,4 +1,6 @@
 import type { Root } from 'mdast';
+import { translate, type TranslationKey } from '../../i18n';
+import type { Language } from '../../types/settings';
 
 export type MarkdownExtensionId = 'highlight' | 'superscript' | 'subscript' | 'definitionList';
 
@@ -42,6 +44,26 @@ export const DEFAULT_MARKDOWN_EXTENSIONS: MarkdownExtensionsConfig = {
   subscript: false,
   definitionList: false,
 };
+
+export function getMarkdownExtensionLabel(
+  id: MarkdownExtensionId,
+  language: Language = 'zh-CN',
+): string {
+  if (id === 'highlight') return translate(language, 'settings.extensions.highlight.label');
+  if (id === 'superscript') return translate(language, 'settings.extensions.superscript.label');
+  if (id === 'subscript') return translate(language, 'settings.extensions.subscript.label');
+  return translate(language, 'settings.extensions.definitionList.label');
+}
+
+export function getMarkdownExtensionDescription(
+  id: MarkdownExtensionId,
+  language: Language = 'zh-CN',
+): string {
+  if (id === 'highlight') return translate(language, 'settings.extensions.highlight.description');
+  if (id === 'superscript') return translate(language, 'settings.extensions.superscript.description');
+  if (id === 'subscript') return translate(language, 'settings.extensions.subscript.description');
+  return translate(language, 'settings.extensions.definitionList.description');
+}
 
 export function normalizeMarkdownExtensions(
   value: Partial<MarkdownExtensionsConfig> | null | undefined,
@@ -114,6 +136,13 @@ const EXTENSION_ISSUE_MESSAGES: Record<MarkdownExtensionId, string> = {
   definitionList: '检测到格式不完整的定义列表（术语 / : 描述）：将按普通段落显示。',
 };
 
+const EXTENSION_ISSUE_KEYS: Record<MarkdownExtensionId, TranslationKey> = {
+  highlight: 'extensionIssue.highlight',
+  superscript: 'extensionIssue.superscript',
+  subscript: 'extensionIssue.subscript',
+  definitionList: 'extensionIssue.definitionList',
+};
+
 function countNewlines(value: string, from: number, to: number): number {
   let count = 0;
   for (let index = from; index < to; index += 1) {
@@ -138,8 +167,13 @@ function pushIssue(
   issues: MarkdownExtensionIssue[],
   code: MarkdownExtensionId,
   line: number,
+  language: Language = 'zh-CN',
 ): void {
-  issues.push({ code, message: EXTENSION_ISSUE_MESSAGES[code], line });
+  const message =
+    language === 'zh-CN'
+      ? EXTENSION_ISSUE_MESSAGES[code]
+      : translate(language, EXTENSION_ISSUE_KEYS[code]);
+  issues.push({ code, message, line });
 }
 
 function isWhitespace(char: string | undefined): boolean {
@@ -151,6 +185,7 @@ function parseInlineValue(
   config: MarkdownExtensionsConfig,
   issues: MarkdownExtensionIssue[],
   baseLine: number,
+  language: Language = "zh-CN",
 ): LooseNode[] {
   const nodes: LooseNode[] = [];
   let buffer = '';
@@ -193,7 +228,7 @@ function parseInlineValue(
         addWrapped('highlight', match.inner, index, match.nextIndex);
         continue;
       }
-      pushIssue(issues, 'highlight', lineAt(index));
+      pushIssue(issues, 'highlight', lineAt(index), language);
       buffer += '==';
       index += 2;
       continue;
@@ -207,7 +242,7 @@ function parseInlineValue(
           addWrapped('superscript', match.inner, index, match.nextIndex);
           continue;
         }
-        pushIssue(issues, 'superscript', lineAt(index));
+        pushIssue(issues, 'superscript', lineAt(index), language);
         buffer += '^';
         index += 1;
         continue;
@@ -228,7 +263,7 @@ function parseInlineValue(
           addWrapped('subscript', match.inner, index, match.nextIndex);
           continue;
         }
-        pushIssue(issues, 'subscript', lineAt(index));
+        pushIssue(issues, 'subscript', lineAt(index), language);
         buffer += '~';
         index += 1;
         continue;
@@ -351,12 +386,13 @@ function splitParagraphLines(children: LooseNode[]): LooseNode[][] | null {
 function paragraphToDefinitionList(
   node: LooseNode,
   issues: MarkdownExtensionIssue[],
+  language: Language = "zh-CN",
 ): LooseNode | null {
   const lines = node.children ? splitParagraphLines(node.children) : null;
   if (!lines || lines.length < 2) {
     const singleLine = node.children ? lineChildrenText(node.children).trim() : '';
     if (/^:[ \t]+/.test(singleLine) || /^~[ \t]+/.test(singleLine)) {
-      pushIssue(issues, 'definitionList', node.position?.start.line ?? 1);
+      pushIssue(issues, 'definitionList', node.position?.start.line ?? 1, language);
     }
     return null;
   }
@@ -384,7 +420,7 @@ function paragraphToDefinitionList(
         if (!first.value) content.shift();
       }
       if (!hasInlineContent(content)) {
-        pushIssue(issues, 'definitionList', lineNumber);
+        pushIssue(issues, 'definitionList', lineNumber, language);
         return null;
       }
       descriptions.push({
@@ -395,11 +431,11 @@ function paragraphToDefinitionList(
     }
 
     if (seenDescription) {
-      pushIssue(issues, 'definitionList', lineNumber);
+      pushIssue(issues, 'definitionList', lineNumber, language);
       return null;
     }
     if (!hasInlineContent(line)) {
-      pushIssue(issues, 'definitionList', lineNumber);
+      pushIssue(issues, 'definitionList', lineNumber, language);
       return null;
     }
     terms.push({
@@ -409,7 +445,7 @@ function paragraphToDefinitionList(
   }
 
   if (terms.length === 0 || descriptions.length === 0) {
-    pushIssue(issues, 'definitionList', baseLine);
+    pushIssue(issues, 'definitionList', baseLine, language);
     return null;
   }
 
@@ -424,18 +460,19 @@ function transformBlockChildren(
   children: LooseNode[],
   config: MarkdownExtensionsConfig,
   issues: MarkdownExtensionIssue[],
+  language: Language = "zh-CN",
 ): LooseNode[] {
   const next: LooseNode[] = [];
   for (const child of children) {
     if (config.definitionList && child.type === 'paragraph') {
-      const list = paragraphToDefinitionList(child, issues);
+      const list = paragraphToDefinitionList(child, issues, language);
       if (list) {
         next.push(list);
         continue;
       }
     }
     if (child.children && BLOCK_RECURSIVE_TYPES.has(child.type)) {
-      child.children = transformBlockChildren(child.children, config, issues);
+      child.children = transformBlockChildren(child.children, config, issues, language);
     }
     next.push(child);
   }
@@ -446,15 +483,16 @@ function transformInlineNode(
   node: LooseNode,
   config: MarkdownExtensionsConfig,
   issues: MarkdownExtensionIssue[],
+  language: Language = "zh-CN",
 ): void {
   if (!node.children || SKIP_INLINE_TYPES.has(node.type)) return;
   const nextChildren: LooseNode[] = [];
   for (const child of node.children) {
     if (child.type === 'text') {
       const baseLine = child.position?.start.line ?? node.position?.start.line ?? 1;
-      nextChildren.push(...parseInlineValue(child.value ?? '', config, issues, baseLine));
+      nextChildren.push(...parseInlineValue(child.value ?? '', config, issues, baseLine, language));
     } else {
-      transformInlineNode(child, config, issues);
+      transformInlineNode(child, config, issues, language);
       nextChildren.push(child);
     }
   }
@@ -497,6 +535,7 @@ export function applyMarkdownExtensionsToAst(
   tree: Root,
   value?: Partial<MarkdownExtensionsConfig> | null,
   source?: string | null,
+  language: Language = "zh-CN",
 ): MarkdownExtensionIssue[] {
   const config = normalizeMarkdownExtensions(value);
   if (!hasAnyMarkdownExtension(config)) return [];
@@ -505,8 +544,8 @@ export function applyMarkdownExtensionsToAst(
   if (config.subscript && typeof source === 'string') {
     convertSingleTildeStrikes(loose, source);
   }
-  loose.children = transformBlockChildren(loose.children ?? [], config, issues);
-  transformInlineNode(loose, config, issues);
+  loose.children = transformBlockChildren(loose.children ?? [], config, issues, language);
+  transformInlineNode(loose, config, issues, language);
   return dedupeIssues(issues);
 }
 

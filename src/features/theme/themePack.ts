@@ -1,4 +1,6 @@
 import type { ThemePack, ThemePackVariables } from '../../types/settings';
+import { translate, type TranslationKey } from '../../i18n';
+import type { Language } from '../../types/settings';
 
 export const THEME_PACK_SCHEMA_VERSION = 1;
 
@@ -65,6 +67,18 @@ export const THEME_PACK_VARIABLE_DOCS: ThemePackVariableDoc[] = [
   { name: '--search-highlight-bg', label: '查找匹配高亮', affects: '查找时普通匹配项的高亮背景（可视化编辑器查找与源码编辑器匹配高亮）。' },
   { name: '--search-highlight-active-bg', label: '当前查找匹配高亮', affects: '查找时当前定位匹配项的高亮背景，需比普通匹配更醒目。' },
 ];
+
+export function getThemePackVariableDocs(language: Language = 'zh-CN'): ThemePackVariableDoc[] {
+  if (language === 'zh-CN') return THEME_PACK_VARIABLE_DOCS;
+  return THEME_PACK_VARIABLE_DOCS.map((doc) => {
+    const slug = doc.name.replace(/^--/, '');
+    return {
+      name: doc.name,
+      label: translate(language, `themeDocs.${slug}.label` as TranslationKey),
+      affects: translate(language, `themeDocs.${slug}.affects` as TranslationKey),
+    };
+  });
+}
 
 const ALLOWED_VARIABLE_SET = new Set<string>(THEME_PACK_ALLOWED_VARIABLES);
 const MAX_VALUE_LENGTH = 120;
