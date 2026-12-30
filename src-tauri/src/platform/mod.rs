@@ -9,7 +9,7 @@
 //! desktop platforms are "unofficial, community contributions welcome": the
 //! non-Windows implementations below keep the crate compilable and return
 //! explicit `unsupported` errors for Windows-only features. See
-//! `docs/平台支持与平台抽象.md` for the full audit and module ownership list.
+//! `developer-docs/平台支持与平台抽象.md` for the full audit and module ownership list.
 
 pub(crate) mod fs;
 pub(crate) mod launch;

@@ -484,13 +484,25 @@ fn collect_workspace_files(root: &Path, current: &Path, depth: usize, files: &mu
     Ok(())
 }
 
-fn validate_move_endpoints(root: &Path, source: &Path, target: &Path) -> Result<bool, String> {
-    if source == root {
-        return Err("不能移动工作空间根目录本身".into());
-    }
+fn canonical_target_path(target: &Path) -> Result<PathBuf, String> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| "目标路径缺少父目录".to_string())?
+        .canonicalize()
+        .map_err(|error| format!("目标目录不存在或无法访问: {}", error))?;
+    let name = target
+        .file_name()
+        .ok_or_else(|| "目标名称无效".to_string())?;
+    Ok(parent.join(name))
+}
+
+fn validate_move_endpoints(root: &Path, source: &Path, target: &Path) -> Result<(bool, PathBuf, PathBuf), String> {
     let source = source
         .canonicalize()
         .map_err(|error| format!("无法访问源路径: {}", error))?;
+    if source == root {
+        return Err("不能移动工作空间根目录本身".into());
+    }
     if !source.starts_with(root) {
         return Err("源路径不在当前工作空间内".into());
     }
@@ -499,16 +511,15 @@ fn validate_move_endpoints(root: &Path, source: &Path, target: &Path) -> Result<
         return Err("不支持移动符号链接".into());
     }
     let source_is_dir = metadata.file_type().is_dir();
+    let target = canonical_target_path(target)?;
     let target_parent = target
         .parent()
-        .ok_or_else(|| "目标路径缺少父目录".to_string())?
-        .canonicalize()
-        .map_err(|error| format!("目标目录不存在或无法访问: {}", error))?;
+        .ok_or_else(|| "目标路径缺少父目录".to_string())?;
     if !target_parent.starts_with(root) {
         return Err("目标路径不在当前工作空间内".into());
     }
     let source_key = key_of(&source);
-    let target_key = key_of(target);
+    let target_key = key_of(&target);
     if source_key == target_key {
         return Err("源路径与目标路径相同".into());
     }
@@ -523,7 +534,7 @@ fn validate_move_endpoints(root: &Path, source: &Path, target: &Path) -> Result<
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| "目标名称无效".to_string())?;
-    for entry in fs::read_dir(&target_parent).map_err(|error| format!("读取目标目录失败: {}", error))? {
+    for entry in fs::read_dir(target_parent).map_err(|error| format!("读取目标目录失败: {}", error))? {
         let entry = entry.map_err(|error| format!("读取目标目录条目失败: {}", error))?;
         let existing = entry.file_name().to_string_lossy().to_string();
         let equal = if cfg!(windows) {
@@ -535,12 +546,11 @@ fn validate_move_endpoints(root: &Path, source: &Path, target: &Path) -> Result<
             return Err(format!("目标路径已存在同名项目: {}", target_name));
         }
     }
-    Ok(source_is_dir)
+    Ok((source_is_dir, source, target))
 }
 
 fn build_move_plan(root: &Path, source: &Path, target: &Path) -> Result<MovePlan, String> {
-    let source_is_dir = validate_move_endpoints(root, source, target)?;
-    let source = source.canonicalize().map_err(|error| format!("解析源路径失败: {}", error))?;
+    let (source_is_dir, source, target) = validate_move_endpoints(root, source, target)?;
     let mut moved_files = Vec::new();
     let mut file_mappings = Vec::new();
     let mut dir_mappings = Vec::new();
@@ -559,14 +569,14 @@ fn build_move_plan(root: &Path, source: &Path, target: &Path) -> Result<MovePlan
         }
         dir_mappings.push(MovedFileMapping {
             old_key: key_of(&source),
-            new_path: portable_path(target),
+            new_path: portable_path(&target),
         });
     } else {
         file_mappings.push(MovedFileMapping {
             old_key: key_of(&source),
-            new_path: portable_path(target),
+            new_path: portable_path(&target),
         });
-        moved_files.push((source.clone(), target.to_path_buf()));
+        moved_files.push((source.clone(), target.clone()));
     }
     file_mappings.sort_by(|left, right| right.old_key.len().cmp(&left.old_key.len()));
 
@@ -590,7 +600,7 @@ fn build_move_plan(root: &Path, source: &Path, target: &Path) -> Result<MovePlan
             .map_err(|error| format!("读取文档内容失败 ({}): {}", portable_path(&file), error))?;
         let update = rewrite_markdown(&content, &file, &MovePlan {
             source: source.clone(),
-            target: target.to_path_buf(),
+            target: target.clone(),
             source_is_dir,
             moved_files: moved_files.clone(),
             file_mappings: file_mappings.clone(),
@@ -605,13 +615,13 @@ fn build_move_plan(root: &Path, source: &Path, target: &Path) -> Result<MovePlan
         }
     }
     let created_directories = if source_is_dir {
-        vec![portable_path(target)]
+        vec![portable_path(&target)]
     } else {
         Vec::new()
     };
     Ok(MovePlan {
         source,
-        target: target.to_path_buf(),
+        target,
         source_is_dir,
         moved_files,
         file_mappings,
@@ -1020,7 +1030,7 @@ mod tests {
             SEQUENCE.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir_all(&path).unwrap();
-        path
+        path.canonicalize().unwrap()
     }
 
     fn test_plan(root: &Path, source: &Path, target: &Path, mappings: Vec<MovedFileMapping>, dir_mappings: Vec<MovedFileMapping>) -> MovePlan {
@@ -1056,7 +1066,7 @@ mod tests {
             &root,
             &source,
             &target,
-            vec![MovedFileMapping { old_key: key_of(&source), new_path: target.to_string_lossy().to_string() }],
+            vec![MovedFileMapping { old_key: key_of(&source), new_path: portable_path(&target) }],
             vec![],
         );
         let markdown = concat!(
@@ -1135,6 +1145,31 @@ mod tests {
         assert_eq!(
             fs::read_to_string(root.join("archive/moved-notes/sub/a.md")).unwrap(),
             "[外部](../../../outside.md)\n![图](../assets/pic.png)"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn canonicalizes_non_canonical_target_paths_before_rewriting() {
+        let root = temp();
+        fs::create_dir_all(root.join("notes")).unwrap();
+        fs::create_dir_all(root.join("archive")).unwrap();
+        let source = root.join("notes/old.md");
+        let target = root.join("archive/../archive/new.md");
+        fs::write(&source, "# 旧文档").unwrap();
+        fs::write(root.join("index.md"), "[进入](notes/old.md)").unwrap();
+
+        execute_document_move_sync(
+            root.to_str().unwrap(),
+            source.to_str().unwrap(),
+            target.to_str().unwrap(),
+        )
+        .unwrap();
+        assert!(!source.exists());
+        assert_eq!(fs::read_to_string(root.join("archive/new.md")).unwrap(), "# 旧文档");
+        assert_eq!(
+            fs::read_to_string(root.join("index.md")).unwrap(),
+            "[进入](archive/new.md)"
         );
         fs::remove_dir_all(root).unwrap();
     }

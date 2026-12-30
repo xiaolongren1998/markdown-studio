@@ -7,6 +7,7 @@
 ### 修复
 
 - 新增 `.gitattributes` 固定 `tests/fixtures/**` 为 LF，避免 Windows 检出（`core.autocrlf=true`）把 fixtures 写成 CRLF 造成保真测试误判、CI 的 `pnpm test` 失败。
+- 文档移动事务（`workspace_document_move.rs`）在预检、执行与事务校验前统一规范化源/目标路径，修复 Windows 短路径（如 CI runner 的 `RUNNER~1`）与 `canonicalize()` 长路径不一致导致的链接重写错误与 5 个 Rust 测试失败。
 
 ## [0.1.2] - 2026-12-30（预览版）
 
@@ -37,7 +38,7 @@
 
 - 新增 `.github/workflows/ci.yml`（前端类型检查/测试/构建与 Rust check/test/clippy 门禁）、`typecheck` / `verify` 脚本、[架构与模块地图](developer-docs/架构与模块地图.md)、Issue/PR 模板与贡献指南。
 - 平台差异集中到 `src-tauri/src/platform/`，明确 [平台支持与平台抽象](developer-docs/平台支持与平台抽象.md) 与 Windows 官方支持策略。
-- 性能回归基线：`benchmarks/features.bench.ts`、`benchmarks/baselines.json`、`scripts/perf/` 汇总与预算校验、`benchmark:report` 与独立工作流 `.github/workflows/perf.yml`，并公开 [性能基准与回归](developer-docs/性能基准与回归.md)。
+- 性能回归基线：`benchmarks/features.bench.ts`、`benchmarks/baselines.json`、`scripts/perf/` 汇总与预算校验、`benchmark:report` 与独立工作流 `.github/workflows/perf.yml`（40 项基准、0 条超预算告警），并公开 [性能基准与回归](developer-docs/性能基准与回归.md)。
 - 新增 79 个测试相关文件（含 fixtures），覆盖导出预设、Front Matter、脚注、扩展语法、保真预览、命令面板/快速打开、导航历史、文档历史/健康、国际化、无障碍、设置与主题等方向；新增 `tests/unit/releaseConsistency.test.ts` 校验三处版本号与关于页一致。当前前端 97 个测试文件 / 857 个用例、Rust 87 个测试全部通过。
 - 公开隐私声明 [PRIVACY.md](PRIVACY.md) 与站点隐私页 `site/privacy.html`：明确无账号/无遥测/无广告/默认离线，列出全部联网场景（用户点击外链、可视化/分栏预览加载文档远程图片、可视化粘贴网页图片下载、本机 Pandoc 程序）、本地数据目录（`settings.json`、`recovery/`、`history/`、`logs/`、工作空间 `.markdown-studio-transactions/`）与清理/卸载说明。
 - 新增 [发布检查清单](developer-docs/发布检查清单.md) 与 `scripts/release/generate-checksums.mjs`（`pnpm release:checksums` 生成 `SHA256SUMS.txt`），补充下载页与 Windows 安装包构建文档的校验和验证方法；明确当前预览版未配置代码签名、不内置自动更新。
