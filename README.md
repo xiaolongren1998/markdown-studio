@@ -132,7 +132,7 @@ src/                     React 应用：components / features / core / services 
 src/core/markdown/       适配器、导出器、大纲、搜索、Mermaid 渲染
 src-tauri/src/           Rust 后端：文件命令、图片命令、恢复快照、设置、工作区图片资产事务
 tests/                   Vitest 测试与 Markdown 兼容性 fixtures
-benchmarks/              编辑器流水线与搜索性能基准
+benchmarks/              编辑器流水线、搜索与功能扫描性能基准（baselines.json 为参考预算）
 public/                  静态资源
 developer-docs/          面向公开开发者的平台、架构与构建文档
 ```
@@ -152,7 +152,7 @@ Markdown 兼容性由 `tests/fixtures/` 与测试套件覆盖；Front Matter、�
 
 - [安装与使用指南](https://xiaolongren1998.github.io/markdown-studio/guide.html)：环境准备、日常操作与常见问题
 - [功能展示](https://xiaolongren1998.github.io/markdown-studio/features.html)、[下载与运行](https://xiaolongren1998.github.io/markdown-studio/download.html)、[更新记录](https://xiaolongren1998.github.io/markdown-studio/changelog.html)
-- [平台支持与平台抽象](developer-docs/平台支持与平台抽象.md)、[架构与模块地图](developer-docs/架构与模块地图.md)、[Windows 安装包构建](developer-docs/Windows安装包构建.md)
+- [平台支持与平台抽象](developer-docs/平台支持与平台抽象.md)、[架构与模块地图](developer-docs/架构与模块地图.md)、[性能基准与回归](developer-docs/性能基准与回归.md)、[Windows 安装包构建](developer-docs/Windows安装包构建.md)
 - [贡献指南](CONTRIBUTING.md)、[安全政策](SECURITY.md)、[变更日志](CHANGELOG.md)
 
 ## 许可证

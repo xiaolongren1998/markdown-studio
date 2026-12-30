@@ -14,6 +14,8 @@
     "test:watch": "vitest",
     "benchmark:search": "vitest bench benchmarks/search.bench.ts",
     "benchmark:editor": "vitest bench benchmarks/editor-pipeline.bench.ts",
+    "benchmark:features": "vitest bench benchmarks/features.bench.ts",
+    "benchmark:report": "node scripts/perf/run-benchmarks.mjs",
     "tauri:build:nsis": "tauri build --target x86_64-pc-windows-msvc --bundles nsis",
     "tauri:build:msi": "tauri build --target x86_64-pc-windows-msvc --bundles msi",
     "tauri:build:windows": "tauri build --target x86_64-pc-windows-msvc --bundles nsis,msi"

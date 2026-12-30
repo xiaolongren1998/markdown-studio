@@ -24,6 +24,9 @@ coverage/
 playwright-report/
 test-results/
 
+# Performance benchmark output
+benchmarks/results/
+
 # Credentials & local config
 .env
 .env.*

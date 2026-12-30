@@ -52,7 +52,7 @@ pnpm tauri dev
 - 涉及 i18n 的断言使用默认 `zh-CN` 文案或资源 key，避免在测试里硬编码第二套翻译；`tests/unit/i18n.test.ts` 会校验中英文 key 完整性。
 - 新增行为尽量同时覆盖“正常路径 + 边界/失败路径”；修复 bug 时先补一个能复现问题的测试。
 - Rust 侧测试与模块源码同文件 `#[cfg(test)]`，涉及文件写入的测试使用独立临时目录，不依赖真实用户目录。
-- 性能相关改动可运行 `pnpm benchmark:editor` / `pnpm benchmark:search`，并在 PR 中说明测量环境与结果。
+- 性能相关改动可运行 `pnpm benchmark:editor` / `pnpm benchmark:search` / `pnpm benchmark:features` 或 `pnpm run benchmark:report`（生成汇总并对照预算），并在 PR 中说明测量环境与结果；基准覆盖、预算规则与回归守护清单见 [性能基准与回归](developer-docs/性能基准与回归.md)。
 
 ## 新增功能的检查清单
 

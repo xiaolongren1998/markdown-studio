@@ -1,0 +1,174 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-30",
+  "environment": {
+    "os": "Windows 11 Pro x64 (10.0.26300)",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12400F (12 logical cores)",
+    "memoryGb": 16,
+    "node": "v26.12.1",
+    "pnpm": "12.15.0"
+  },
+  "note": "参考值来自本地一次运行的中位数（p50），预算为 max(2ms, referenceP50Ms * 4)。首版仅告警，可通过 --enforce 收紧；机器差异较大时请结合 summary 中的 Ratio 判断趋势。",
+  "benchmarks": {
+    "CodeMirror full-document serialization (1,000 lines)": {
+      "referenceP50Ms": 0.009,
+      "budgetMs": 2
+    },
+    "document statistics (1,000 lines)": {
+      "referenceP50Ms": 0.376,
+      "budgetMs": 2
+    },
+    "outline extraction (1,000 lines)": {
+      "referenceP50Ms": 0.049,
+      "budgetMs": 2
+    },
+    "cached find range matcher (1,000 lines)": {
+      "referenceP50Ms": 0.115,
+      "budgetMs": 2
+    },
+    "cached find counter (1,000 lines)": {
+      "referenceP50Ms": 0.11,
+      "budgetMs": 2
+    },
+    "CodeMirror full-document serialization (10,000 lines)": {
+      "referenceP50Ms": 0.101,
+      "budgetMs": 2
+    },
+    "document statistics (10,000 lines)": {
+      "referenceP50Ms": 3.799,
+      "budgetMs": 15.19
+    },
+    "outline extraction (10,000 lines)": {
+      "referenceP50Ms": 0.509,
+      "budgetMs": 2.04
+    },
+    "cached find range matcher (10,000 lines)": {
+      "referenceP50Ms": 1.264,
+      "budgetMs": 5.06
+    },
+    "cached find counter (10,000 lines)": {
+      "referenceP50Ms": 1.199,
+      "budgetMs": 4.8
+    },
+    "CodeMirror full-document serialization (50,000 lines)": {
+      "referenceP50Ms": 0.548,
+      "budgetMs": 2.19
+    },
+    "document statistics (50,000 lines)": {
+      "referenceP50Ms": 20.323,
+      "budgetMs": 81.29
+    },
+    "outline extraction (50,000 lines)": {
+      "referenceP50Ms": 2.879,
+      "budgetMs": 11.52
+    },
+    "cached find range matcher (50,000 lines)": {
+      "referenceP50Ms": 6.401,
+      "budgetMs": 25.6
+    },
+    "cached find counter (50,000 lines)": {
+      "referenceP50Ms": 5.999,
+      "budgetMs": 24
+    },
+    "CodeMirror full-document serialization (100,000 lines)": {
+      "referenceP50Ms": 1.079,
+      "budgetMs": 4.31
+    },
+    "document statistics (100,000 lines)": {
+      "referenceP50Ms": 40.696,
+      "budgetMs": 162.78
+    },
+    "outline extraction (100,000 lines)": {
+      "referenceP50Ms": 8.13,
+      "budgetMs": 32.52
+    },
+    "cached find range matcher (100,000 lines)": {
+      "referenceP50Ms": 13.458,
+      "budgetMs": 53.83
+    },
+    "cached find counter (100,000 lines)": {
+      "referenceP50Ms": 11.896,
+      "budgetMs": 47.59
+    },
+    "cached range matcher (1,000 lines)": {
+      "referenceP50Ms": 0.1,
+      "budgetMs": 2
+    },
+    "count-only matcher (1,000 lines)": {
+      "referenceP50Ms": 0.098,
+      "budgetMs": 2
+    },
+    "baseline: lowercase + allocate ranges (1,000 lines)": {
+      "referenceP50Ms": 0.134,
+      "budgetMs": 2
+    },
+    "count-only matcher (10,000 lines)": {
+      "referenceP50Ms": 0.947,
+      "budgetMs": 3.79
+    },
+    "cached range matcher (10,000 lines)": {
+      "referenceP50Ms": 0.995,
+      "budgetMs": 3.98
+    },
+    "baseline: lowercase + allocate ranges (10,000 lines)": {
+      "referenceP50Ms": 1.344,
+      "budgetMs": 5.38
+    },
+    "count-only matcher (50,000 lines)": {
+      "referenceP50Ms": 5.182,
+      "budgetMs": 20.73
+    },
+    "cached range matcher (50,000 lines)": {
+      "referenceP50Ms": 5.359,
+      "budgetMs": 21.44
+    },
+    "baseline: lowercase + allocate ranges (50,000 lines)": {
+      "referenceP50Ms": 9.164,
+      "budgetMs": 36.66
+    },
+    "count-only matcher (100,000 lines)": {
+      "referenceP50Ms": 10.379,
+      "budgetMs": 41.51
+    },
+    "cached range matcher (100,000 lines)": {
+      "referenceP50Ms": 11.357,
+      "budgetMs": 45.43
+    },
+    "baseline: lowercase + allocate ranges (100,000 lines)": {
+      "referenceP50Ms": 19.035,
+      "budgetMs": 76.14
+    },
+    "typography scan (200 lines)": {
+      "referenceP50Ms": 15.104,
+      "budgetMs": 60.41
+    },
+    "workspace health scan (200 lines)": {
+      "referenceP50Ms": 37.831,
+      "budgetMs": 151.32
+    },
+    "history line diff (200 lines)": {
+      "referenceP50Ms": 0.028,
+      "budgetMs": 2
+    },
+    "history index serialization (200 entries / 200 lines)": {
+      "referenceP50Ms": 0.052,
+      "budgetMs": 2
+    },
+    "typography scan (1,000 lines)": {
+      "referenceP50Ms": 80.494,
+      "budgetMs": 321.98
+    },
+    "workspace health scan (1,000 lines)": {
+      "referenceP50Ms": 190.979,
+      "budgetMs": 763.92
+    },
+    "history line diff (1,000 lines)": {
+      "referenceP50Ms": 0.132,
+      "budgetMs": 2
+    },
+    "history index serialization (200 entries / 1,000 lines)": {
+      "referenceP50Ms": 0.051,
+      "budgetMs": 2
+    }
+  }
+}
