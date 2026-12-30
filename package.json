@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "typecheck": "tsc --noEmit",
+    "verify": "pnpm run typecheck && pnpm test && pnpm run build",
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",

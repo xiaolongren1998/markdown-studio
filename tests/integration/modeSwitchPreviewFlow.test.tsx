@@ -287,6 +287,7 @@ describe('Mode switch fidelity preview flow', () => {
     expect(controller.getMarkdown()).toBe(edited);
 
     await act(async () => {
+      container.querySelector<HTMLElement>('.cm-content')?.focus();
       controller.selectRange(4, 9);
     });
     const selectionBefore = controller.getLastSelection();

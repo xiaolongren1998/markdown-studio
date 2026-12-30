@@ -57,5 +57,7 @@ body:
     attributes:
       label: 提交前确认
       options:
-        - label: 我已阅读 README 与 docs/平台支持与平台抽象.md 中的平台说明。
+        - label: 我已阅读 README 与 developer-docs/平台支持与平台抽象.md 中的平台说明。
+          required: true
+        - label: 我已搜索现有 Issue，并先查看 README 功能列表与已知限制，确认不是重复建议或已有开关可解决。
           required: true

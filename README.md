@@ -21,7 +21,7 @@ Markdown Studio 把「直接写源码」和「像写文档一样所见即所得�
 | Windows 其他架构 | 非官方支持 | 未验证，不提供安装包 |
 | macOS / Linux | 非官方支持，欢迎社区贡献 | Rust 侧已按平台模块隔离并保留可编译实现，PDF 直接保存/系统回收站等 Windows 专属能力返回明确不支持错误；未提供安装包、未做真机验证，不承诺功能完整或编译产物可用 |
 
-平台差异审计、模块归属与新增平台能力约定见 [平台支持与平台抽象](docs/平台支持与平台抽象.md)；Windows 安装包构建步骤见 [Windows 安装包构建](docs/Phase-10.2-Windows安装包构建.md)。
+平台差异审计、模块归属与新增平台能力约定见 [平台支持与平台抽象](developer-docs/平台支持与平台抽象.md)；Windows 安装包构建步骤见 [Windows 安装包构建](developer-docs/Windows安装包构建.md)。
 
 ## 功能
 
@@ -100,16 +100,22 @@ Markdown Studio 把「直接写源码」和「像写文档一样所见即所得�
 
 ## 本地开发
 
-环境要求：Node.js（建议 18+）、pnpm、Rust 工具链，以及 Tauri 2 所需的系统依赖（Windows 上为 WebView2 与 MSVC 构建工具）。官方仅验证 Windows 10/11 x64 环境：Rust 需安装 `x86_64-pc-windows-msvc` 目标，安装包构建另需 NSIS（MSI 需 WiX）；macOS/Linux 为社区非官方平台，需自行准备对应 Tauri 系统依赖。
+环境要求：Node.js（建议 22 LTS 及以上）、pnpm（CI 使用 pnpm 12）、Rust 工具链，以及 Tauri 2 所需的系统依赖（Windows 上为 WebView2 与 MSVC 构建工具）。官方仅验证 Windows 10/11 x64 环境：Rust 需安装 `x86_64-pc-windows-msvc` 目标，安装包构建另需 NSIS（MSI 需 WiX）；macOS/Linux 为社区非官方平台，需自行准备对应 Tauri 系统依赖。
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm dev                 # 仅前端开发服务器
 pnpm tauri dev           # 桌面应用开发模式
-pnpm build               # tsc && vite build
+pnpm run verify          # 本地一键检查：typecheck + test + build
+pnpm run typecheck       # tsc --noEmit
 pnpm test                # Vitest 单元测试与集成测试
-cd src-tauri && cargo check
+pnpm run build           # tsc && vite build
+cd src-tauri && cargo check --locked
+cd src-tauri && cargo test --locked --no-fail-fast
+cd src-tauri && cargo clippy --all-targets --locked   # 建议运行（现有告警基线见 CONTRIBUTING）
 ```
+
+CI 在 `.github/workflows/ci.yml` 中按前端与 Rust 两个 Windows job 执行上述检查（前端测试/构建 + Rust `cargo check` / `cargo test` / 非阻塞 clippy 与 rustfmt 提示）；本地完整命令、告警基线、测试编写规范与新增功能检查清单见 [贡献指南](CONTRIBUTING.md)。
 
 打包（Windows）：
 
@@ -128,6 +134,7 @@ src-tauri/src/           Rust 后端：文件命令、图片命令、恢复快�
 tests/                   Vitest 测试与 Markdown 兼容性 fixtures
 benchmarks/              编辑器流水线与搜索性能基准
 public/                  静态资源
+developer-docs/          面向公开开发者的平台、架构与构建文档
 ```
 
 ## 已知限制
@@ -145,7 +152,7 @@ Markdown 兼容性由 `tests/fixtures/` 与测试套件覆盖；Front Matter、�
 
 - [安装与使用指南](https://xiaolongren1998.github.io/markdown-studio/guide.html)：环境准备、日常操作与常见问题
 - [功能展示](https://xiaolongren1998.github.io/markdown-studio/features.html)、[下载与运行](https://xiaolongren1998.github.io/markdown-studio/download.html)、[更新记录](https://xiaolongren1998.github.io/markdown-studio/changelog.html)
-- [平台支持与平台抽象](docs/平台支持与平台抽象.md)、[Windows 安装包构建](docs/Phase-10.2-Windows安装包构建.md)
+- [平台支持与平台抽象](developer-docs/平台支持与平台抽象.md)、[架构与模块地图](developer-docs/架构与模块地图.md)、[Windows 安装包构建](developer-docs/Windows安装包构建.md)
 - [贡献指南](CONTRIBUTING.md)、[安全政策](SECURITY.md)、[变更日志](CHANGELOG.md)
 
 ## 许可证

@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### 工程与文档
+
+- 平台差异集中到 `src-tauri/src/platform/`，新增 [平台支持与平台抽象](developer-docs/平台支持与平台抽象.md)、Issue/PR 模板与 Windows 官方支持策略说明。
+- 无障碍与键盘可达性：新增统一对话框焦点陷阱/还原、菜单栏/工具栏/上下文菜单/标签页/文件树键盘导航与 ARIA、图标按钮可读标签、统一 `:focus-visible` 焦点环、全局 `prefers-reduced-motion` 降级，并调整默认浅色对比度达到 WCAG AA。
+- 新增 `.github/workflows/ci.yml`（前端类型检查/测试/构建与 Rust check/test/clippy 门禁）、`developer-docs/架构与模块地图.md`，`package.json` 增加 `typecheck` / `verify` 脚本，完善贡献指南与模板。
+- 修复设置中心「快捷键」搜索框在列表溢出时被压缩高度的问题。
+
 ## [0.1.1] - 2026-12-23（预览版）
 
 ### 新增

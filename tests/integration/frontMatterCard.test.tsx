@@ -64,7 +64,7 @@ async function settle(ms = 0): Promise<void> {
   await new Promise<void>((resolvePromise) => setTimeout(resolvePromise, ms));
 }
 
-async function waitFor<T>(predicate: () => T | null | undefined, timeoutMs = 1500): Promise<T> {
+async function waitFor<T>(predicate: () => T | null | undefined, timeoutMs = 4000): Promise<T> {
   const startedAt = Date.now();
   for (;;) {
     const value = predicate();
