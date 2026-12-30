@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Markdown Studio 下载：v0.1.1 预览版 Windows 安装包与从源码运行说明。">
+<meta name="description" content="Markdown Studio 下载：v0.1.2 预览版 Windows 安装包与从源码运行说明。">
 <title>下载与运行 · Markdown Studio</title>
 <link rel="stylesheet" href="assets/style.css">
 <script>try{var m=localStorage.getItem('md-studio-theme')||'system';document.documentElement.setAttribute('data-theme',m==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):m)}catch(e){}</script>
@@ -33,12 +33,12 @@
     <section class="hero">
       <span class="eyebrow">Download &amp; Build</span>
       <h1>下载与运行</h1>
-      <p class="lead">v0.1.1 预览版已提供 Windows x64 安装包，也可以从源码本地运行与自行打包。</p>
+      <p class="lead">v0.1.2 预览版已提供 Windows x64 安装包，也可以从源码本地运行与自行打包。</p>
     </section>
 
     <section class="tight">
       <div class="notice warn">
-        <p><strong>预览版本：</strong>当前为 <code>v0.1.1</code> 预览版，仅提供 Windows x64 安装包，功能与 API 仍可能调整。请从本页或仓库 <a href="https://github.com/xiaolongren1998/markdown-studio/releases" target="_blank" rel="noopener">Releases</a> 获取，勿使用非官方渠道的安装包。联网边界与本地数据清理方式见 <a href="privacy.html">隐私声明</a>。</p>
+        <p><strong>预览版本：</strong>当前为 <code>v0.1.2</code> 预览版，仅提供 Windows x64 安装包，功能与 API 仍可能调整。请从本页或仓库 <a href="https://github.com/xiaolongren1998/markdown-studio/releases" target="_blank" rel="noopener">Releases</a> 获取，勿使用非官方渠道的安装包。联网边界与本地数据清理方式见 <a href="privacy.html">隐私声明</a>。</p>
       </div>
     </section>
 
@@ -49,8 +49,9 @@
         <table>
           <thead><tr><th>格式</th><th>文件</th><th>大小</th><th>下载</th></tr></thead>
           <tbody>
-            <tr><td>NSIS 安装向导</td><td><code>Markdown.Studio_0.1.1_x64-setup.exe</code></td><td>5.86 MiB</td><td><a href="https://github.com/xiaolongren1998/markdown-studio/releases/download/v0.1.1/Markdown.Studio_0.1.1_x64-setup.exe">下载</a></td></tr>
-            <tr><td>MSI 安装包</td><td><code>Markdown.Studio_0.1.1_x64_en-US.msi</code></td><td>6.84 MiB</td><td><a href="https://github.com/xiaolongren1998/markdown-studio/releases/download/v0.1.1/Markdown.Studio_0.1.1_x64_en-US.msi">下载</a></td></tr>
+            <tr><td>NSIS 安装向导</td><td><code>Markdown.Studio_0.1.2_x64-setup.exe</code></td><td>6.40 MiB</td><td><a href="https://github.com/xiaolongren1998/markdown-studio/releases/download/v0.1.2/Markdown.Studio_0.1.2_x64-setup.exe">下载</a></td></tr>
+            <tr><td>MSI 安装包</td><td><code>Markdown.Studio_0.1.2_x64_en-US.msi</code></td><td>7.58 MiB</td><td><a href="https://github.com/xiaolongren1998/markdown-studio/releases/download/v0.1.2/Markdown.Studio_0.1.2_x64_en-US.msi">下载</a></td></tr>
+            <tr><td>校验和清单</td><td><code>SHA256SUMS.txt</code></td><td>204 B</td><td><a href="https://github.com/xiaolongren1998/markdown-studio/releases/download/v0.1.2/SHA256SUMS.txt">下载</a></td></tr>
           </tbody>
         </table>
       </div>
@@ -61,9 +62,9 @@
 
     <section>
       <h2>校验和与验证</h2>
-      <p class="section-desc">当前预览版未配置代码签名，Windows 可能提示“未知发布者”；请仅从本页或官方 <a href="https://github.com/xiaolongren1998/markdown-studio/releases" target="_blank" rel="noopener">Releases</a> 下载。新版本 Release 会附带 <code>SHA256SUMS.txt</code>（历史版本如未附带，以对应 Release 页面为准）。</p>
+      <p class="section-desc">当前预览版未配置代码签名，Windows 可能提示“未知发布者”；请仅从本页或官方 <a href="https://github.com/xiaolongren1998/markdown-studio/releases" target="_blank" rel="noopener">Releases</a> 下载。本版本 Release 附带有 <a href="https://github.com/xiaolongren1998/markdown-studio/releases/download/v0.1.2/SHA256SUMS.txt">SHA256SUMS.txt</a>，可用于核对安装包完整性（历史版本如未附带，以对应 Release 页面为准）。</p>
       <pre><code># 单个文件
-Get-FileHash -Algorithm SHA256 .\Markdown.Studio_0.1.1_x64-setup.exe
+Get-FileHash -Algorithm SHA256 .\Markdown.Studio_0.1.2_x64-setup.exe
 
 # 批量核对（SHA256SUMS.txt 与安装包放在同一目录）
 Get-Content .\SHA256SUMS.txt | ForEach-Object {
@@ -144,7 +145,7 @@ pnpm tauri:build:windows   # nsis + msi</code></pre>
 
 <footer class="site-footer">
   <div class="wrap footer-inner">
-    <span>Markdown Studio · v0.1.1（预览版）</span>
+    <span>Markdown Studio · v0.1.2（预览版）</span>
     <a href="https://github.com/xiaolongren1998/markdown-studio" target="_blank" rel="noopener">GitHub 仓库</a>
     <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
     <a href="privacy.html">隐私声明</a>

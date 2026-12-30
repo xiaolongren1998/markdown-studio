@@ -38,7 +38,7 @@
 
     <section class="tight">
       <div class="notice warn">
-        <p><strong>版本状态：<code>v0.1.1</code>（预览版）。</strong>已发布 Windows x64 安装包（NSIS / MSI），可在 <a href="download.html">下载页</a> 获取。稳定版尚未发布，功能与 API 仍可能调整。</p>
+        <p><strong>版本状态：<code>v0.1.2</code>（预览版）。</strong>已发布 Windows x64 安装包（NSIS / MSI），可在 <a href="download.html">下载页</a> 获取。稳定版尚未发布，功能与 API 仍可能调整。</p>
       </div>
     </section>
 
@@ -46,6 +46,55 @@
       <h2>版本记录</h2>
       <p class="section-desc">各版本的发布记录与主要变更。</p>
       <ul class="timeline">
+        <li>
+          <div class="when">2026-12-30 · 版本发布</div>
+          <h3>v0.1.2（预览版）</h3>
+          <p>功能与工程体系的一次较大迭代，基于 <code>0.1.2</code> 分支相对 <code>0.1.1</code> 的 39 个提交、241 个文件变更。按类别整理如下。</p>
+
+          <div class="change-group">
+            <h4>新增</h4>
+            <ul>
+              <li><strong>命令面板、快速打开与导航历史</strong>：命令注册与模糊匹配、键盘检索并跳转工作区文档，支持在文档与标题定位之间前进/后退。</li>
+              <li><strong>文档历史与健康检查</strong>：Rust 桌面层记录本地历史快照并提供差异对比与版本恢复；新增文档健康检查与结果定位。</li>
+              <li><strong>中文写作辅助</strong>：中文标点自动配对与选区包裹、中文排版体检与自动修正（含排版预设），以及段落聚焦与当前句高亮。</li>
+              <li><strong>Markdown 语法能力</strong>：Front Matter 可视化编辑与插入、GFM 脚注解析/插入/导出，以及可选的高亮、上下标与定义列表扩展语法；模式切换前可预览序列化差异。</li>
+              <li><strong>导出能力</strong>：导出预设管理与持久化、Pandoc 导出与检测取消、导出目录/代码行号/页眉页脚/取消支持，以及复制为 HTML / Markdown / 纯文本。</li>
+              <li><strong>设置中心与国际化</strong>：自定义主题与快捷键配置、状态栏统计与修订版本显示选项，新增中英文界面与语言切换。</li>
+              <li><strong>工作区文件管理</strong>：移动工作空间文档并自动重写引用、把文件与图片移到系统回收站、编辑器图片复制为剪贴板图片与数据链接。</li>
+              <li><strong>无障碍与键盘可达性</strong>：统一对话框焦点陷阱/还原、各面板键盘导航与 ARIA、图标按钮可读标签、统一焦点环与 <code>prefers-reduced-motion</code> 降级，默认浅色对比度达到 WCAG AA。</li>
+            </ul>
+          </div>
+
+          <div class="change-group">
+            <h4>界面优化</h4>
+            <ul>
+              <li>大纲面板支持筛选与当前标题定位；工作区搜索支持范围、整词与上下文；查找替换支持全字匹配。</li>
+              <li>增强外部修改冲突处理与差异对比；优化排版预览并补充主题变量说明。</li>
+              <li>移除菜单栏品牌文字与样式；打开文件时自动设置侧边栏工作区根目录。</li>
+            </ul>
+          </div>
+
+          <div class="change-group">
+            <h4>修复</h4>
+            <ul>
+              <li>用指针事件替换文件树拖拽，避免 WebView2 下的光标异常。</li>
+              <li>修复设置中心「快捷键」搜索框在列表溢出时被压缩高度的问题。</li>
+            </ul>
+          </div>
+
+          <div class="change-group">
+            <h4>工程与测试</h4>
+            <ul>
+              <li>新增 CI 工作流（前端类型检查/测试/构建与 Rust check/test/clippy 门禁）、<code>typecheck</code> / <code>verify</code> 脚本、架构与模块地图、Issue/PR 模板与贡献指南。</li>
+              <li>平台差异集中到 <code>src-tauri/src/platform/</code>，明确平台支持与平台抽象及 Windows 官方支持策略。</li>
+              <li>新增性能回归基线与预算校验（40 项基准、0 条超预算告警），并公开性能基准与回归文档。</li>
+              <li>新增 79 个测试相关文件（含 fixtures）；前端 97 个测试文件 / 857 个用例、Rust 87 个测试全部通过。</li>
+              <li>公开 <a href="privacy.html">隐私声明</a>，明确无账号/无遥测/无广告/默认离线，列出联网场景与本地数据目录；新增发布检查清单与 <code>SHA256SUMS.txt</code> 生成脚本。</li>
+            </ul>
+          </div>
+
+          <p>安装包与校验和清单可在 <a href="download.html">下载页</a> 获取，完整说明见 <a href="https://github.com/xiaolongren1998/markdown-studio/releases/tag/v0.1.2" target="_blank" rel="noopener">Release 说明</a>。</p>
+        </li>
         <li>
           <div class="when">2026-12-23 · 版本发布</div>
           <h3>v0.1.1（预览版）</h3>
@@ -107,7 +156,7 @@
 
 <footer class="site-footer">
   <div class="wrap footer-inner">
-    <span>Markdown Studio · v0.1.1（预览版）</span>
+    <span>Markdown Studio · v0.1.2（预览版）</span>
     <a href="https://github.com/xiaolongren1998/markdown-studio" target="_blank" rel="noopener">GitHub 仓库</a>
     <a href="https://github.com/xiaolongren1998/markdown-studio/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
     <a href="privacy.html">隐私声明</a>
