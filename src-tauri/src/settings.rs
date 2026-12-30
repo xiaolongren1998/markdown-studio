@@ -533,7 +533,8 @@ mod tests {
     }
 
     #[test]
-    fn serializes_and_restores_custom_themes() {        let mut settings: AppSettings = serde_json::from_str(LEGACY_SETTINGS).unwrap();
+    fn serializes_and_restores_custom_themes() {
+        let mut settings: AppSettings = serde_json::from_str(LEGACY_SETTINGS).unwrap();
         settings.custom_themes = vec![serde_json::json!({
             "id": "ocean",
             "name": "Ocean",
@@ -629,9 +630,8 @@ mod tests {
         let read = super::read_settings_file(path_string).unwrap();
         assert_eq!(read, "{\"schemaVersion\":1}");
 
-        let missing = super::read_settings_file(
-            dir.join("missing.json").to_string_lossy().to_string(),
-        );
+        let missing =
+            super::read_settings_file(dir.join("missing.json").to_string_lossy().to_string());
         assert!(missing.is_err());
 
         let _ = fs::remove_dir_all(&dir);

@@ -238,12 +238,11 @@ pub async fn preflight_workspace_image_rename(
     new_file_name: String,
     updates: Vec<WorkspaceMarkdownUpdate>,
 ) -> Result<WorkspaceImageRenamePreflightResult, String> {
-    let mut result =
-        tauri::async_runtime::spawn_blocking(move || {
-            preflight_rename_sync(&root_path, &image_path, &new_file_name, updates)
-        })
-        .await
-        .map_err(|error| format!("图片重命名预检任务失败: {}", error))??;
+    let mut result = tauri::async_runtime::spawn_blocking(move || {
+        preflight_rename_sync(&root_path, &image_path, &new_file_name, updates)
+    })
+    .await
+    .map_err(|error| format!("图片重命名预检任务失败: {}", error))??;
     result.source_image_path = portable_path(Path::new(&result.source_image_path));
     result.destination_image_path = portable_path(Path::new(&result.destination_image_path));
     Ok(result)
@@ -280,7 +279,11 @@ struct PreparedImageRename {
 
 static TRANSACTION_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-pub(crate) fn unique_sibling_path(path: &Path, transaction_id: &str, suffix: &str) -> Result<PathBuf, String> {
+pub(crate) fn unique_sibling_path(
+    path: &Path,
+    transaction_id: &str,
+    suffix: &str,
+) -> Result<PathBuf, String> {
     let file_name = path
         .file_name()
         .and_then(|value| value.to_str())
@@ -492,7 +495,11 @@ pub(crate) fn replace_from_staged_preserving_stage(
     })
 }
 
-pub(crate) fn restore_backup_file(original: &Path, backup: &Path, transaction_id: &str) -> Result<(), String> {
+pub(crate) fn restore_backup_file(
+    original: &Path,
+    backup: &Path,
+    transaction_id: &str,
+) -> Result<(), String> {
     let metadata = fs::symlink_metadata(backup)
         .map_err(|error| format!("恢复备份不存在或不可访问 ({}): {}", backup.display(), error))?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
@@ -1213,12 +1220,11 @@ pub async fn execute_workspace_image_rename(
     new_file_name: String,
     updates: Vec<WorkspaceMarkdownUpdate>,
 ) -> Result<CommittedImageRename, String> {
-    let mut result =
-        tauri::async_runtime::spawn_blocking(move || {
-            execute_image_rename_sync(&root_path, &image_path, &new_file_name, updates)
-        })
-        .await
-        .map_err(|error| format!("执行工作空间图片重命名失败: {}", error))??;
+    let mut result = tauri::async_runtime::spawn_blocking(move || {
+        execute_image_rename_sync(&root_path, &image_path, &new_file_name, updates)
+    })
+    .await
+    .map_err(|error| format!("执行工作空间图片重命名失败: {}", error))??;
     result.renamed_image_path = portable_path(Path::new(&result.renamed_image_path));
     Ok(result)
 }

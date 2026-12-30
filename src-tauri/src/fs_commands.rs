@@ -338,14 +338,7 @@ fn search_workspace_dir(
             if IGNORED_DIRS.contains(&name.as_str()) {
                 continue;
             }
-            search_workspace_dir(
-                &path,
-                depth + 1,
-                query,
-                lowercase_query,
-                options,
-                result,
-            )?;
+            search_workspace_dir(&path, depth + 1, query, lowercase_query, options, result)?;
             continue;
         }
 
@@ -450,22 +443,12 @@ fn search_workspace_content_sync(
         whole_word,
     };
     match target {
-        WorkspaceSearchTarget::Workspace => search_workspace_dir(
-            &root,
-            0,
-            &query,
-            &lowercase_query,
-            options,
-            &mut result,
-        )?,
-        WorkspaceSearchTarget::Folder(folder) => search_workspace_dir(
-            &folder,
-            0,
-            &query,
-            &lowercase_query,
-            options,
-            &mut result,
-        )?,
+        WorkspaceSearchTarget::Workspace => {
+            search_workspace_dir(&root, 0, &query, &lowercase_query, options, &mut result)?
+        }
+        WorkspaceSearchTarget::Folder(folder) => {
+            search_workspace_dir(&folder, 0, &query, &lowercase_query, options, &mut result)?
+        }
         WorkspaceSearchTarget::File(file) => {
             search_workspace_file(&file, &query, &lowercase_query, options, &mut result);
         }
@@ -595,8 +578,8 @@ pub fn get_file_metadata(path: String) -> Result<Option<FileMetadata>, String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ContentSearchOptions, FileMetadata, MAX_CONTENT_SEARCH_FILE_BYTES, MAX_CONTENT_SEARCH_RESULTS,
-        MAX_LINE_PREVIEW_CHARS, WorkspaceContentSearchResult,
+        ContentSearchOptions, FileMetadata, MAX_CONTENT_SEARCH_FILE_BYTES,
+        MAX_CONTENT_SEARCH_RESULTS, MAX_LINE_PREVIEW_CHARS, WorkspaceContentSearchResult,
         delete_entry, get_file_metadata, get_file_mtime, move_entry_to_trash, read_dir_recursive,
         search_workspace_content_sync, search_workspace_dir,
     };

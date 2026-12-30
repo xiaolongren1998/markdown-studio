@@ -32,7 +32,7 @@ pnpm tauri dev
 
    改动编辑器解析、Markdown 兼容性或写入路径时，请同步补充 `tests/fixtures/` 或相应的 Vitest / Rust 单元测试。CI 在 `pull_request`、`main` 分支 push 与手动触发时运行：前端 job 执行安装、类型检查、测试、构建并上传 `dist`，Rust job 在 Windows runner 下载 `dist` 后执行 `cargo check --locked`、`cargo test --locked --no-fail-fast`、`cargo clippy --all-targets --locked` 与（非阻塞的）`cargo fmt --check`；任一阻塞步骤失败时，在 Actions 日志中按步骤名即可定位。
 
-   Rust 质量门禁基线（2026-12-30 本地测量）：`cargo clippy --all-targets -- -D warnings` 有 22 条既有 lint（多为可折叠 `if`、`sort_by_key` 等风格告警），目前 CI 以非阻塞方式运行 clippy（不传 `-D warnings`，只展示告警并拦截编译错误）；`cargo fmt --check` 存在大量既有格式差异，同样仅作提示，不强制提交前全量格式化。新增代码请尽量不要引入新的 clippy 告警，也不要为了门禁顺手做无关的大范围格式化。
+   Rust 质量门禁基线（2026-12-30 本地测量）：`cargo clippy --all-targets -- -D warnings` 有 22 条既有 lint（多为可折叠 `if`、`sort_by_key` 等风格告警），目前 CI 以非阻塞方式运行 clippy（不传 `-D warnings`，只展示告警并拦截编译错误）；`cargo fmt --check` 既有格式差异已于 2026-12-30 通过一次独立 `cargo fmt` 清理（13 个文件，仅格式调整），当前无差异，提交前建议本地执行 `cargo fmt`，CI 步骤仍保持非阻塞提示。新增代码请尽量不要引入新的 clippy 告警，也不要顺手做无关的大范围格式化。
 4. 提交信息沿用仓库现有的 Conventional Commits 风格，例如 `docs: ...`、`chore: ...`、`fix: ...`、`feat: ...`，一句话说明改了什么。
 5. 发起 Pull Request，写清改动动机、验证方式与影响范围；涉及界面或功能变化时，附上可复现的步骤或必要的说明，并按模板勾选平台、已运行检查与提交前确认。
 

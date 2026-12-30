@@ -17,6 +17,4 @@ pub(crate) mod pdf;
 pub(crate) mod process;
 pub(crate) mod recycle;
 
-pub(crate) use fs::{
-    fold_path_case, path_key, portable_path, replace_file, same_file_identity,
-};
+pub(crate) use fs::{fold_path_case, path_key, portable_path, replace_file, same_file_identity};

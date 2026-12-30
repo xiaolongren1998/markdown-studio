@@ -333,16 +333,12 @@ fn print_webview_to_pdf(
     job_id: String,
 ) -> Result<(), String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2Environment6, ICoreWebView2_7,
+        ICoreWebView2_7, ICoreWebView2Environment6,
     };
     use webview2_com::PrintToPdfCompletedHandler;
     use windows_core::{Interface, PCWSTR};
 
-    let target_wide: Vec<u16> = temp_pdf
-        .as_os_str()
-        .encode_wide()
-        .chain(Some(0))
-        .collect();
+    let target_wide: Vec<u16> = temp_pdf.as_os_str().encode_wide().chain(Some(0)).collect();
     let cleanup_html = temp_html.to_path_buf();
     let cleanup_pdf = temp_pdf.to_path_buf();
 

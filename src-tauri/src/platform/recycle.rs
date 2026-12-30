@@ -127,7 +127,7 @@ fn supports_system_recycle_bin(shell_path: &str) -> bool {
 #[cfg(target_os = "windows")]
 fn windows_shell_move_to_trash(target: &Path, display_path: &str) -> EntryDeleteOutcome {
     use windows_sys::Win32::System::Com::{
-        CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
+        COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize,
     };
     use windows_sys::Win32::UI::Shell::{
         FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT,
@@ -158,11 +158,9 @@ fn windows_shell_move_to_trash(target: &Path, display_path: &str) -> EntryDelete
         operation.wFunc = FO_DELETE;
         operation.pFrom = wide.as_ptr();
         operation.pTo = std::ptr::null();
-        operation.fFlags = (FOF_ALLOWUNDO
-            | FOF_NOCONFIRMATION
-            | FOF_NOERRORUI
-            | FOF_SILENT
-            | FOF_WANTNUKEWARNING) as u16;
+        operation.fFlags =
+            (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT | FOF_WANTNUKEWARNING)
+                as u16;
 
         let code = unsafe { SHFileOperationW(&mut operation) };
         let aborted = operation.fAnyOperationsAborted != 0;

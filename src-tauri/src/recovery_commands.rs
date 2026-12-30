@@ -80,7 +80,8 @@ pub fn save_recovery_snapshot(app: AppHandle, snapshot: RecoverySnapshot) -> Res
         file.sync_all()
             .map_err(|e| format!("刷新恢复快照失败: {}", e))?;
         drop(file);
-        crate::platform::replace_file(&temp, &target).map_err(|e| format!("保存恢复快照失败: {}", e))?;
+        crate::platform::replace_file(&temp, &target)
+            .map_err(|e| format!("保存恢复快照失败: {}", e))?;
         Ok(())
     })();
     if result.is_err() {

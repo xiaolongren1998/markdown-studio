@@ -200,7 +200,13 @@ fn relative_reference(from_directory: &str, target_path: &str) -> String {
     {
         return to_segments
             .iter()
-            .map(|part| if part.ends_with(':') { part.clone() } else { encode_uri_segment(part) })
+            .map(|part| {
+                if part.ends_with(':') {
+                    part.clone()
+                } else {
+                    encode_uri_segment(part)
+                }
+            })
             .collect::<Vec<_>>()
             .join("/");
     }
@@ -249,14 +255,15 @@ fn is_external_destination(value: &str) -> bool {
         && trimmed.as_bytes()[0].is_ascii_alphabetic()
         && trimmed[1..].find(':').is_some_and(|colon| {
             colon > 0
-                && trimmed[1..1 + colon]
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'+' || byte == b'-' || byte == b'.')
+                && trimmed[1..1 + colon].bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric() || byte == b'+' || byte == b'-' || byte == b'.'
+                })
         });
-    looks_like_protocol && !(trimmed.len() >= 3
-        && trimmed.as_bytes()[0].is_ascii_alphabetic()
-        && trimmed.as_bytes()[1] == b':'
-        && matches!(trimmed.as_bytes()[2], b'\\' | b'/'))
+    looks_like_protocol
+        && !(trimmed.len() >= 3
+            && trimmed.as_bytes()[0].is_ascii_alphabetic()
+            && trimmed.as_bytes()[1] == b':'
+            && matches!(trimmed.as_bytes()[2], b'\\' | b'/'))
 }
 
 fn is_absolute_destination(value: &str) -> bool {
@@ -277,7 +284,10 @@ fn split_destination(raw: &str) -> (String, String, bool) {
         trimmed
     };
     let (path, anchor) = match without_wrapper.find('#') {
-        Some(index) => (without_wrapper[..index].to_string(), without_wrapper[index..].to_string()),
+        Some(index) => (
+            without_wrapper[..index].to_string(),
+            without_wrapper[index..].to_string(),
+        ),
         None => (without_wrapper.to_string(), String::new()),
     };
     (path, anchor, wrapped)
@@ -294,9 +304,7 @@ fn map_directory_key(key: &str, mappings: &[MovedFileMapping]) -> Option<String>
         let matches = key == mapping.old_key
             || key.starts_with(&format!("{}/", mapping.old_key))
             || key.starts_with(&format!("{}\\", mapping.old_key));
-        if matches
-            && best.is_none_or(|current| mapping.old_key.len() > current.old_key.len())
-        {
+        if matches && best.is_none_or(|current| mapping.old_key.len() > current.old_key.len()) {
             best = Some(mapping);
         }
     }
@@ -315,7 +323,10 @@ enum RewriteDecision {
 
 fn rewrite_destination(raw: &str, document_directory: &str, plan: &MovePlan) -> RewriteDecision {
     let (destination_path, anchor, wrapped) = split_destination(raw);
-    if destination_path.is_empty() || is_external_destination(&destination_path) || is_absolute_destination(&destination_path) {
+    if destination_path.is_empty()
+        || is_external_destination(&destination_path)
+        || is_absolute_destination(&destination_path)
+    {
         return RewriteDecision::Unchanged;
     }
     let resolved = resolve_relative_key(&destination_path, document_directory);
@@ -364,7 +375,12 @@ fn rewrite_destination(raw: &str, document_directory: &str, plan: &MovePlan) -> 
                 let stripped = name.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(name);
                 format!("{}/{}", dir, stripped)
             })
-            .unwrap_or_else(|| replacement.rsplit_once('.').map(|(stem, _)| stem.to_string()).unwrap_or(replacement));
+            .unwrap_or_else(|| {
+                replacement
+                    .rsplit_once('.')
+                    .map(|(stem, _)| stem.to_string())
+                    .unwrap_or(replacement)
+            });
     }
     if wrapped {
         RewriteDecision::Updated(format!("<{}{}>", replacement, anchor))
@@ -373,7 +389,11 @@ fn rewrite_destination(raw: &str, document_directory: &str, plan: &MovePlan) -> 
     }
 }
 
-fn rewrite_markdown(markdown: &str, document_path: &Path, plan: &MovePlan) -> Result<DocumentUpdate, String> {
+fn rewrite_markdown(
+    markdown: &str,
+    document_path: &Path,
+    plan: &MovePlan,
+) -> Result<DocumentUpdate, String> {
     let document_directory = document_path
         .parent()
         .map(|dir| dir.to_string_lossy().to_string())
@@ -383,13 +403,17 @@ fn rewrite_markdown(markdown: &str, document_path: &Path, plan: &MovePlan) -> Re
     let mut unsupported = false;
 
     {
-        let html = Regex::new(r#"(?i)(<(?:img|a)\b[^>]*?\b(?:src|href)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#)
-            .map_err(|error| error.to_string())?;
+        let html = Regex::new(
+            r#"(?i)(<(?:img|a)\b[^>]*?\b(?:src|href)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#,
+        )
+        .map_err(|error| error.to_string())?;
         updated = html
             .replace_all(&updated, |caps: &regex::Captures| {
                 let prefix = caps.get(1).map(|m| m.as_str()).unwrap_or_default();
                 let value = caps.get(2).or_else(|| caps.get(3)).or_else(|| caps.get(4));
-                let Some(value) = value else { return prefix.to_string(); };
+                let Some(value) = value else {
+                    return prefix.to_string();
+                };
                 match rewrite_destination(value.as_str(), &document_directory, plan) {
                     RewriteDecision::Unchanged => caps.get(0).unwrap().as_str().to_string(),
                     RewriteDecision::Updated(replacement) => {
@@ -428,8 +452,10 @@ fn rewrite_markdown(markdown: &str, document_path: &Path, plan: &MovePlan) -> Re
     }
 
     {
-        let definitions = Regex::new(r"(?m)^(?P<prefix>[ \t]{0,3}\[[^\]\n]+\]:[ \t]+)(?P<dest><[^>\n]+>|[^\s\n]+)")
-            .map_err(|error| error.to_string())?;
+        let definitions = Regex::new(
+            r"(?m)^(?P<prefix>[ \t]{0,3}\[[^\]\n]+\]:[ \t]+)(?P<dest><[^>\n]+>|[^\s\n]+)",
+        )
+        .map_err(|error| error.to_string())?;
         updated = definitions
             .replace_all(&updated, |caps: &regex::Captures| {
                 let prefix = caps.name("prefix").map(|m| m.as_str()).unwrap_or_default();
@@ -462,15 +488,24 @@ fn rewrite_markdown(markdown: &str, document_path: &Path, plan: &MovePlan) -> Re
     })
 }
 
-fn collect_workspace_files(root: &Path, current: &Path, depth: usize, files: &mut Vec<PathBuf>) -> Result<(), String> {
+fn collect_workspace_files(
+    root: &Path,
+    current: &Path,
+    depth: usize,
+    files: &mut Vec<PathBuf>,
+) -> Result<(), String> {
     if depth > MAX_DEPTH {
         return Ok(());
     }
-    for entry in fs::read_dir(current).map_err(|error| format!("读取工作空间条目失败: {}", error))? {
+    for entry in
+        fs::read_dir(current).map_err(|error| format!("读取工作空间条目失败: {}", error))?
+    {
         let entry = entry.map_err(|error| format!("读取工作空间条目失败: {}", error))?;
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
-        let kind = entry.file_type().map_err(|error| format!("读取文件类型失败: {}", error))?;
+        let kind = entry
+            .file_type()
+            .map_err(|error| format!("读取文件类型失败: {}", error))?;
         if kind.is_symlink() || name.starts_with('.') || IGNORED_DIRS.contains(&name.as_str()) {
             continue;
         }
@@ -496,7 +531,11 @@ fn canonical_target_path(target: &Path) -> Result<PathBuf, String> {
     Ok(parent.join(name))
 }
 
-fn validate_move_endpoints(root: &Path, source: &Path, target: &Path) -> Result<(bool, PathBuf, PathBuf), String> {
+fn validate_move_endpoints(
+    root: &Path,
+    source: &Path,
+    target: &Path,
+) -> Result<(bool, PathBuf, PathBuf), String> {
     let source = source
         .canonicalize()
         .map_err(|error| format!("无法访问源路径: {}", error))?;
@@ -506,7 +545,8 @@ fn validate_move_endpoints(root: &Path, source: &Path, target: &Path) -> Result<
     if !source.starts_with(root) {
         return Err("源路径不在当前工作空间内".into());
     }
-    let metadata = fs::symlink_metadata(&source).map_err(|error| format!("读取源路径失败: {}", error))?;
+    let metadata =
+        fs::symlink_metadata(&source).map_err(|error| format!("读取源路径失败: {}", error))?;
     if metadata.file_type().is_symlink() {
         return Err("不支持移动符号链接".into());
     }
@@ -534,7 +574,9 @@ fn validate_move_endpoints(root: &Path, source: &Path, target: &Path) -> Result<
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| "目标名称无效".to_string())?;
-    for entry in fs::read_dir(target_parent).map_err(|error| format!("读取目标目录失败: {}", error))? {
+    for entry in
+        fs::read_dir(target_parent).map_err(|error| format!("读取目标目录失败: {}", error))?
+    {
         let entry = entry.map_err(|error| format!("读取目标目录条目失败: {}", error))?;
         let existing = entry.file_name().to_string_lossy().to_string();
         let equal = if cfg!(windows) {
@@ -559,7 +601,9 @@ fn build_move_plan(root: &Path, source: &Path, target: &Path) -> Result<MovePlan
         collect_workspace_files(root, &source, 0, &mut files)?;
         files.sort();
         for file in files {
-            let relative = file.strip_prefix(&source).map_err(|_| "解析移动文件相对路径失败".to_string())?;
+            let relative = file
+                .strip_prefix(&source)
+                .map_err(|_| "解析移动文件相对路径失败".to_string())?;
             let destination = target.join(relative);
             file_mappings.push(MovedFileMapping {
                 old_key: key_of(&file),
@@ -589,7 +633,8 @@ fn build_move_plan(root: &Path, source: &Path, target: &Path) -> Result<MovePlan
         if !has_extension(&file, DOCUMENT_EXTENSIONS) {
             continue;
         }
-        let metadata = fs::metadata(&file).map_err(|error| format!("读取文档元信息失败: {}", error))?;
+        let metadata =
+            fs::metadata(&file).map_err(|error| format!("读取文档元信息失败: {}", error))?;
         if metadata.len() > MAX_DOCUMENT_BYTES {
             return Err(format!(
                 "工作空间存在超过 5 MiB 的文档，引用扫描不完整，已阻止移动：{}",
@@ -598,17 +643,21 @@ fn build_move_plan(root: &Path, source: &Path, target: &Path) -> Result<MovePlan
         }
         let content = fs::read_to_string(&file)
             .map_err(|error| format!("读取文档内容失败 ({}): {}", portable_path(&file), error))?;
-        let update = rewrite_markdown(&content, &file, &MovePlan {
-            source: source.clone(),
-            target: target.clone(),
-            source_is_dir,
-            moved_files: moved_files.clone(),
-            file_mappings: file_mappings.clone(),
-            dir_mappings: dir_mappings.clone(),
-            created_directories: Vec::new(),
-            document_updates: Vec::new(),
-            total_edits: 0,
-        })?;
+        let update = rewrite_markdown(
+            &content,
+            &file,
+            &MovePlan {
+                source: source.clone(),
+                target: target.clone(),
+                source_is_dir,
+                moved_files: moved_files.clone(),
+                file_mappings: file_mappings.clone(),
+                dir_mappings: dir_mappings.clone(),
+                created_directories: Vec::new(),
+                document_updates: Vec::new(),
+                total_edits: 0,
+            },
+        )?;
         if update.edits > 0 {
             total_edits += update.edits;
             document_updates.push(update);
@@ -632,9 +681,15 @@ fn build_move_plan(root: &Path, source: &Path, target: &Path) -> Result<MovePlan
     })
 }
 
-fn preflight_document_move_sync(root_path: &str, source_path: &str, target_path: &str) -> Result<DocumentMovePreflightResult, String> {
+fn preflight_document_move_sync(
+    root_path: &str,
+    source_path: &str,
+    target_path: &str,
+) -> Result<DocumentMovePreflightResult, String> {
     ensure_no_pending_image_rename_transactions(root_path)?;
-    let root = Path::new(root_path).canonicalize().map_err(|error| format!("无法访问工作空间: {}", error))?;
+    let root = Path::new(root_path)
+        .canonicalize()
+        .map_err(|error| format!("无法访问工作空间: {}", error))?;
     let plan = build_move_plan(&root, Path::new(source_path), Path::new(target_path))?;
     Ok(DocumentMovePreflightResult {
         source_path: portable_path(&plan.source),
@@ -643,7 +698,11 @@ fn preflight_document_move_sync(root_path: &str, source_path: &str, target_path:
         moved_entry_count: plan.moved_files.len(),
         changed_document_count: plan.document_updates.len(),
         total_edits: plan.total_edits,
-        changed_document_paths: plan.document_updates.iter().map(|item| portable_path(&item.path)).collect(),
+        changed_document_paths: plan
+            .document_updates
+            .iter()
+            .map(|item| portable_path(&item.path))
+            .collect(),
         created_directories: plan.created_directories.clone(),
     })
 }
@@ -666,7 +725,8 @@ fn journal_dir(root: &Path) -> PathBuf {
 }
 
 fn persist_journal(journal_path: &Path, journal: &DocumentMoveJournal) -> Result<(), String> {
-    let bytes = serde_json::to_vec_pretty(journal).map_err(|error| format!("序列化事务日志失败: {}", error))?;
+    let bytes = serde_json::to_vec_pretty(journal)
+        .map_err(|error| format!("序列化事务日志失败: {}", error))?;
     let temp = journal_path.with_extension("json.tmp");
     if temp.exists() {
         fs::remove_file(&temp).map_err(|error| format!("清理旧事务临时日志失败: {}", error))?;
@@ -691,14 +751,22 @@ fn cleanup_journal(root: &Path, journal: &DocumentMoveJournal) -> Result<(), Str
     Ok(())
 }
 
-fn rollback_document_move(root: &Path, journal: &mut DocumentMoveJournal, journal_path: &Path) -> Result<(), String> {
+fn rollback_document_move(
+    root: &Path,
+    journal: &mut DocumentMoveJournal,
+    journal_path: &Path,
+) -> Result<(), String> {
     journal.phase = "rolling-back".into();
     persist_journal(journal_path, journal)?;
     let source = PathBuf::from(&journal.source_path);
     let target = PathBuf::from(&journal.target_path);
 
     for document in journal.documents.iter().rev() {
-        restore_backup_file(Path::new(&document.path), Path::new(&document.backup_path), &journal.transaction_id)?;
+        restore_backup_file(
+            Path::new(&document.path),
+            Path::new(&document.backup_path),
+            &journal.transaction_id,
+        )?;
     }
     if journal.target_moved && target.exists() {
         if let Some(parent) = source.parent() {
@@ -712,20 +780,31 @@ fn rollback_document_move(root: &Path, journal: &mut DocumentMoveJournal, journa
     Ok(())
 }
 
-fn execute_document_move_sync(root_path: &str, source_path: &str, target_path: &str) -> Result<WorkspaceDocumentMoveResult, String> {
+fn execute_document_move_sync(
+    root_path: &str,
+    source_path: &str,
+    target_path: &str,
+) -> Result<WorkspaceDocumentMoveResult, String> {
     ensure_no_pending_image_rename_transactions(root_path)?;
-    let root = Path::new(root_path).canonicalize().map_err(|error| format!("无法访问工作空间: {}", error))?;
+    let root = Path::new(root_path)
+        .canonicalize()
+        .map_err(|error| format!("无法访问工作空间: {}", error))?;
     let pending = inspect_document_move_transactions_sync(root_path)?;
     if !pending.is_empty() {
         return Err(format!(
             "工作空间存在未完成的文档移动事务，请先执行恢复：{}",
-            pending.iter().map(|item| item.transaction_id.as_str()).collect::<Vec<_>>().join("、")
+            pending
+                .iter()
+                .map(|item| item.transaction_id.as_str())
+                .collect::<Vec<_>>()
+                .join("、")
         ));
     }
     let plan = build_move_plan(&root, Path::new(source_path), Path::new(target_path))?;
     let transaction_id = make_transaction_id();
     let transactions_dir = journal_dir(&root);
-    fs::create_dir_all(&transactions_dir).map_err(|error| format!("创建事务目录失败: {}", error))?;
+    fs::create_dir_all(&transactions_dir)
+        .map_err(|error| format!("创建事务目录失败: {}", error))?;
     let backup_dir = transactions_dir.join(&transaction_id);
     fs::create_dir_all(&backup_dir).map_err(|error| format!("创建事务备份目录失败: {}", error))?;
     let journal_path = transactions_dir.join(format!("{}.json", transaction_id));
@@ -797,7 +876,8 @@ fn execute_document_move_sync(root_path: &str, source_path: &str, target_path: &
         if let Some(parent) = plan.target.parent() {
             fs::create_dir_all(parent).map_err(|error| format!("创建目标父目录失败: {}", error))?;
         }
-        fs::rename(&plan.source, &plan.target).map_err(|error| format!("移动文件或文件夹失败: {}", error))?;
+        fs::rename(&plan.source, &plan.target)
+            .map_err(|error| format!("移动文件或文件夹失败: {}", error))?;
         journal.target_moved = true;
         journal.phase = "committed".into();
         persist_journal(&journal_path, &journal)?;
@@ -825,7 +905,12 @@ fn execute_document_move_sync(root_path: &str, source_path: &str, target_path: &
     })
 }
 
-fn validate_journal(root: &Path, transactions_dir: &Path, journal_path: &Path, journal: &DocumentMoveJournal) -> Result<(), String> {
+fn validate_journal(
+    root: &Path,
+    transactions_dir: &Path,
+    journal_path: &Path,
+    journal: &DocumentMoveJournal,
+) -> Result<(), String> {
     let valid_phase = matches!(
         journal.phase.as_str(),
         "preparing" | "prepared" | "committing" | "committed" | "rolling-back" | "rolled-back"
@@ -834,7 +919,10 @@ fn validate_journal(root: &Path, transactions_dir: &Path, journal_path: &Path, j
         || journal.kind != JOURNAL_KIND
         || !valid_phase
         || journal.transaction_id.is_empty()
-        || !journal.transaction_id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+        || !journal
+            .transaction_id
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
         || journal_path.file_name().and_then(|name| name.to_str())
             != Some(format!("{}.json", journal.transaction_id).as_str())
         || journal_path.parent() != Some(transactions_dir)
@@ -853,7 +941,12 @@ fn validate_journal(root: &Path, transactions_dir: &Path, journal_path: &Path, j
     {
         return Err("文档移动事务路径越出工作空间，已保留恢复材料".into());
     }
-    let backup_root = normalize_key(&transactions_dir.join(&journal.transaction_id).to_string_lossy().to_string());
+    let backup_root = normalize_key(
+        &transactions_dir
+            .join(&journal.transaction_id)
+            .to_string_lossy()
+            .to_string(),
+    );
     for item in &journal.moved_files {
         if !normalize_key(&item.backup_path).starts_with(&format!("{}/", backup_root)) {
             return Err("文档移动事务备份路径异常，已保留恢复材料".into());
@@ -869,8 +962,12 @@ fn validate_journal(root: &Path, transactions_dir: &Path, journal_path: &Path, j
     Ok(())
 }
 
-fn inspect_document_move_transactions_sync(root_path: &str) -> Result<Vec<DocumentMoveRecoveryItem>, String> {
-    let root = Path::new(root_path).canonicalize().map_err(|error| format!("无法访问工作空间: {}", error))?;
+fn inspect_document_move_transactions_sync(
+    root_path: &str,
+) -> Result<Vec<DocumentMoveRecoveryItem>, String> {
+    let root = Path::new(root_path)
+        .canonicalize()
+        .map_err(|error| format!("无法访问工作空间: {}", error))?;
     let transactions_dir = journal_dir(&root);
     let metadata = match fs::symlink_metadata(&transactions_dir) {
         Ok(metadata) => metadata,
@@ -881,7 +978,9 @@ fn inspect_document_move_transactions_sync(root_path: &str) -> Result<Vec<Docume
         return Err("文档移动事务目录不是普通目录".into());
     }
     let mut items = Vec::new();
-    for entry in fs::read_dir(&transactions_dir).map_err(|error| format!("读取事务目录失败: {}", error))? {
+    for entry in
+        fs::read_dir(&transactions_dir).map_err(|error| format!("读取事务目录失败: {}", error))?
+    {
         let entry = entry.map_err(|error| format!("读取事务目录条目失败: {}", error))?;
         let path = entry.path();
         if path.extension().and_then(|value| value.to_str()) != Some("json") {
@@ -901,7 +1000,10 @@ fn inspect_document_move_transactions_sync(root_path: &str) -> Result<Vec<Docume
     Ok(items)
 }
 
-fn recover_one_document_move(root: &Path, journal_path: &Path) -> Result<DocumentMoveRecoveryItem, String> {
+fn recover_one_document_move(
+    root: &Path,
+    journal_path: &Path,
+) -> Result<DocumentMoveRecoveryItem, String> {
     let bytes = fs::read(journal_path).map_err(|error| format!("读取事务日志失败: {}", error))?;
     let mut journal: DocumentMoveJournal = serde_json::from_slice(&bytes)
         .map_err(|error| format!("文档移动事务日志损坏: {}", error))?;
@@ -938,7 +1040,10 @@ fn recover_one_document_move(root: &Path, journal_path: &Path) -> Result<Documen
         }
         let current = fs::read(current_path).map_err(|error| error.to_string())?;
         if current != backup && current != staged {
-            return Err(format!("文档出现事务之外的修改，拒绝覆盖: {}", document.path));
+            return Err(format!(
+                "文档出现事务之外的修改，拒绝覆盖: {}",
+                document.path
+            ));
         }
     }
     let source = PathBuf::from(&journal.source_path);
@@ -954,8 +1059,12 @@ fn recover_one_document_move(root: &Path, journal_path: &Path) -> Result<Documen
     })
 }
 
-fn recover_document_move_transactions_sync(root_path: &str) -> Result<Vec<DocumentMoveRecoveryItem>, String> {
-    let root = Path::new(root_path).canonicalize().map_err(|error| format!("无法访问工作空间: {}", error))?;
+fn recover_document_move_transactions_sync(
+    root_path: &str,
+) -> Result<Vec<DocumentMoveRecoveryItem>, String> {
+    let root = Path::new(root_path)
+        .canonicalize()
+        .map_err(|error| format!("无法访问工作空间: {}", error))?;
     let pending = inspect_document_move_transactions_sync(root_path)?;
     let mut recovered = Vec::new();
     for item in pending {
@@ -995,18 +1104,22 @@ pub async fn execute_workspace_document_move(
 pub async fn inspect_workspace_document_move_transactions(
     root_path: String,
 ) -> Result<Vec<DocumentMoveRecoveryItem>, String> {
-    tauri::async_runtime::spawn_blocking(move || inspect_document_move_transactions_sync(&root_path))
-        .await
-        .map_err(|error| format!("检查文档移动事务失败: {}", error))?
+    tauri::async_runtime::spawn_blocking(move || {
+        inspect_document_move_transactions_sync(&root_path)
+    })
+    .await
+    .map_err(|error| format!("检查文档移动事务失败: {}", error))?
 }
 
 #[tauri::command]
 pub async fn recover_workspace_document_move_transactions(
     root_path: String,
 ) -> Result<Vec<DocumentMoveRecoveryItem>, String> {
-    tauri::async_runtime::spawn_blocking(move || recover_document_move_transactions_sync(&root_path))
-        .await
-        .map_err(|error| format!("恢复文档移动事务失败: {}", error))?
+    tauri::async_runtime::spawn_blocking(move || {
+        recover_document_move_transactions_sync(&root_path)
+    })
+    .await
+    .map_err(|error| format!("恢复文档移动事务失败: {}", error))?
 }
 
 #[cfg(test)]
@@ -1033,7 +1146,13 @@ mod tests {
         path.canonicalize().unwrap()
     }
 
-    fn test_plan(root: &Path, source: &Path, target: &Path, mappings: Vec<MovedFileMapping>, dir_mappings: Vec<MovedFileMapping>) -> MovePlan {
+    fn test_plan(
+        root: &Path,
+        source: &Path,
+        target: &Path,
+        mappings: Vec<MovedFileMapping>,
+        dir_mappings: Vec<MovedFileMapping>,
+    ) -> MovePlan {
         let _ = root;
         MovePlan {
             source: source.to_path_buf(),
@@ -1050,10 +1169,22 @@ mod tests {
 
     #[test]
     fn encodes_uri_segments_and_builds_relative_paths() {
-        assert_eq!(encode_uri_segment("中文 名.md"), "%E4%B8%AD%E6%96%87%20%E5%90%8D.md");
-        assert_eq!(relative_reference("C:/docs/notes", "C:/docs/archive/guide.md"), "../archive/guide.md");
-        assert_eq!(relative_reference("C:/docs", "C:/docs/中文 名.md"), "%E4%B8%AD%E6%96%87%20%E5%90%8D.md");
-        assert_eq!(normalize_key("C:\\Docs\\..\\notes\\a.md"), key_of(Path::new("c:/notes/a.md")));
+        assert_eq!(
+            encode_uri_segment("中文 名.md"),
+            "%E4%B8%AD%E6%96%87%20%E5%90%8D.md"
+        );
+        assert_eq!(
+            relative_reference("C:/docs/notes", "C:/docs/archive/guide.md"),
+            "../archive/guide.md"
+        );
+        assert_eq!(
+            relative_reference("C:/docs", "C:/docs/中文 名.md"),
+            "%E4%B8%AD%E6%96%87%20%E5%90%8D.md"
+        );
+        assert_eq!(
+            normalize_key("C:\\Docs\\..\\notes\\a.md"),
+            key_of(Path::new("c:/notes/a.md"))
+        );
     }
 
     #[test]
@@ -1066,7 +1197,10 @@ mod tests {
             &root,
             &source,
             &target,
-            vec![MovedFileMapping { old_key: key_of(&source), new_path: portable_path(&target) }],
+            vec![MovedFileMapping {
+                old_key: key_of(&source),
+                new_path: portable_path(&target),
+            }],
             vec![],
         );
         let markdown = concat!(
@@ -1082,7 +1216,11 @@ mod tests {
         assert!(update.updated.contains("[指南](../archive/new.md#section)"));
         assert!(update.updated.contains("![封面](<../archive/new.md>)"));
         assert!(update.updated.contains("[doc]: ../archive/new.md"));
-        assert!(update.updated.contains("<a href=\"../archive/new.md\">链接</a>"));
+        assert!(
+            update
+                .updated
+                .contains("<a href=\"../archive/new.md\">链接</a>")
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1127,7 +1265,11 @@ mod tests {
         fs::create_dir_all(root.join("notes/sub")).unwrap();
         fs::create_dir_all(root.join("archive")).unwrap();
         fs::create_dir_all(root.join("notes/assets")).unwrap();
-        fs::write(root.join("notes/sub/a.md"), "[外部](../../outside.md)\n![图](../assets/pic.png)").unwrap();
+        fs::write(
+            root.join("notes/sub/a.md"),
+            "[外部](../../outside.md)\n![图](../assets/pic.png)",
+        )
+        .unwrap();
         fs::write(root.join("notes/assets/pic.png"), b"png").unwrap();
         fs::write(root.join("outside.md"), "[进入](notes/sub/a.md)").unwrap();
 
@@ -1166,7 +1308,10 @@ mod tests {
         )
         .unwrap();
         assert!(!source.exists());
-        assert_eq!(fs::read_to_string(root.join("archive/new.md")).unwrap(), "# 旧文档");
+        assert_eq!(
+            fs::read_to_string(root.join("archive/new.md")).unwrap(),
+            "# 旧文档"
+        );
         assert_eq!(
             fs::read_to_string(root.join("index.md")).unwrap(),
             "[进入](archive/new.md)"
@@ -1197,7 +1342,10 @@ mod tests {
         .unwrap_err();
         assert!(conflict.contains("同名"));
 
-        assert_eq!(fs::read_to_string(root.join("target.md")).unwrap(), "# target");
+        assert_eq!(
+            fs::read_to_string(root.join("target.md")).unwrap(),
+            "# target"
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1278,7 +1426,11 @@ mod tests {
         assert_eq!(fs::read_to_string(&index).unwrap(), "[进入](notes/old.md)");
         assert!(source.exists());
         assert!(!target.exists());
-        assert!(inspect_document_move_transactions_sync(root.to_str().unwrap()).unwrap().is_empty());
+        assert!(
+            inspect_document_move_transactions_sync(root.to_str().unwrap())
+                .unwrap()
+                .is_empty()
+        );
         fs::remove_dir_all(root).unwrap();
     }
 }

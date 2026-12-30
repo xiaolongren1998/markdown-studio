@@ -312,8 +312,7 @@ fn spawn_captured(
     cancel_check: &dyn Fn() -> bool,
     scratch_dir: &Path,
 ) -> Result<CapturedProcess, String> {
-    fs::create_dir_all(scratch_dir)
-        .map_err(|error| format!("创建临时工作目录失败：{error}"))?;
+    fs::create_dir_all(scratch_dir).map_err(|error| format!("创建临时工作目录失败：{error}"))?;
     let stdout_path = scratch_dir.join("stdout.log");
     let stderr_path = scratch_dir.join("stderr.log");
     let stdout = OpenOptions::new()
@@ -333,7 +332,9 @@ fn spawn_captured(
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr));
 
-    let mut child = command.spawn().map_err(|error| format!("启动 Pandoc 失败：{error}"))?;
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("启动 Pandoc 失败：{error}"))?;
     let status = wait_for_child(&mut child, timeout, cancel_check)?;
     let stdout = read_limited_text(&stdout_path);
     let stderr = read_limited_text(&stderr_path);
@@ -475,7 +476,11 @@ fn detect_pandoc_at(path: &Path, source: &str) -> PandocDetection {
 }
 
 fn detect_pandoc_blocking(custom_path: Option<String>) -> PandocDetection {
-    if let Some(raw) = custom_path.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+    if let Some(raw) = custom_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
         let resolved = resolve_custom_pandoc_path(raw);
         return detect_pandoc_at(&resolved, "custom");
     }
@@ -496,11 +501,7 @@ fn detect_pandoc_blocking(custom_path: Option<String>) -> PandocDetection {
 pub async fn detect_pandoc(custom_path: Option<String>) -> PandocDetection {
     match tauri::async_runtime::spawn_blocking(move || detect_pandoc_blocking(custom_path)).await {
         Ok(detection) => detection,
-        Err(error) => unavailable_detection(
-            None,
-            None,
-            format!("Pandoc 检测任务失败：{error}"),
-        ),
+        Err(error) => unavailable_detection(None, None, format!("Pandoc 检测任务失败：{error}")),
     }
 }
 
@@ -549,9 +550,7 @@ impl ActiveJobGuard {
                 jobs.insert(id.to_string());
             }
         }
-        Self {
-            job_id: normalized,
-        }
+        Self { job_id: normalized }
     }
 }
 
@@ -581,8 +580,7 @@ impl TempDirGuard {
             std::process::id(),
             sequence
         ));
-        fs::create_dir_all(&path)
-            .map_err(|error| format!("创建 Pandoc 临时目录失败：{error}"))?;
+        fs::create_dir_all(&path).map_err(|error| format!("创建 Pandoc 临时目录失败：{error}"))?;
         Ok(Self { path })
     }
 }
@@ -624,8 +622,8 @@ fn publish_output(output_path: &Path, target_path: &Path) -> Result<(), String> 
         sequence
     ));
     let publish_result = (|| -> Result<(), String> {
-        let mut source =
-            fs::File::open(output_path).map_err(|error| format!("读取 Pandoc 输出失败：{error}"))?;
+        let mut source = fs::File::open(output_path)
+            .map_err(|error| format!("读取 Pandoc 输出失败：{error}"))?;
         let mut staged = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -685,7 +683,9 @@ fn export_with_pandoc_blocking(request: PandocExportRequest) -> Result<PandocExp
 
     let workdir = TempDirGuard::create("export")?;
     let input_path = workdir.path.join("input.md");
-    let output_path = workdir.path.join(format!("output.{}", spec.output_extension));
+    let output_path = workdir
+        .path
+        .join(format!("output.{}", spec.output_extension));
     fs::write(&input_path, request.markdown.as_bytes())
         .map_err(|error| format!("写入 Pandoc 输入文件失败：{error}"))?;
 
@@ -695,7 +695,12 @@ fn export_with_pandoc_blocking(request: PandocExportRequest) -> Result<PandocExp
     crate::platform::process::hide_console_window(&mut command);
 
     let job_id = request.job_id.clone();
-    let captured = spawn_captured(command, EXPORT_TIMEOUT, &|| is_job_cancelled(job_id.as_deref()), &workdir.path)?;
+    let captured = spawn_captured(
+        command,
+        EXPORT_TIMEOUT,
+        &|| is_job_cancelled(job_id.as_deref()),
+        &workdir.path,
+    )?;
     if !captured.success {
         let detail = if !captured.stderr.trim().is_empty() {
             summarize_process_output(&captured.stderr)
@@ -731,8 +736,8 @@ pub async fn export_with_pandoc(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicBool;
     use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
 
     static TEST_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -773,7 +778,10 @@ mod tests {
             parse_pandoc_version_output("pandoc.exe 2.19.2.1").as_deref(),
             Some("2.19.2.1")
         );
-        assert_eq!(parse_pandoc_version_output("not pandoc\npandoc 3.0").as_deref(), Some("3.0"));
+        assert_eq!(
+            parse_pandoc_version_output("not pandoc\npandoc 3.0").as_deref(),
+            Some("3.0")
+        );
         assert_eq!(parse_pandoc_version_output("pandoc unknown"), None);
         assert_eq!(parse_pandoc_version_output(""), None);
     }
@@ -839,18 +847,34 @@ mod tests {
         assert!(args.contains(&"markdown+superscript+definition_lists".to_string()));
         assert!(args.windows(2).any(|pair| pair == ["--to", "epub"]));
         assert!(args.contains(&"--standalone".to_string()));
-        assert!(args.windows(2).any(|pair| pair == ["--output", output.to_string_lossy().as_ref()]));
-        assert!(args.windows(2).any(|pair| pair == ["--metadata", "title=标题换行"]));
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["--output", output.to_string_lossy().as_ref()])
+        );
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["--metadata", "title=标题换行"])
+        );
         assert!(args.windows(2).any(|pair| pair[0] == "--css"));
         assert!(args.windows(2).any(|pair| pair[0] == "--template"));
-        assert_eq!(args.last().map(String::as_str), Some(input.to_string_lossy().as_ref()));
+        assert_eq!(
+            args.last().map(String::as_str),
+            Some(input.to_string_lossy().as_ref())
+        );
 
         let docx_spec = pandoc_format_spec("docx").unwrap();
-        let docx_args = build_pandoc_export_args(&request, &input, &dir.join("output.docx"), &docx_spec);
+        let docx_args =
+            build_pandoc_export_args(&request, &input, &dir.join("output.docx"), &docx_spec);
         assert!(docx_args.is_err());
         request.css_path = None;
-        let docx_args = build_pandoc_export_args(&request, &input, &dir.join("output.docx"), &docx_spec).unwrap();
-        assert!(docx_args.windows(2).any(|pair| pair[0] == "--reference-doc"));
+        let docx_args =
+            build_pandoc_export_args(&request, &input, &dir.join("output.docx"), &docx_spec)
+                .unwrap();
+        assert!(
+            docx_args
+                .windows(2)
+                .any(|pair| pair[0] == "--reference-doc")
+        );
         assert!(!docx_args.contains(&"--standalone".to_string()));
 
         request.template_path = Some(dir.join("missing-template").to_string_lossy().into_owned());
@@ -868,10 +892,7 @@ mod tests {
         assert!(!detection.supported);
         assert!(detection.error.unwrap().contains("不存在"));
 
-        let mut request = make_request(
-            &dir.join("out.docx").to_string_lossy(),
-            "docx",
-        );
+        let mut request = make_request(&dir.join("out.docx").to_string_lossy(), "docx");
         request.custom_path = Some(missing.to_string_lossy().into_owned());
         let error = export_with_pandoc_blocking(request).unwrap_err();
         assert!(error.contains("不存在"));
@@ -963,7 +984,11 @@ mod tests {
     fn detects_and_exports_with_fake_pandoc_in_chinese_and_space_path() {
         let dir = test_dir("fake-ok").join("中文 路径");
         fs::create_dir_all(&dir).unwrap();
-        let script_name = if cfg!(windows) { "fake-pandoc.cmd" } else { "fake-pandoc.sh" };
+        let script_name = if cfg!(windows) {
+            "fake-pandoc.cmd"
+        } else {
+            "fake-pandoc.sh"
+        };
         let script = write_fake_pandoc_script(&dir, script_name, FAKE_PANDOC_OK);
 
         let detection = detect_pandoc_blocking(Some(script.to_string_lossy().into_owned()));
@@ -992,7 +1017,11 @@ mod tests {
     #[test]
     fn reports_pandoc_failure_and_preserves_existing_target() {
         let dir = test_dir("fake-fail");
-        let script_name = if cfg!(windows) { "fake-pandoc-fail.cmd" } else { "fake-pandoc-fail.sh" };
+        let script_name = if cfg!(windows) {
+            "fake-pandoc-fail.cmd"
+        } else {
+            "fake-pandoc-fail.sh"
+        };
         let script = write_fake_pandoc_script(&dir, script_name, FAKE_PANDOC_FAIL);
         let target = dir.join("existing.epub");
         fs::write(&target, "keep-me").unwrap();
@@ -1008,7 +1037,11 @@ mod tests {
     #[test]
     fn rejects_outdated_pandoc_and_cleans_temp_directories() {
         let dir = test_dir("fake-old");
-        let script_name = if cfg!(windows) { "fake-pandoc-old.cmd" } else { "fake-pandoc-old.sh" };
+        let script_name = if cfg!(windows) {
+            "fake-pandoc-old.cmd"
+        } else {
+            "fake-pandoc-old.sh"
+        };
         let script = write_fake_pandoc_script(&dir, script_name, FAKE_PANDOC_OLD);
         let detection = detect_pandoc_blocking(Some(script.to_string_lossy().into_owned()));
         assert!(detection.available);
@@ -1033,7 +1066,11 @@ mod tests {
     #[test]
     fn cancels_active_job_when_requested() {
         let dir = test_dir("cancel");
-        let script_name = if cfg!(windows) { "fake-pandoc-slow.cmd" } else { "fake-pandoc-slow.sh" };
+        let script_name = if cfg!(windows) {
+            "fake-pandoc-slow.cmd"
+        } else {
+            "fake-pandoc-slow.sh"
+        };
         let body = if cfg!(windows) {
             "@echo off\r\nif \"%~1\"==\"--version\" (\r\n  echo pandoc 3.1.2\r\n  exit /b 0\r\n)\r\nping -n 4 127.0.0.1 > nul\r\nexit /b 0\r\n"
         } else {

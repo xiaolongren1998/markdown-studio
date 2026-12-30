@@ -127,14 +127,17 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut temp = path.to_path_buf();
     let candidate = format!(
         "{}.{}.{}.tmp",
-        path.file_name().and_then(|name| name.to_str()).unwrap_or("snapshot"),
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("snapshot"),
         std::process::id(),
         sequence
     );
     temp.set_file_name(candidate);
     let write_result = (|| -> Result<(), String> {
         write_synced_new_file(&temp, bytes)?;
-        crate::platform::replace_file(&temp, path).map_err(|error| format!("写入历史文件失败: {}", error))
+        crate::platform::replace_file(&temp, path)
+            .map_err(|error| format!("写入历史文件失败: {}", error))
     })();
     if write_result.is_err() {
         let _ = fs::remove_file(&temp);
@@ -160,8 +163,8 @@ fn load_index(base_dir: &Path) -> Result<Vec<DocumentHistoryEntry>, String> {
 }
 
 fn save_index(base_dir: &Path, entries: &[DocumentHistoryEntry]) -> Result<(), String> {
-    let bytes =
-        serde_json::to_vec_pretty(entries).map_err(|error| format!("序列化历史索引失败: {}", error))?;
+    let bytes = serde_json::to_vec_pretty(entries)
+        .map_err(|error| format!("序列化历史索引失败: {}", error))?;
     atomic_write(&index_path(base_dir), &bytes)
 }
 
@@ -176,7 +179,10 @@ fn rotate_index(
 
     let mut grouped: HashMap<String, Vec<DocumentHistoryEntry>> = HashMap::new();
     for entry in entries.drain(..) {
-        grouped.entry(entry.document_key.clone()).or_default().push(entry);
+        grouped
+            .entry(entry.document_key.clone())
+            .or_default()
+            .push(entry);
     }
 
     let mut kept = Vec::new();
@@ -248,7 +254,10 @@ pub fn create_history_snapshot(
     }
 
     let id = make_id(now);
-    atomic_write(&snapshots_dir(base_dir).join(format!("{}.md", id)), content.as_bytes())?;
+    atomic_write(
+        &snapshots_dir(base_dir).join(format!("{}.md", id)),
+        content.as_bytes(),
+    )?;
     let entry = DocumentHistoryEntry {
         id: id.clone(),
         document_key: key,
@@ -319,10 +328,7 @@ pub fn list_document_history(
 }
 
 #[tauri::command]
-pub fn read_document_history_snapshot(
-    app: AppHandle,
-    id: String,
-) -> Result<String, String> {
+pub fn read_document_history_snapshot(app: AppHandle, id: String) -> Result<String, String> {
     let base_dir = app
         .path()
         .app_config_dir()
@@ -366,24 +372,40 @@ mod tests {
         let file = "C:/docs/guide.md";
         let p = policy(2);
 
-        assert!(create_history_snapshot(&base, file, "# v1", "save", &p)
-            .unwrap()
-            .is_some());
-        assert!(create_history_snapshot(&base, file, "# v1", "save", &p)
-            .unwrap()
-            .is_none());
-        assert!(create_history_snapshot(&base, file, "# v2", "before-restore", &p)
-            .unwrap()
-            .is_some());
-        assert!(create_history_snapshot(&base, file, "# v3", "before-restore", &p)
-            .unwrap()
-            .is_some());
+        assert!(
+            create_history_snapshot(&base, file, "# v1", "save", &p)
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            create_history_snapshot(&base, file, "# v1", "save", &p)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            create_history_snapshot(&base, file, "# v2", "before-restore", &p)
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            create_history_snapshot(&base, file, "# v3", "before-restore", &p)
+                .unwrap()
+                .is_some()
+        );
 
         let entries = list_history_entries(&base, file).unwrap();
         assert_eq!(entries.len(), 2);
-        assert_eq!(read_snapshot_content(&base, &entries[0].id).unwrap(), "# v3");
-        assert_eq!(read_snapshot_content(&base, &entries[1].id).unwrap(), "# v2");
-        let files = fs::read_dir(base.join("history/snapshots")).unwrap().count();
+        assert_eq!(
+            read_snapshot_content(&base, &entries[0].id).unwrap(),
+            "# v3"
+        );
+        assert_eq!(
+            read_snapshot_content(&base, &entries[1].id).unwrap(),
+            "# v2"
+        );
+        let files = fs::read_dir(base.join("history/snapshots"))
+            .unwrap()
+            .count();
         assert_eq!(files, 2);
         fs::remove_dir_all(base).unwrap();
     }
@@ -398,8 +420,14 @@ mod tests {
 
         let entries = list_history_entries(&base, file).unwrap();
         assert_eq!(entries.len(), 2);
-        assert_eq!(read_snapshot_content(&base, &entries[0].id).unwrap(), "# v2");
-        assert_eq!(read_snapshot_content(&base, &entries[1].id).unwrap(), "# v1");
+        assert_eq!(
+            read_snapshot_content(&base, &entries[0].id).unwrap(),
+            "# v2"
+        );
+        assert_eq!(
+            read_snapshot_content(&base, &entries[1].id).unwrap(),
+            "# v1"
+        );
         fs::remove_dir_all(base).unwrap();
     }
 
@@ -413,7 +441,10 @@ mod tests {
         let entries = list_history_entries(&base, "c:/DOCS/GUIDE.md").unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].file_name, "guide.md");
-        assert_eq!(read_snapshot_content(&base, &entries[0].id).unwrap(), "# v1");
+        assert_eq!(
+            read_snapshot_content(&base, &entries[0].id).unwrap(),
+            "# v1"
+        );
         fs::remove_dir_all(base).unwrap();
     }
 
@@ -422,15 +453,19 @@ mod tests {
         let base = temp_base();
         let mut disabled = policy(10);
         disabled.enabled = false;
-        assert!(create_history_snapshot(&base, "C:/docs/a.md", "# v1", "save", &disabled)
-            .unwrap()
-            .is_none());
+        assert!(
+            create_history_snapshot(&base, "C:/docs/a.md", "# v1", "save", &disabled)
+                .unwrap()
+                .is_none()
+        );
 
         let mut small = policy(10);
         small.max_file_bytes = 4;
-        assert!(create_history_snapshot(&base, "C:/docs/a.md", "# too long", "save", &small)
-            .unwrap()
-            .is_none());
+        assert!(
+            create_history_snapshot(&base, "C:/docs/a.md", "# too long", "save", &small)
+                .unwrap()
+                .is_none()
+        );
 
         assert!(read_snapshot_content(&base, "../secret").is_err());
         assert!(fs::read_dir(base.join("history")).is_err());
@@ -447,11 +482,19 @@ mod tests {
         let index = base.join("history/index.json");
         fs::write(&index, "{corrupted").unwrap();
 
-        assert!(list_history_entries(&base, "C:/docs/a.md").unwrap().is_empty());
+        assert!(
+            list_history_entries(&base, "C:/docs/a.md")
+                .unwrap()
+                .is_empty()
+        );
         assert!(read_snapshot_content(&base, &first.id).unwrap() == "# v1");
-        assert!(fs::read_dir(base.join("history"))
-            .unwrap()
-            .any(|entry| entry.unwrap().file_name().to_string_lossy().contains("corrupt")));
+        assert!(fs::read_dir(base.join("history")).unwrap().any(|entry| {
+            entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .contains("corrupt")
+        }));
         fs::remove_dir_all(base).unwrap();
     }
 }

@@ -152,10 +152,11 @@ pub fn read_image_as_data_url(path: String) -> Result<String, String> {
         .and_then(|value| value.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let mime = image_mime_for_extension(&ext)
-        .ok_or_else(|| format!("不支持的图片格式: .{}", ext))?;
+    let mime =
+        image_mime_for_extension(&ext).ok_or_else(|| format!("不支持的图片格式: .{}", ext))?;
 
-    let metadata = fs::metadata(file_path).map_err(|error| format!("读取图片信息失败: {}", error))?;
+    let metadata =
+        fs::metadata(file_path).map_err(|error| format!("读取图片信息失败: {}", error))?;
     if metadata.len() > MAX_EMBEDDED_IMAGE_BYTES {
         return Err("图片超过 50 MB，无法内嵌导出".to_string());
     }

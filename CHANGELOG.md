@@ -9,6 +9,11 @@
 - 新增 `.gitattributes` 固定 `tests/fixtures/**` 为 LF，避免 Windows 检出（`core.autocrlf=true`）把 fixtures 写成 CRLF 造成保真测试误判、CI 的 `pnpm test` 失败。
 - 文档移动事务（`workspace_document_move.rs`）在预检、执行与事务校验前统一规范化源/目标路径，修复 Windows 短路径（如 CI runner 的 `RUNNER~1`）与 `canonicalize()` 长路径不一致导致的链接重写错误与 5 个 Rust 测试失败。
 
+### 工程与测试
+
+- 对 `src-tauri/src` 执行一次 `cargo fmt` 统一 Rust 格式（13 个文件，仅格式调整，无逻辑改动），清除既有 rustfmt 基线，`cargo fmt --check` 现已无差异。
+- `site/changelog.html` 将 0.1.2「工程与测试」中合并的隐私声明与发布检查清单拆为两条，与 `CHANGELOG.md` 的 7 条对齐。
+
 ## [0.1.2] - 2026-12-30（预览版）
 
 ### 新增

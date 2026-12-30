@@ -47,7 +47,11 @@ pub(crate) fn system_pandoc_candidates() -> Vec<PathBuf> {
             candidates.push(PathBuf::from(local).join("Pandoc").join("pandoc.exe"));
         }
         if let Some(program_files) = std::env::var_os("ProgramFiles") {
-            candidates.push(PathBuf::from(program_files).join("Pandoc").join("pandoc.exe"));
+            candidates.push(
+                PathBuf::from(program_files)
+                    .join("Pandoc")
+                    .join("pandoc.exe"),
+            );
         }
         if let Some(program_files_x86) = std::env::var_os("ProgramFiles(x86)") {
             candidates.push(

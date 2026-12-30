@@ -131,7 +131,8 @@ fn write_markdown_file(
             }
         }
 
-        platform::fs::replace_file(&temp_path, file_path).map_err(|e| format!("安全替换目标文件失败: {}", e))?;
+        platform::fs::replace_file(&temp_path, file_path)
+            .map_err(|e| format!("安全替换目标文件失败: {}", e))?;
         Ok(())
     })();
 
